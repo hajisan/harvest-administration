@@ -72,7 +72,27 @@ Decided 2026-12-04. The reasoning is in `docs/adr/` (ADR-0002 to ADR-0008). Foll
 
 My background: Java and Spring Boot, HTML, CSS, JavaScript. Some Python, TypeScript and Astro. DevOps experience with Ansible, AWS and Docker. Limited experience with authentication: explain auth-related code before I approve it.
 
-When the projects are scaffolded, add the exact commands to build, test and run here.
+## Build, test and run
+
+Requires Java 21, Node.js 22 and a running Docker daemon (Testcontainers). Base package: `dk.harvestadmin`, with sub-packages per domain (`dk.harvestadmin.auth`, `dk.harvestadmin.weighing`, `dk.harvestadmin.prices` ...), not per layer.
+
+```sh
+# API
+cd apps/api && ./mvnw verify                 # build and all tests
+cd apps/api && ./mvnw spring-boot:test-run   # run with a throwaway PostgreSQL container
+
+# Web
+cd apps/web && npm ci
+cd apps/web && npm run lint && npm run format:check && npm test && npm run build
+cd apps/web && npm run dev                    # :5173, proxies /api and /actuator/health to :8080
+
+# Whole stack
+cp infra/.env.example infra/.env
+docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
+```
+
+- TypeScript is pinned to 6.0 because typescript-eslint does not support TypeScript 7 yet.
+- Security is temporary until US-AU-01: only `/actuator/health` and `/v3/api-docs` are public, everything else returns 401.
 
 ## Repository layout (starting point, may evolve)
 
