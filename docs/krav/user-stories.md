@@ -1,6 +1,6 @@
 # User stories
 
-User stories for the MVP with acceptance criteria and MoSCoW priority. Each story is tracked as one GitHub issue. Example data in the stories (customers, crops, weights, prices) is fictional.
+User stories for the MVP with acceptance criteria and MoSCoW priority. Each story is tracked as one GitHub issue, linked in the overview. The issue is where acceptance criteria are ticked off. Example data in the stories (customers, crops, weights, prices) is fictional.
 
 Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements kept with the project's private notes.
 
@@ -23,49 +23,49 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 
 ## Overview
 
-| ID | Title | Area | Priority | Requirements |
-| --- | --- | --- | --- | --- |
-| US-AU-01 | Log in and log out | Auth | Must | F-BR-01 |
-| US-AU-02 | Admin creates users and assigns roles | Auth | Must | F-BR-02, F-BR-03, F-BR-04, BR-12 |
-| US-AU-03 | Admin resets a password | Auth | Must | F-BR-03 |
-| US-AU-04 | Enforce roles and organisation scope | Auth | Must | BR-09, BR-11 |
-| US-MD-01 | Manage crops with category and plant family | Master data | Must | F-GD-01, F-GD-02 |
-| US-MD-02 | Manage customers | Master data | Must | F-GD-04 |
-| US-MD-03 | Manage containers with tare | Master data | Must | F-GD-05, F-GD-08 |
-| US-MD-04 | Define seasons in weeks | Master data | Must | F-GD-06, BR-08 |
-| US-MD-05 | Show the organic certification number | Master data | Must | F-GD-07 |
-| US-MD-06 | Add an image to a crop | Master data | Could | F-GD-03 |
-| US-PR-01 | Set a price per kg with a validity period | Prices | Must | F-PR-01, F-PR-02, BR-03 |
-| US-PR-02 | Kitchens view the price list | Prices | Must | F-PR-07 |
-| US-PR-03 | Set an individual price per customer | Prices | Should | F-PR-03 |
-| US-PR-04 | Add a note to a price difference | Prices | Should | F-PR-04 |
-| US-PR-05 | See last year's price | Prices | Should | F-PR-05 |
-| US-PR-06 | Copy prices from the previous period | Prices | Should | F-PR-06 |
-| US-PR-07 | Manage the delivery fee | Prices | Should | F-PR-08, F-PR-09, F-MO-03 |
-| US-VE-01 | Register a weighing with container tare | Weighing | Must | F-VE-01, F-VE-02, F-VE-03, F-VE-06 |
-| US-VE-02 | Edit or delete a weighing with history | Weighing | Must | F-VE-05, BR-10 |
-| US-VE-03 | Resolve weighings without a price | Weighing | Must | BR-05, F-IM-03 |
-| US-VE-04 | Weigh what was harvested today | Weighing | Must | F-VE-04, F-VE-07 |
-| US-OV-01 | Totals per period and customer | Overview | Must | F-OV-01, F-OV-05, BR-07 |
-| US-OV-02 | Totals per crop with filter and search | Overview | Must | F-OV-02 |
-| US-OV-03 | Compare harvest plan with harvest record | Overview | Should | F-OV-03 |
-| US-OV-04 | Edit a weighing from the overview | Overview | Could | F-OV-04 |
-| US-MO-01 | Monthly statement per customer | Monthly statement | Must | F-MO-01, F-MO-02, BR-06, BR-07 |
-| US-MO-02 | Export the monthly statement | Monthly statement | Should | F-MO-04 |
-| US-MO-03 | Send an invoice from the system | Monthly statement | Could | F-MO-05 |
-| US-IM-01 | Import the 2026 spreadsheet data | Import | Must | F-IM-01, F-IM-02, F-IM-03 |
-| US-HL-01 | Create the week's harvest plan from last week | Harvest plan | Must | F-HL-01 |
-| US-HL-02 | Set status and quantity per crop | Harvest plan | Must | F-HL-02, F-HL-03 |
-| US-HL-03 | Walk the field by category on a phone | Harvest plan | Must | F-HL-04, F-HL-08 |
-| US-HL-04 | Change status for several crops at once | Harvest plan | Should | F-HL-05 |
-| US-HL-05 | Reserve a crop for one customer | Harvest plan | Should | F-HL-06 |
-| US-HL-06 | Confirm the harvest plan | Harvest plan | Should | F-HL-07 |
-| US-BE-01 | Kitchen orders from the harvest plan | Orders | Must | F-BE-01, F-BE-02, F-BE-03 |
-| US-BE-02 | Kitchens see each other's orders | Orders | Should | F-BE-04, BR-09 |
-| US-BE-03 | Gardener registers an order for a kitchen | Orders | Could | F-BE-05 |
-| US-DH-01 | Mark today's harvest per customer | Today's harvest | Must | F-DH-01, F-DH-02, F-DH-03 |
-| US-OF-01 | Never lose an entry on a flaky connection | Offline | Must | NFR Reliability |
-| US-OF-02 | Queue weighings offline | Offline | Should | NFR Reliability |
+| ID | Issue | Title | Area | Priority | Requirements |
+| --- | --- | --- | --- | --- | --- |
+| US-AU-01 | [#14](https://github.com/hajisan/harvest-administration/issues/14) | Log in and log out | Auth | Must | F-BR-01 |
+| US-AU-02 | [#15](https://github.com/hajisan/harvest-administration/issues/15) | Admin creates users and assigns roles | Auth | Must | F-BR-02, F-BR-03, F-BR-04, BR-12 |
+| US-AU-03 | [#16](https://github.com/hajisan/harvest-administration/issues/16) | Admin resets a password | Auth | Must | F-BR-03 |
+| US-AU-04 | [#18](https://github.com/hajisan/harvest-administration/issues/18) | Enforce roles and organisation scope | Auth | Must | BR-09, BR-11 |
+| US-MD-01 | [#19](https://github.com/hajisan/harvest-administration/issues/19) | Manage crops with category and plant family | Master data | Must | F-GD-01, F-GD-02 |
+| US-MD-02 | [#20](https://github.com/hajisan/harvest-administration/issues/20) | Manage customers | Master data | Must | F-GD-04 |
+| US-MD-03 | [#21](https://github.com/hajisan/harvest-administration/issues/21) | Manage containers with tare | Master data | Must | F-GD-05, F-GD-08 |
+| US-MD-04 | [#22](https://github.com/hajisan/harvest-administration/issues/22) | Define seasons in weeks | Master data | Must | F-GD-06, BR-08 |
+| US-MD-05 | [#23](https://github.com/hajisan/harvest-administration/issues/23) | Show the organic certification number | Master data | Must | F-GD-07 |
+| US-MD-06 | [#24](https://github.com/hajisan/harvest-administration/issues/24) | Add an image to a crop | Master data | Could | F-GD-03 |
+| US-PR-01 | [#25](https://github.com/hajisan/harvest-administration/issues/25) | Set a price per kg with a validity period | Prices | Must | F-PR-01, F-PR-02, BR-03 |
+| US-PR-02 | [#26](https://github.com/hajisan/harvest-administration/issues/26) | Kitchens view the price list | Prices | Must | F-PR-07 |
+| US-PR-03 | [#27](https://github.com/hajisan/harvest-administration/issues/27) | Set an individual price per customer | Prices | Should | F-PR-03 |
+| US-PR-04 | [#28](https://github.com/hajisan/harvest-administration/issues/28) | Add a note to a price difference | Prices | Should | F-PR-04 |
+| US-PR-05 | [#29](https://github.com/hajisan/harvest-administration/issues/29) | See last year's price | Prices | Should | F-PR-05 |
+| US-PR-06 | [#30](https://github.com/hajisan/harvest-administration/issues/30) | Copy prices from the previous period | Prices | Should | F-PR-06 |
+| US-PR-07 | [#31](https://github.com/hajisan/harvest-administration/issues/31) | Manage the delivery fee | Prices | Should | F-PR-08, F-PR-09, F-MO-03 |
+| US-VE-01 | [#32](https://github.com/hajisan/harvest-administration/issues/32) | Register a weighing with container tare | Weighing | Must | F-VE-01, F-VE-02, F-VE-03, F-VE-06 |
+| US-VE-02 | [#33](https://github.com/hajisan/harvest-administration/issues/33) | Edit or delete a weighing with history | Weighing | Must | F-VE-05, BR-10 |
+| US-VE-03 | [#34](https://github.com/hajisan/harvest-administration/issues/34) | Resolve weighings without a price | Weighing | Must | BR-05, F-IM-03 |
+| US-VE-04 | [#35](https://github.com/hajisan/harvest-administration/issues/35) | Weigh what was harvested today | Weighing | Must | F-VE-04, F-VE-07 |
+| US-OV-01 | [#36](https://github.com/hajisan/harvest-administration/issues/36) | Totals per period and customer | Overview | Must | F-OV-01, F-OV-05, BR-07 |
+| US-OV-02 | [#37](https://github.com/hajisan/harvest-administration/issues/37) | Totals per crop with filter and search | Overview | Must | F-OV-02 |
+| US-OV-03 | [#38](https://github.com/hajisan/harvest-administration/issues/38) | Compare harvest plan with harvest record | Overview | Should | F-OV-03 |
+| US-OV-04 | [#39](https://github.com/hajisan/harvest-administration/issues/39) | Edit a weighing from the overview | Overview | Could | F-OV-04 |
+| US-MO-01 | [#40](https://github.com/hajisan/harvest-administration/issues/40) | Monthly statement per customer | Monthly statement | Must | F-MO-01, F-MO-02, BR-06, BR-07 |
+| US-MO-02 | [#41](https://github.com/hajisan/harvest-administration/issues/41) | Export the monthly statement | Monthly statement | Should | F-MO-04 |
+| US-MO-03 | [#42](https://github.com/hajisan/harvest-administration/issues/42) | Send an invoice from the system | Monthly statement | Could | F-MO-05 |
+| US-IM-01 | [#43](https://github.com/hajisan/harvest-administration/issues/43) | Import the 2026 spreadsheet data | Import | Must | F-IM-01, F-IM-02, F-IM-03 |
+| US-HL-01 | [#44](https://github.com/hajisan/harvest-administration/issues/44) | Create the week's harvest plan from last week | Harvest plan | Must | F-HL-01 |
+| US-HL-02 | [#45](https://github.com/hajisan/harvest-administration/issues/45) | Set status and quantity per crop | Harvest plan | Must | F-HL-02, F-HL-03 |
+| US-HL-03 | [#46](https://github.com/hajisan/harvest-administration/issues/46) | Walk the field by category on a phone | Harvest plan | Must | F-HL-04, F-HL-08 |
+| US-HL-04 | [#47](https://github.com/hajisan/harvest-administration/issues/47) | Change status for several crops at once | Harvest plan | Should | F-HL-05 |
+| US-HL-05 | [#48](https://github.com/hajisan/harvest-administration/issues/48) | Reserve a crop for one customer | Harvest plan | Should | F-HL-06 |
+| US-HL-06 | [#49](https://github.com/hajisan/harvest-administration/issues/49) | Confirm the harvest plan | Harvest plan | Should | F-HL-07 |
+| US-BE-01 | [#50](https://github.com/hajisan/harvest-administration/issues/50) | Kitchen orders from the harvest plan | Orders | Must | F-BE-01, F-BE-02, F-BE-03 |
+| US-BE-02 | [#51](https://github.com/hajisan/harvest-administration/issues/51) | Kitchens see each other's orders | Orders | Should | F-BE-04, BR-09 |
+| US-BE-03 | [#52](https://github.com/hajisan/harvest-administration/issues/52) | Gardener registers an order for a kitchen | Orders | Could | F-BE-05 |
+| US-DH-01 | [#53](https://github.com/hajisan/harvest-administration/issues/53) | Mark today's harvest per customer | Today's harvest | Must | F-DH-01, F-DH-02, F-DH-03 |
+| US-OF-01 | [#54](https://github.com/hajisan/harvest-administration/issues/54) | Never lose an entry on a flaky connection | Offline | Must | NFR Reliability |
+| US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings offline | Offline | Should | NFR Reliability |
 
 Total: 25 Must, 12 Should, 4 Could.
 
