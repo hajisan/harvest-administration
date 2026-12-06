@@ -1,0 +1,81 @@
+name: Project status
+
+# Moves issues on the project board:
+#   branch feature/<issue>-... or fix/<issue>-... created  -> In progress
+#   pull request opened, reopened or ready for review       -> In review (draft: In progress)
+#   pull request merged                                     -> Done
+# The issues of a pull request are the ones it closes ("Closes #NN"), or the
+# issue number in its branch name if it closes none.
+
+on:
+  create:
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  set-status:
+    if: github.event_name == 'pull_request' || github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    env:
+      # Classic token with only the "project" scope. GITHUB_TOKEN cannot write
+      # to a project owned by a user account.
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
+      PROJECT_OWNER: hajisan
+      PROJECT_NUMBER: '16'
+      # Untrusted input: only read through environment variables, never
+      # interpolated into the script.
+      EVENT_NAME: ${{ github.event_name }}
+      CREATED_REF: ${{ github.event.ref }}
+      PR_ACTION: ${{ github.event.action }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_DRAFT: ${{ github.event.pull_request.draft }}
+      PR_MERGED: ${{ github.event.pull_request.merged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Set status
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::PROJECT_TOKEN is not available (e.g. a pull request from a fork). Skipping."
+            exit 0
+          fi
+
+          issue_from_branch() {
+            if [[ "$1" =~ ^(feature|fix|hotfix)/([0-9]+)- ]]; then
+              echo "${BASH_REMATCH[2]}"
+            fi
+          }
+
+          if [[ "$EVENT_NAME" == "create" ]]; then
+            issues=$(issue_from_branch "$CREATED_REF")
+            status="In progress"
+          else
+            case "$PR_ACTION" in
+              closed)
+                [[ "$PR_MERGED" == "true" ]] || { echo "Closed without merge. Nothing to do."; exit 0; }
+                status="Done" ;;
+              converted_to_draft)
+                status="In progress" ;;
+              *)
+                if [[ "$PR_DRAFT" == "true" ]]; then status="In progress"; else status="In review"; fi ;;
+            esac
+            issues=$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" \
+              --json closingIssuesReferences --jq '.closingIssuesReferences[].number')
+            if [[ -z "$issues" ]]; then
+              issues=$(issue_from_branch "$PR_HEAD_REF")
+            fi
+          fi
+
+          if [[ -z "$issues" ]]; then
+            echo "No linked issue found. Nothing to do."
+            exit 0
+          fi
+          # shellcheck disable=SC2086 # one argument per issue number
+          .github/scripts/set-project-status.sh "$status" $issues
