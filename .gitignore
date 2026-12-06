@@ -1,5 +1,35 @@
-# OS Files
+# OS files
 .DS_Store
+Thumbs.db
 
-# Directory
-docs/
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+*.swp
+.project
+.classpath
+.settings/
+
+# Build output
+target/
+build/
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.log
+
+# Business data: spreadsheets and import files must never be committed.
+# A fictional test spreadsheet has to be added deliberately with `git add -f`.
+*.xlsx
+*.xls
+*.xlsm
+*.ods
+**/data/**/*.csv
+**/data/**/*.json
