@@ -59,3 +59,13 @@ npm run build         # type check and production build with service worker
 ```
 
 Set `API_PROXY_TARGET` to proxy to another API address.
+
+## Versions and releases
+
+Versions follow [Semantic Versioning](https://semver.org/) and are derived from [Conventional Commits](https://www.conventionalcommits.org/) by [release-please](https://github.com/googleapis/release-please). The API and the web app share one version.
+
+1. Every merge to `main` updates an open release PR with the next version and the CHANGELOG. Before 1.0.0, `feat` and breaking changes bump the minor version and `fix` bumps the patch version.
+2. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
+3. The tagged commit is promoted `main` → `stage` → `prod` with pull requests.
+
+The release PR is opened by GitHub Actions, so CI does not run on it. The repository admin can merge it without the CI check (it only changes the CHANGELOG and version numbers).
