@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Keeps the actions pinned to commit SHAs up to date.
+  # All actions are pinned to commit SHAs. This keeps the SHAs up to date.
   - package-ecosystem: github-actions
     directory: /
     schedule:
