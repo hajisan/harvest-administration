@@ -1,0 +1,32 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1d1d1b;
+  background: #ffffff;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 1.5rem;
+  max-width: 40rem;
+}
+
+.status {
+  font-size: 1.25rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+}
+
+.status-checking {
+  background: #eeeeee;
+}
+
+.status-up {
+  background: #dcefdc;
+}
+
+.status-down {
+  background: #f6dada;
+}
