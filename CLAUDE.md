@@ -44,21 +44,35 @@ Constraints from the field:
 | Sæsonpris | Seasonal price | A price that applies to a given period of the year |
 | Månedsopgørelse | Monthly statement | Basis for the monthly invoice per customer |
 | Økologikontrol | Organic inspection | Authority inspection that relies on the harvest records |
+| Gård | Organisation | A farm. All business data belongs to one organisation |
+| Plantefamilie | Plant family | Botanical family of a crop, used for filtering and crop rotation |
+| Sæson | Season | A named period in weeks, defined per organisation, may span the year boundary |
+| Enhed | Unit | A container with tare (crate, half crate, deli tub) or a unit without (bunch, piece, tare 0) |
+| Standardpris | Default price | Price per kg for a crop in a period, used when no customer price exists |
+| Kundepris | Customer price | An exception to the default price for one customer in a period |
+| Høstlistelinje | Harvest plan item | One crop on the week's harvest plan, with status and quantity |
+| Bestillingslinje | Order line | A kitchen's order for one crop on one day. Also what is harvested and weighed against |
+| Dagens høst | Today's harvest | The day's order lines per customer, marked as harvested |
+| Levering | Delivery | A delivery to a customer, possibly with a delivery fee |
+| Opgørelsesversion | Statement version | A sent, unchangeable snapshot of a monthly statement |
 
-Use these names consistently in code, UI and docs.
+Use these names consistently in code, UI and docs. The data model is in `docs/design/data-model.md`.
 
 ## Tech stack
 
-**Not decided yet.** The choice must be justified in the report (customer needs, tablet use, my experience, operations, future development into a platform). Fixed requirements:
+Decided 2026-12-04. The reasoning is in `docs/adr/` (ADR-0002 to ADR-0008). Follow the ADRs, and ask before deviating from them.
 
-- Responsive web app that works well on tablet and phone (possibly a PWA).
-- Local development in **Docker** (docker compose).
-- Monorepo on GitHub.
-- A relational database is likely.
+- **Backend (`apps/api/`):** Java 21, Spring Boot 4.x (newest stable at setup), REST API under `/api/v1/`, OpenAPI via springdoc, Spring Security, Flyway migrations, JUnit and Testcontainers.
+- **Database:** PostgreSQL. Validity periods as `daterange` with exclusion constraints against overlaps. Money as `numeric`, weights as integer grams.
+- **Authentication:** Spring Security with server-side sessions. No OAuth2 and no external identity provider in the MVP. `HttpOnly` session cookie, CSRF enabled (`CookieCsrfTokenRepository`), passwords hashed with a standard `PasswordEncoder`, roles `GARDENER`, `KITCHEN` and `ADMIN` (a user can hold several) enforced with `@PreAuthorize`. Web and API on the same origin, so no CORS in `stage`/`prod`.
+- **Frontend (`apps/web/`):** React, TypeScript and Vite, delivered as a PWA. API client and types generated from the OpenAPI document. Login against the API's login endpoint, CSRF token sent in a header.
+- **Data model principles:** every business record belongs to an organisation (farm). Plant family is an entity. Seasons are defined per organisation and may span the year boundary. Dates are stored as dates, ISO week numbers are for display and input.
+- **Local development:** Docker Compose with PostgreSQL, API and web. The Vite dev server proxies `/api`.
+- **Hosting:** one Hetzner Cloud VM in the EU. `stage` and `prod` as two separate Compose projects behind Caddy (automatic HTTPS). Terraform and Ansible in `infra/`. Images in GitHub Container Registry, deployed by GitHub Actions on push to `stage` or `prod`.
 
-My background: Java and Spring Boot, HTML, CSS, JavaScript. Some Python, TypeScript and Astro. DevOps experience with Ansible, AWS and Docker.
+My background: Java and Spring Boot, HTML, CSS, JavaScript. Some Python, TypeScript and Astro. DevOps experience with Ansible, AWS and Docker. Limited experience with authentication: explain auth-related code before I approve it.
 
-When the stack is chosen, update this section with languages, frameworks, versions and the exact commands to build, test and run.
+When the projects are scaffolded, add the exact commands to build, test and run here.
 
 ## Repository layout (starting point, may evolve)
 

@@ -1,0 +1,247 @@
+# Data model
+
+Status: agreed 2026-12-05. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+
+## Design decisions
+
+| # | Question | Decision |
+| --- | --- | --- |
+| D1 | How is "partly weighed" measured? | A weighing stores the number of containers. An order line of 3 crates is partly weighed when 2 crates are weighed. If the order is in kg, it is measured in grams (net weight weighed against quantity ordered). |
+| D2 | One price for both kitchens | A default price per crop, with exceptions per customer. The customer price wins if it exists. |
+| D3 | Today's harvest | A status on the order line: harvested when and by whom. No separate table. |
+| D4 | Monthly statement | A snapshot when it is sent. A sent statement never changes. A correction creates a new version, so versions can be compared. |
+
+## Rules the diagram cannot show
+
+- **No overlapping prices:** exclusion constraints on `crop_price (organisation_id, crop_id, valid_period WITH &&)` and `customer_price (organisation_id, crop_id, customer_id, valid_period WITH &&)`. Requires the `btree_gist` extension.
+- **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or units do not change old weighings. Exception: weighings with a missing price get the price when one is created for their date.
+- **Net weight:** `gross_grams - container_count * tare_grams_each`, with `CHECK (net_grams > 0)`.
+- **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
+- **History:** every change to a weighing writes a row to `weighing_revision` in the same transaction. Weighings are soft-deleted.
+- **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing in a sent month changes, a new version can be created and compared with the previous one.
+- **Harvest plan item status:** `NEW` (first week of a crop), `IN_SEASON`, `LAST_TIME` (last week it can be ordered), `PAUSE` and `FINISHED`. Kitchens can order items with `NEW`, `IN_SEASON` or `LAST_TIME`. `FINISHED` stays visible on the plan.
+- **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
+- **Types:** money as `numeric(10,2)`, weights as `int` grams, dates as `date`, weeks are ISO 8601 and used for display and input only.
+
+## Entity relationship diagram
+
+```mermaid
+erDiagram
+    organisation ||--o{ app_user : has
+    organisation ||--o{ customer : has
+    organisation ||--o{ crop : has
+    organisation ||--o{ season : has
+    app_user }o--o| customer : "kitchen of"
+    app_user ||--o{ user_role : has
+    category ||--o{ crop : groups
+    plant_family ||--o{ crop : groups
+    crop ||--o{ crop_unit : allows
+    unit ||--o{ crop_unit : "allowed for"
+    crop ||--o{ crop_price : "default price"
+    crop ||--o{ customer_price : "price exception"
+    customer ||--o{ customer_price : gets
+    harvest_plan ||--o{ harvest_plan_item : contains
+    crop ||--o{ harvest_plan_item : "planned as"
+    unit ||--o{ harvest_plan_item : "quantity in"
+    harvest_plan_item ||--o{ order_line : "ordered as"
+    customer ||--o{ order_line : orders
+    unit ||--o{ order_line : "quantity in"
+    order_line |o--o{ weighing : "weighed as"
+    crop ||--o{ weighing : of
+    customer ||--o{ weighing : for
+    unit |o--o{ weighing : "container"
+    weighing ||--o{ weighing_revision : history
+    customer ||--o{ delivery : receives
+    delivery_fee_rate ||--o{ delivery : "amount from"
+    customer ||--o{ monthly_statement : gets
+    monthly_statement ||--o{ statement_line : contains
+
+    organisation {
+        uuid id PK
+        text name
+        text organic_cert_number
+    }
+    app_user {
+        uuid id PK
+        uuid organisation_id FK
+        uuid customer_id FK "nullable, KITCHEN only"
+        text name
+        text email UK
+        text password_hash
+        boolean must_change_password
+        boolean active
+    }
+    user_role {
+        uuid user_id PK
+        text role PK "GARDENER, KITCHEN, ADMIN"
+    }
+    customer {
+        uuid id PK
+        text name
+        boolean invoiced
+        boolean active
+    }
+    category {
+        uuid id PK
+        text name
+    }
+    plant_family {
+        uuid id PK
+        text name
+    }
+    crop {
+        uuid id PK
+        uuid category_id FK
+        uuid plant_family_id FK
+        text name
+        text variety
+        int expected_from_week
+        int expected_to_week
+        boolean archived
+    }
+    unit {
+        uuid id PK
+        text name
+        text type "BOX, TUB, BUNCH, PIECE"
+        int tare_grams "0 for bunch and piece"
+        boolean active
+    }
+    crop_unit {
+        uuid crop_id PK
+        uuid unit_id PK
+    }
+    season {
+        uuid id PK
+        text name
+        int from_week
+        int to_week "may be lower than from_week"
+    }
+    crop_price {
+        uuid id PK
+        uuid crop_id FK
+        daterange valid_period "EXCLUDE overlap per crop"
+        numeric price_per_kg
+    }
+    customer_price {
+        uuid id PK
+        uuid crop_id FK
+        uuid customer_id FK
+        daterange valid_period "EXCLUDE overlap per crop and customer"
+        numeric price_per_kg
+        text note
+    }
+    harvest_plan {
+        uuid id PK
+        int iso_year
+        int iso_week "UK per organisation"
+        timestamptz confirmed_at
+        uuid confirmed_by FK
+    }
+    harvest_plan_item {
+        uuid id PK
+        uuid harvest_plan_id FK
+        uuid crop_id FK
+        text status "NEW, IN_SEASON, LAST_TIME, PAUSE, FINISHED"
+        numeric quantity
+        uuid unit_id FK
+        uuid reserved_for_customer_id FK "nullable"
+    }
+    order_line {
+        uuid id PK
+        uuid harvest_plan_item_id FK
+        uuid customer_id FK
+        date delivery_date
+        numeric quantity
+        uuid unit_id FK
+        text note
+        uuid entered_by FK
+        timestamptz harvested_at "nullable"
+        uuid harvested_by FK "nullable"
+        timestamptz closed_at "nullable, weighed in full"
+    }
+    weighing {
+        uuid id PK
+        uuid order_line_id FK "nullable"
+        uuid crop_id FK
+        uuid customer_id FK
+        date weighed_on
+        uuid unit_id FK "nullable"
+        int container_count
+        int tare_grams_each "copied from unit"
+        int gross_grams
+        int net_grams "CHECK > 0"
+        numeric price_per_kg "copied, nullable"
+        text price_status "PRICED, MISSING, FREE"
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz deleted_at "nullable, soft delete"
+    }
+    weighing_revision {
+        uuid id PK
+        uuid weighing_id FK
+        text change_type "CREATE, UPDATE, DELETE, RESTORE"
+        jsonb old_values
+        uuid changed_by FK
+        timestamptz changed_at
+    }
+    delivery_fee_rate {
+        uuid id PK
+        numeric amount
+        date valid_from
+    }
+    delivery {
+        uuid id PK
+        uuid customer_id FK
+        date delivered_on
+        numeric fee_amount "copied, 0 if no fee"
+        uuid created_by FK
+    }
+    monthly_statement {
+        uuid id PK
+        uuid customer_id FK
+        int year
+        int month
+        int version "UK per customer and month"
+        text organic_cert_number "copied"
+        int total_net_grams
+        numeric total_amount
+        uuid created_by FK
+        timestamptz sent_at
+    }
+    statement_line {
+        uuid id PK
+        uuid monthly_statement_id FK
+        text line_type "CROP, DELIVERY_FEE"
+        text description "crop name copied"
+        int net_grams
+        numeric price_per_kg
+        numeric amount
+        text note
+    }
+```
+
+## Order line states
+
+The state is not stored as a column. It is derived from `harvested_at`, `closed_at` and what has been weighed against the line (containers, or grams if ordered in kg).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ordered : kitchen orders
+    Ordered --> Harvested : gardener marks harvested
+    Harvested --> Ordered : undo
+    Harvested --> PartlyWeighed : weighing, less than ordered
+    Harvested --> Weighed : weighing, all or more than ordered
+    PartlyWeighed --> Weighed : the rest is weighed
+    PartlyWeighed --> Weighed : gardener closes the line (less harvested than ordered)
+    Weighed --> PartlyWeighed : a weighing is deleted
+    Ordered --> [*] : order deleted
+    Weighed --> [*]
+
+    note right of Harvested
+        Weighing shows a warning while a line
+        is Harvested or PartlyWeighed
+    end note
+```
+
+- Weighing more than ordered is allowed. The line is then Weighed, and what was weighed is what is invoiced.
+- A weighing without an order line (e.g. surplus for the farm shop) is allowed and has no state.
