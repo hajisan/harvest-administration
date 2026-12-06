@@ -50,6 +50,12 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # setup-java caches dependencies, not the Maven distribution the wrapper
+      # downloads. Caching it avoids a network fetch that has failed on runners.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('apps/api/.mvn/wrapper/maven-wrapper.properties') }}
       # Testcontainers uses the Docker daemon that is preinstalled on the runner.
       - run: ./mvnw -B verify
 
