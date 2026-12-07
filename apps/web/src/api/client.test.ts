@@ -16,7 +16,7 @@ function respondWith(body: unknown) {
 
 describe('createApiClient', () => {
   it('calls the path on the same origin and sends cookies', async () => {
-    const fetch = respondWith([{ name: 'Rhubarb' }])
+    const fetch = respondWith([{ name: 'Kale' }])
     const client = createApiClient<TestPaths>({ fetch })
 
     const { data } = await client.GET('/api/v1/crops')
@@ -25,6 +25,6 @@ describe('createApiClient', () => {
     expect(new URL(request.url).origin).toBe(window.location.origin)
     expect(new URL(request.url).pathname).toBe('/api/v1/crops')
     expect(request.credentials).toBe('include')
-    expect(data).toEqual([{ name: 'Rhubarb' }])
+    expect(data).toEqual([{ name: 'Kale' }])
   })
 })
