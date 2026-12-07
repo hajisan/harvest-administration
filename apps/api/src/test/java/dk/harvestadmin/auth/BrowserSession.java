@@ -46,6 +46,14 @@ class BrowserSession {
         return send(builder);
     }
 
+    /** A PUT with the CSRF token from the cookie in the header, as the web app sends it. */
+    HttpResponse<String> put(String path, String json) throws Exception {
+        return send(request(path)
+                .header("Content-Type", "application/json")
+                .header(CSRF_HEADER, cookie(CSRF_COOKIE))
+                .PUT(HttpRequest.BodyPublishers.ofString(json)));
+    }
+
     /** Fetches the CSRF cookie and logs in. */
     HttpResponse<String> login(String email, String password) throws Exception {
         get("/api/v1/auth/me");

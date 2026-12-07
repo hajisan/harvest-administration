@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import type { LoginFailure } from '../auth/authApi'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth, type LogoutNotice } from '../auth/AuthContext'
 import { startPageFor } from '../auth/startPage'
 
 const failureText: Record<LoginFailure, string> = {
@@ -10,8 +10,13 @@ const failureText: Record<LoginFailure, string> = {
   unavailable: 'Der er ingen forbindelse til serveren. Prøv igen.',
 }
 
+const noticeText: Record<LogoutNotice, string> = {
+  'session-ended': 'Du er blevet logget ud. Log ind igen.',
+  'own-roles-changed': 'Dine roller er ændret. Log ind igen.',
+}
+
 export function LoginPage() {
-  const { user, logIn } = useAuth()
+  const { user, logIn, notice } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -37,6 +42,11 @@ export function LoginPage() {
   return (
     <main className="login">
       <h1>Høstadministration</h1>
+      {notice && (
+        <p role="status" className="notice">
+          {noticeText[notice]}
+        </p>
+      )}
       <form onSubmit={handleSubmit} className="form">
         <label className="field">
           <span>E-mail</span>

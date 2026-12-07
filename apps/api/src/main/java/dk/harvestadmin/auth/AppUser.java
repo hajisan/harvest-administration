@@ -62,6 +62,17 @@ public class AppUser {
         this.roles = EnumSet.copyOf(roles);
     }
 
+    /**
+     * A user created by an administrator. The password is temporary: the administrator knows it,
+     * so the user must choose a new one (enforced by US-AU-03).
+     */
+    static AppUser withTemporaryPassword(
+            UUID organisationId, String name, String email, String passwordHash, Set<Role> roles) {
+        AppUser user = new AppUser(organisationId, name.strip(), email, passwordHash, roles);
+        user.mustChangePassword = true;
+        return user;
+    }
+
     /** E-mails are compared without regard to case or surrounding spaces. */
     public static String normaliseEmail(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
@@ -97,5 +108,19 @@ public class AppUser {
 
     public Set<Role> getRoles() {
         return Set.copyOf(roles);
+    }
+
+    void changeRoles(Set<Role> newRoles) {
+        roles.clear();
+        roles.addAll(newRoles);
+    }
+
+    /** The user can no longer log in. The row is kept, so their history still points to them. */
+    void deactivate() {
+        active = false;
+    }
+
+    void reactivate() {
+        active = true;
     }
 }

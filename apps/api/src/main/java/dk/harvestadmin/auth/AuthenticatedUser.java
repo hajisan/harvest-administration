@@ -82,4 +82,18 @@ public final class AuthenticatedUser implements UserDetails, CredentialsContaine
     public void eraseCredentials() {
         passwordHash = null;
     }
+
+    /**
+     * The same person is the same user, whatever was loaded at login. The session registry keys
+     * sessions by user, so all of a user's logins end up under one key.
+     */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof AuthenticatedUser user && id.equals(user.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return id.hashCode();
+    }
 }

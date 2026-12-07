@@ -27,6 +27,11 @@ public class TestUsers {
         UUID organisationId = jdbc.sql("INSERT INTO organisation (name) VALUES ('Test Farm') RETURNING id")
                 .query(UUID.class)
                 .single();
+        return createIn(organisationId, name, roles);
+    }
+
+    /** Like {@link #create}, but in an existing organisation. */
+    public AppUser createIn(UUID organisationId, String name, Role... roles) {
         String email = "user-" + UUID.randomUUID() + "@example.com";
         return users.save(new AppUser(organisationId, name, email, passwordEncoder.encode(PASSWORD), Set.of(roles)));
     }
