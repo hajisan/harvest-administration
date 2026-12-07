@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/hajisan/harvest-administration/compare/v0.1.0...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* log in and log out ([#64](https://github.com/hajisan/harvest-administration/issues/64)) ([b05468d](https://github.com/hajisan/harvest-administration/commit/b05468d52b1070170e966075ea8e3274f65546c1))
+
+
+### Bug fixes
+
+* **api:** install unzip so the Maven wrapper checksum matches in Docker ([#66](https://github.com/hajisan/harvest-administration/issues/66)) ([fce6d39](https://github.com/hajisan/harvest-administration/commit/fce6d399e737567c8534041be357e94de62fc578))
+
 ## 0.1.0 (2026-12-06)
 
 
