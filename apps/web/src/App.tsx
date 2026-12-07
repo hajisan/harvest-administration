@@ -3,17 +3,21 @@ import type { AuthApi } from './auth/authApi'
 import { useAuth } from './auth/AuthContext'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireLogin } from './auth/RequireLogin'
+import { RequireRole } from './auth/RequireRole'
 import { paths, startPageFor } from './auth/startPage'
 import { AppLayout } from './pages/AppLayout'
 import { LoginPage } from './pages/LoginPage'
-import { AdminStartPage, GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
+import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
+import { UsersPage } from './pages/UsersPage'
+import type { UsersApi } from './users/usersApi'
 
 interface Props {
   /** Replaced in tests. */
   authApi?: AuthApi
+  usersApi?: UsersApi
 }
 
-export default function App({ authApi }: Props) {
+export default function App({ authApi, usersApi }: Props) {
   return (
     <AuthProvider api={authApi}>
       <Routes>
@@ -22,7 +26,9 @@ export default function App({ authApi }: Props) {
           <Route element={<AppLayout />}>
             <Route path={paths.gardener} element={<GardenerStartPage />} />
             <Route path={paths.kitchen} element={<KitchenStartPage />} />
-            <Route path={paths.admin} element={<AdminStartPage />} />
+            <Route element={<RequireRole role="ADMIN" />}>
+              <Route path={paths.admin} element={<UsersPage api={usersApi} />} />
+            </Route>
             <Route path={paths.noRole} element={<NoRolePage />} />
           </Route>
         </Route>
