@@ -84,6 +84,7 @@ cd apps/api && ./mvnw spring-boot:test-run   # run with a throwaway PostgreSQL c
 # Web
 cd apps/web && npm ci
 cd apps/web && npm run lint && npm run format:check && npm test && npm run build
+cd apps/web && npm run api:types              # regenerate src/api/schema.d.ts from apps/api/openapi.json
 cd apps/web && npm run dev                    # :5173, proxies /api and /actuator/health to :8080
 
 # Whole stack
@@ -91,6 +92,8 @@ cp infra/.env.example infra/.env
 docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
 ```
 
+- API contract: `apps/api/openapi.json` is written by `OpenApiContractTests` during `./mvnw verify`, and `apps/web/src/api/schema.d.ts` is generated from it with `npm run api:types`. Never edit either by hand. Workflow: change the API → `./mvnw verify` → `npm run api:types` → commit both files. CI fails if either is out of date. Web code calls the API through `apiClient` in `apps/web/src/api/client.ts` (openapi-fetch, same origin, cookies included).
+- openapi-typescript declares a peer dependency on TypeScript 5. An `overrides` entry in `apps/web/package.json` makes it use the project's TypeScript 6. Remove it when openapi-typescript supports TypeScript 6.
 - TypeScript is pinned to 6.0 because typescript-eslint does not support TypeScript 7 yet.
 - Security is temporary until US-AU-01: only `/actuator/health` and `/v3/api-docs` are public, everything else returns 401.
 

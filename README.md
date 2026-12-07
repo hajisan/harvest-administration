@@ -56,9 +56,23 @@ npm run lint          # ESLint
 npm run format:check  # Prettier (npm run format to fix)
 npm test              # Vitest
 npm run build         # type check and production build with service worker
+npm run api:types     # regenerate src/api/schema.d.ts from apps/api/openapi.json
 ```
 
 Set `API_PROXY_TARGET` to proxy to another API address.
+
+## API contract and generated types
+
+The OpenAPI document is the contract between the API and the web app (ADR-0003). It is committed as `apps/api/openapi.json`, so every change to the API shows up in the pull request. The web app calls the API through `apiClient` in `apps/web/src/api/client.ts` (openapi-fetch), typed by `apps/web/src/api/schema.d.ts`, which is generated from the contract with openapi-typescript. Neither file is edited by hand.
+
+When you change the API:
+
+```sh
+(cd apps/api && ./mvnw verify)      # a test writes apps/api/openapi.json
+(cd apps/web && npm run api:types)  # regenerates apps/web/src/api/schema.d.ts
+```
+
+Commit both files. CI fails if either one is out of date.
 
 ## Versions and releases
 

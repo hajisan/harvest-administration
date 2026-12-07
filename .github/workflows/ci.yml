@@ -33,6 +33,7 @@ jobs:
               - '.github/workflows/ci.yml'
             web:
               - 'apps/web/**'
+              - 'apps/api/openapi.json'
               - '.github/workflows/ci.yml'
 
   api:
@@ -58,6 +59,15 @@ jobs:
           key: maven-wrapper-${{ hashFiles('apps/api/.mvn/wrapper/maven-wrapper.properties') }}
       # Testcontainers uses the Docker daemon that is preinstalled on the runner.
       - run: ./mvnw -B verify
+      # OpenApiContractTests writes the contract during verify. A difference means the
+      # committed file was not regenerated after the API changed.
+      - name: Check that openapi.json is up to date
+        run: |
+          if [[ -n "$(git status --porcelain -- openapi.json)" ]]; then
+            echo "::error file=apps/api/openapi.json::apps/api/openapi.json is out of date. Run ./mvnw verify in apps/api, then npm run api:types in apps/web, and commit both files."
+            git --no-pager diff -- openapi.json
+            exit 1
+          fi
 
   web:
     name: Web (lint, test, build)
@@ -75,6 +85,14 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
+      - name: Check that schema.d.ts matches openapi.json
+        run: |
+          npm run api:types
+          if [[ -n "$(git status --porcelain -- src/api/schema.d.ts)" ]]; then
+            echo "::error file=apps/web/src/api/schema.d.ts::apps/web/src/api/schema.d.ts does not match apps/api/openapi.json. Run npm run api:types in apps/web and commit the file."
+            git --no-pager diff -- src/api/schema.d.ts
+            exit 1
+          fi
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
