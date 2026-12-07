@@ -1,0 +1,158 @@
+package dk.harvestadmin.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** Business rules of user administration (US-AU-02), without Spring or a database. */
+class UserAdministrationTests {
+
+    private static final UUID ORGANISATION = UUID.randomUUID();
+
+    private final AppUserRepository users = mock(AppUserRepository.class);
+    private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+    private final UserAdministration administration = new UserAdministration(users, passwordEncoder);
+
+    private AuthenticatedUser admin;
+
+    @BeforeEach
+    void setUp() {
+        admin = new AuthenticatedUser(userWithId(UUID.randomUUID(), "Test Admin", "admin@example.com", Role.ADMIN));
+        when(passwordEncoder.encode(any())).thenAnswer(call -> "{test}" + call.getArgument(0));
+        when(users.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+    }
+
+    @Test
+    void createGivesTheUserTheTemporaryPasswordAsHashAndAllRolesInTheAdminsOrganisation() {
+        AppUser created = administration.create(
+                admin, " New Gardener ", "New@Example.com", "temporary-pw", Set.of(Role.GARDENER, Role.ADMIN));
+
+        assertThat(created.getOrganisationId()).isEqualTo(ORGANISATION);
+        assertThat(created.getName()).isEqualTo("New Gardener");
+        assertThat(created.getEmail()).isEqualTo("new@example.com");
+        assertThat(created.getRoles()).containsExactlyInAnyOrder(Role.GARDENER, Role.ADMIN);
+        assertThat(created.getPasswordHash()).isEqualTo("{test}temporary-pw");
+        assertThat(created.isActive()).isTrue();
+        assertThat(created.isMustChangePassword()).isTrue();
+    }
+
+    @Test
+    void createRejectsEmailThatAlreadyExistsInAnyCase() {
+        when(users.findByEmail("taken@example.com"))
+                .thenReturn(Optional.of(userWithId(UUID.randomUUID(), "Existing", "taken@example.com", Role.KITCHEN)));
+
+        assertThatThrownBy(() ->
+                        administration.create(admin, "New", " Taken@Example.COM ", "temporary-pw", Set.of(Role.KITCHEN)))
+                .isInstanceOf(EmailAlreadyInUseException.class)
+                .hasMessage("A user with this e-mail already exists");
+        verify(users, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createRejectsEmailTakenAtTheSameMomentByAnotherAdmin() {
+        when(users.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("app_user_email_key"));
+
+        assertThatThrownBy(() ->
+                        administration.create(admin, "New", "race@example.com", "temporary-pw", Set.of(Role.KITCHEN)))
+                .isInstanceOf(EmailAlreadyInUseException.class);
+    }
+
+    @Test
+    void changeRolesReplacesAllRoles() {
+        AppUser user = existingUser(Role.KITCHEN);
+
+        administration.changeRoles(admin, user.getId(), Set.of(Role.GARDENER, Role.ADMIN));
+
+        assertThat(user.getRoles()).containsExactlyInAnyOrder(Role.GARDENER, Role.ADMIN);
+    }
+
+    @Test
+    void adminCannotRemoveOwnAdminRole() {
+        assertThatThrownBy(() -> administration.changeRoles(admin, admin.id(), Set.of(Role.GARDENER)))
+                .isInstanceOf(OwnAdminAccessException.class)
+                .hasMessage("You cannot remove your own admin role");
+    }
+
+    @Test
+    void adminCanAddRolesToThemselvesAsLongAsAdminStays() {
+        AppUser self = userWithId(admin.id(), "Test Admin", "admin@example.com", Role.ADMIN);
+        when(users.findByIdAndOrganisationId(admin.id(), ORGANISATION)).thenReturn(Optional.of(self));
+
+        administration.changeRoles(admin, admin.id(), Set.of(Role.GARDENER, Role.ADMIN));
+
+        assertThat(self.getRoles()).containsExactlyInAnyOrder(Role.GARDENER, Role.ADMIN);
+    }
+
+    @Test
+    void deactivatedUserIsKeptButInactive() {
+        AppUser user = existingUser(Role.GARDENER);
+
+        administration.changeActive(admin, user.getId(), false);
+
+        assertThat(user.isActive()).isFalse();
+        verify(users, never()).delete(any());
+    }
+
+    @Test
+    void deactivatedUserCanBeReactivated() {
+        AppUser user = existingUser(Role.GARDENER);
+        administration.changeActive(admin, user.getId(), false);
+
+        administration.changeActive(admin, user.getId(), true);
+
+        assertThat(user.isActive()).isTrue();
+    }
+
+    @Test
+    void adminCannotDeactivateThemselves() {
+        assertThatThrownBy(() -> administration.changeActive(admin, admin.id(), false))
+                .isInstanceOf(OwnAdminAccessException.class)
+                .hasMessage("You cannot deactivate yourself");
+    }
+
+    @Test
+    void userOutsideTheAdminsOrganisationIsNotFound() {
+        UUID otherOrganisationsUser = UUID.randomUUID();
+        when(users.findByIdAndOrganisationId(otherOrganisationsUser, ORGANISATION)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> administration.changeActive(admin, otherOrganisationsUser, false))
+                .isInstanceOf(UserNotFoundException.class);
+        assertThatThrownBy(() -> administration.changeRoles(admin, otherOrganisationsUser, Set.of(Role.KITCHEN)))
+                .isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void userResponseNeverContainsThePasswordHash() {
+        AppUser user = existingUser(Role.KITCHEN);
+
+        assertThat(UserResponse.from(user).toString()).doesNotContain(user.getPasswordHash());
+        assertThat(UserResponse.class.getRecordComponents())
+                .extracting(component -> component.getName())
+                .containsExactly("id", "name", "email", "roles", "active");
+    }
+
+    private AppUser existingUser(Role... roles) {
+        AppUser user = userWithId(UUID.randomUUID(), "Existing User", "existing@example.com", roles);
+        when(users.findByIdAndOrganisationId(user.getId(), ORGANISATION)).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private static AppUser userWithId(UUID id, String name, String email, Role... roles) {
+        AppUser user = new AppUser(ORGANISATION, name, email, "{test}secret-hash", Set.of(roles));
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
+}

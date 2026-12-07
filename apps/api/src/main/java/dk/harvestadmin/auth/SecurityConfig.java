@@ -11,6 +11,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -43,9 +44,12 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  *       cannot forge the header.
  *   <li>Login, logout, the health check and the OpenAPI document are public. Everything else
  *       requires a logged-in user and answers 401 otherwise.
+ *   <li>Roles are checked twice: by URL here, and with {@code @PreAuthorize} on the service
+ *       methods, so a new endpoint that forgets the URL rule is still protected.
  * </ul>
  */
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     static final String SESSION_COOKIE = "JSESSIONID";
@@ -70,6 +74,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/logout")
                         .permitAll()
+                        .requestMatchers("/api/v1/users", "/api/v1/users/**")
+                        .hasRole(Role.ADMIN.name())
                         .anyRequest()
                         .authenticated())
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
