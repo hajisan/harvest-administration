@@ -28,10 +28,23 @@ cp infra/.env.example infra/.env        # then choose your own local password
 docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
 ```
 
-- Web app: http://localhost:5173 (the start page shows whether the API responds)
+- Web app: http://localhost:5173 (log in with the first administrator, see below)
 - API health: http://localhost:8080/actuator/health
 - OpenAPI document: http://localhost:8080/v3/api-docs
 - PostgreSQL: `localhost:5432`
+
+### First user
+
+Users are created by an administrator, so the first administrator is created on start-up while the database has no users. Set these in `infra/.env` (fictional values are fine locally), start the stack, and log in with the e-mail and password:
+
+```sh
+BOOTSTRAP_ORGANISATION_NAME=Example Farm
+BOOTSTRAP_ADMIN_NAME=Demo Gardener
+BOOTSTRAP_ADMIN_EMAIL=gardener@example.com
+BOOTSTRAP_ADMIN_PASSWORD=choose-a-local-password
+```
+
+The administrator gets the roles `GARDENER` and `ADMIN`. Once a user exists, the variables are ignored and can be removed.
 
 Stop with `docker compose -f infra/docker-compose.yml down`. Add `-v` to delete the database volume as well.
 

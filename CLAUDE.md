@@ -95,7 +95,7 @@ docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
 - API contract: `apps/api/openapi.json` is written by `OpenApiContractTests` during `./mvnw verify`, and `apps/web/src/api/schema.d.ts` is generated from it with `npm run api:types`. Never edit either by hand. Workflow: change the API → `./mvnw verify` → `npm run api:types` → commit both files. CI fails if either is out of date. Web code calls the API through `apiClient` in `apps/web/src/api/client.ts` (openapi-fetch, same origin, cookies included).
 - openapi-typescript declares a peer dependency on TypeScript 5. An `overrides` entry in `apps/web/package.json` makes it use the project's TypeScript 6. Remove it when openapi-typescript supports TypeScript 6.
 - TypeScript is pinned to 6.0 because typescript-eslint does not support TypeScript 7 yet.
-- Security is temporary until US-AU-01: only `/actuator/health` and `/v3/api-docs` are public, everything else returns 401.
+- Authentication (US-AU-01, ADR-0006): session login under `/api/v1/auth/` (`login`, `logout`, `me`), code in `dk.harvestadmin.auth`. Public: login, logout, `/actuator/health`, `/v3/api-docs`. Everything else returns 401 without a session, and every POST/PUT/PATCH/DELETE needs the `X-XSRF-TOKEN` header (403 otherwise), which `apiClient` adds. The first admin is created from `BOOTSTRAP_*` variables while no users exist (see README).
 
 ## Repository layout (starting point, may evolve)
 

@@ -1,0 +1,94 @@
+package dk.harvestadmin.auth;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Talks to the running API the way the web app in a browser does: keeps the cookies it is given
+ * and sends them back. Cookies are handled by hand because the session cookie is {@code Secure},
+ * and Java's cookie manager would not send it over the plain HTTP the tests use.
+ */
+class BrowserSession {
+
+    static final String CSRF_COOKIE = "XSRF-TOKEN";
+    static final String CSRF_HEADER = "X-XSRF-TOKEN";
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final Map<String, String> cookies = new LinkedHashMap<>();
+    private final int port;
+
+    BrowserSession(int port) {
+        this.port = port;
+    }
+
+    HttpResponse<String> get(String path) throws Exception {
+        return send(request(path).GET());
+    }
+
+    /** A POST with the CSRF token from the cookie in the header, as the web app sends it. */
+    HttpResponse<String> post(String path, String json) throws Exception {
+        return postWithCsrfHeader(path, json, cookie(CSRF_COOKIE));
+    }
+
+    /** A POST with the given CSRF header value, or none if {@code csrfToken} is null. */
+    HttpResponse<String> postWithCsrfHeader(String path, String json, String csrfToken) throws Exception {
+        HttpRequest.Builder builder = request(path)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+        if (csrfToken != null) {
+            builder.header(CSRF_HEADER, csrfToken);
+        }
+        return send(builder);
+    }
+
+    /** Fetches the CSRF cookie and logs in. */
+    HttpResponse<String> login(String email, String password) throws Exception {
+        get("/api/v1/auth/me");
+        return post("/api/v1/auth/login", loginJson(email, password));
+    }
+
+    static String loginJson(String email, String password) {
+        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+    }
+
+    String cookie(String name) {
+        return cookies.get(name);
+    }
+
+    void setCookie(String name, String value) {
+        cookies.put(name, value);
+    }
+
+    private HttpRequest.Builder request(String path) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        if (!cookies.isEmpty()) {
+            builder.header("Cookie", cookies.entrySet().stream()
+                    .map(cookie -> cookie.getKey() + "=" + cookie.getValue())
+                    .collect(Collectors.joining("; ")));
+        }
+        return builder;
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder builder) throws Exception {
+        HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        response.headers().allValues("Set-Cookie").forEach(this::storeCookie);
+        return response;
+    }
+
+    private void storeCookie(String header) {
+        String[] nameValue = header.split(";", 2)[0].split("=", 2);
+        String name = nameValue[0].strip();
+        String value = nameValue.length > 1 ? nameValue[1].strip() : "";
+        boolean deleted = value.isEmpty() || header.toLowerCase().contains("max-age=0");
+        if (deleted) {
+            cookies.remove(name);
+        } else {
+            cookies.put(name, value);
+        }
+    }
+}
