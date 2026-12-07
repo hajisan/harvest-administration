@@ -98,7 +98,7 @@ so that **gardeners and kitchens get the right access without self-registration*
 **Acceptance criteria**
 
 1. *Given* I am `ADMIN`, *when* I create a user with name, e-mail, a temporary password and the roles `GARDENER` and `ADMIN`, *then* the user can log in and has the permissions of both roles.
-2. *Given* a user with role `KITCHEN`, *when* I link them to a customer, *then* their orders are made for that customer.
+2. Moved (2026-12-07): linking a `KITCHEN` user to a customer is now US-MD-02 AC4, and ordering for that customer is US-BE-01 AC5, because neither customers nor orders exist when this story is built.
 3. *Given* I am not `ADMIN`, *when* I try to create a user or change roles, *then* the request is rejected (403).
 4. *Given* an e-mail that already exists, *when* I create a user with it, *then* it is rejected with a clear message.
 5. *Given* a user who no longer works at the farm, *when* I deactivate them, *then* they cannot log in, but their history is kept.
@@ -150,7 +150,7 @@ so that **the harvest plan, weighing and prices use one shared list of crops**.
 
 ### US-MD-02 Manage customers
 
-**Area:** Master data · **Priority:** Must · **Requirements:** F-GD-04, F-MO-02
+**Area:** Master data · **Priority:** Must · **Requirements:** F-GD-04, F-MO-02 · **Depends on:** US-AU-02
 
 As a **gardener**,
 I want to **manage the customers we deliver to and mark which of them are invoiced**,
@@ -161,6 +161,7 @@ so that **harvest is registered per customer and only invoiced customers get a m
 1. *Given* the customers "Restaurant A", "Restaurant B" and "Farm shop", *when* I open the customer list, *then* I see all three, and each can be marked "invoiced" or "not invoiced".
 2. *Given* a new customer, *when* I create it, *then* it can be chosen in weighing, prices and overview.
 3. *Given* a customer with history, *when* I archive it, *then* it disappears from choices, and its history is kept.
+4. *Given* I am `ADMIN` and a user with role `KITCHEN`, *when* I link them to a customer in user administration, *then* the link is saved, and only `KITCHEN` users can be linked to a customer.
 
 ### US-MD-03 Manage containers with tare
 
@@ -574,7 +575,7 @@ so that **the kitchens know they can order**.
 
 ### US-BE-01 Kitchen orders from the harvest plan
 
-**Area:** Orders · **Priority:** Must · **Requirements:** F-BE-01, F-BE-02, F-BE-03 · **Depends on:** US-HL-02
+**Area:** Orders · **Priority:** Must · **Requirements:** F-BE-01, F-BE-02, F-BE-03 · **Depends on:** US-HL-02, US-MD-02
 
 As a **kitchen**,
 I want to **fill in what I want for each day of the week, directly in the harvest plan**,
@@ -586,6 +587,7 @@ so that **ordering works as today, but simpler**.
 2. *Given* a crop and a day, *when* I tap it, choose quantity and unit and save, *then* the order is stored for my customer.
 3. *Given* I order more than the plan says, *when* I save, *then* it is allowed, marked as above the plan, and I can add a note about the agreement.
 4. Only units relevant to the crop can be chosen, including crate and half crate.
+5. *Given* a `KITCHEN` user linked to a customer, *when* they order, *then* their orders are made for that customer.
 
 ### US-BE-02 Kitchens see each other's orders
 
