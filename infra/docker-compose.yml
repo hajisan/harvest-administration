@@ -25,6 +25,13 @@ services:
       DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       DATABASE_USERNAME: ${POSTGRES_USER}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      # The dev stack runs on plain HTTP, where browsers may drop Secure cookies.
+      SESSION_COOKIE_SECURE: "false"
+      # First organisation and administrator, created only while the database has no users.
+      BOOTSTRAP_ORGANISATION_NAME: ${BOOTSTRAP_ORGANISATION_NAME:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
     ports:
       - "8080:8080"
     depends_on:
