@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/hajisan/harvest-administration/compare/v0.2.0...v0.3.0) (2026-12-07)
+
+
+### Features
+
+* admin creates users, assigns roles and deactivates users ([#71](https://github.com/hajisan/harvest-administration/issues/71)) ([db1204c](https://github.com/hajisan/harvest-administration/commit/db1204c4d00becb5f65d4a2a2700bc0ddb89f461))
+
 ## [0.2.0](https://github.com/hajisan/harvest-administration/compare/v0.1.0...v0.2.0) (2026-12-07)
 
 
