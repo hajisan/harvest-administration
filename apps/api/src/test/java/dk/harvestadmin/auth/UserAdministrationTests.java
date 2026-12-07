@@ -24,7 +24,8 @@ class UserAdministrationTests {
 
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
-    private final UserAdministration administration = new UserAdministration(users, passwordEncoder);
+    private final UserSessions sessions = mock(UserSessions.class);
+    private final UserAdministration administration = new UserAdministration(users, passwordEncoder, sessions);
 
     private AuthenticatedUser admin;
 
@@ -80,6 +81,24 @@ class UserAdministrationTests {
     }
 
     @Test
+    void roleChangeEndsTheUsersSessions() {
+        AppUser user = existingUser(Role.KITCHEN);
+
+        administration.changeRoles(admin, user.getId(), Set.of(Role.GARDENER));
+
+        verify(sessions).endAllSessionsOf(user.getId());
+    }
+
+    @Test
+    void savingTheSameRolesKeepsTheUsersSessions() {
+        AppUser user = existingUser(Role.KITCHEN);
+
+        administration.changeRoles(admin, user.getId(), Set.of(Role.KITCHEN));
+
+        verify(sessions, never()).endAllSessionsOf(any());
+    }
+
+    @Test
     void adminCannotRemoveOwnAdminRole() {
         assertThatThrownBy(() -> administration.changeRoles(admin, admin.id(), Set.of(Role.GARDENER)))
                 .isInstanceOf(OwnAdminAccessException.class)
@@ -104,6 +123,7 @@ class UserAdministrationTests {
 
         assertThat(user.isActive()).isFalse();
         verify(users, never()).delete(any());
+        verify(sessions).endAllSessionsOf(user.getId());
     }
 
     @Test

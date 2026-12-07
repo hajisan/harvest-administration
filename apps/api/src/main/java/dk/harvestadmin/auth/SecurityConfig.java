@@ -14,6 +14,8 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,12 +27,16 @@ import org.springframework.security.web.authentication.logout.LogoutHandler;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.RegisterSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.session.ConcurrentSessionFilter;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
+import org.springframework.security.web.session.SessionInformationExpiredStrategy;
 
 /**
  * Session-based login with CSRF protection (ADR-0003, ADR-0006).
@@ -44,6 +50,8 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  *       cannot forge the header.
  *   <li>Login, logout, the health check and the OpenAPI document are public. Everything else
  *       requires a logged-in user and answers 401 otherwise.
+ *   <li>Every login is recorded in a session registry, so an administrator can end a user's
+ *       sessions (deactivation, role change). An ended session is logged out on its next request.
  *   <li>Roles are checked twice: by URL here, and with {@code @PreAuthorize} on the service
  *       methods, so a new endpoint that forgets the URL rule is still protected.
  * </ul>
@@ -61,7 +69,11 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, CookieCsrfTokenRepository csrfTokenRepository)
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            CookieCsrfTokenRepository csrfTokenRepository,
+            SessionRegistry sessionRegistry,
+            LogoutHandler logoutHandler)
             throws Exception {
         http.authorizeHttpRequests(requests -> requests
                         // Lets error responses (e.g. 403 from the CSRF check) reach the client
@@ -80,6 +92,7 @@ public class SecurityConfig {
                         .authenticated())
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                .addFilter(endedSessionFilter(sessionRegistry, logoutHandler))
                 // The API never redirects after login, so rejected requests need not be remembered
                 // (remembering them would create a session for anonymous callers).
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
@@ -91,6 +104,38 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions ->
                         exceptions.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
         return http.build();
+    }
+
+    /**
+     * Logs out a session that was ended through {@link UserSessions}, with the same steps as
+     * {@code /logout}, and answers 401 like any request without a session. Spring's default would
+     * answer with a text message instead.
+     */
+    private static ConcurrentSessionFilter endedSessionFilter(
+            SessionRegistry sessionRegistry, LogoutHandler logoutHandler) {
+        SessionInformationExpiredStrategy unauthorized =
+                event -> event.getResponse().setStatus(HttpStatus.UNAUTHORIZED.value());
+        ConcurrentSessionFilter filter = new ConcurrentSessionFilter(sessionRegistry, unauthorized);
+        filter.setLogoutHandlers(List.of(logoutHandler));
+        return filter;
+    }
+
+    /**
+     * Which sessions each user has. Kept in memory like the sessions themselves (ADR-0006), so both
+     * are lost together when the API restarts.
+     */
+    @Bean
+    SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /**
+     * Tells the session registry when a session times out, is invalidated or changes id, so ended
+     * sessions do not pile up in it. Spring Boot registers it as a servlet listener.
+     */
+    @Bean
+    HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
     }
 
     /** The CSRF token cookie. Readable by JavaScript on purpose, so the web app can copy it into a header. */
@@ -107,11 +152,18 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
-    /** What happens at login: new session id (against session fixation) and a new CSRF token. */
+    /**
+     * What happens at login: new session id (against session fixation), the session is recorded
+     * in the session registry under the user, and a new CSRF token. AuthController calls this
+     * itself, because login does not go through Spring's form login.
+     */
     @Bean
-    SessionAuthenticationStrategy sessionAuthenticationStrategy(CookieCsrfTokenRepository csrfTokenRepository) {
+    SessionAuthenticationStrategy sessionAuthenticationStrategy(
+            CookieCsrfTokenRepository csrfTokenRepository, SessionRegistry sessionRegistry) {
         return new CompositeSessionAuthenticationStrategy(List.of(
-                new ChangeSessionIdAuthenticationStrategy(), new CsrfTokenRotation(csrfTokenRepository)));
+                new ChangeSessionIdAuthenticationStrategy(),
+                new RegisterSessionAuthenticationStrategy(sessionRegistry),
+                new CsrfTokenRotation(csrfTokenRepository)));
     }
 
     /** What happens at logout: end the session, delete the session cookie and replace the CSRF token. */

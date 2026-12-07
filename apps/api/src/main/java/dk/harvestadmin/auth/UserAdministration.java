@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Every method requires {@code ADMIN} and only sees users in the administrator's own
  * organisation (ADR-0005). Users are never deleted, so history recorded by them stays intact.
+ *
+ * <p>Deactivating a user or changing their roles ends the user's sessions, because the session
+ * holds the roles and status from login. The user is logged out on their next request.
  */
 @Service
 @PreAuthorize("hasRole('ADMIN')")
@@ -21,10 +24,12 @@ class UserAdministration {
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final UserSessions sessions;
 
-    UserAdministration(AppUserRepository users, PasswordEncoder passwordEncoder) {
+    UserAdministration(AppUserRepository users, PasswordEncoder passwordEncoder, UserSessions sessions) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.sessions = sessions;
     }
 
     @Transactional(readOnly = true)
@@ -49,13 +54,17 @@ class UserAdministration {
         }
     }
 
+    /** Replaces the user's roles. If they change, the user must log in again, also an admin changing their own. */
     @Transactional
     public AppUser changeRoles(AuthenticatedUser admin, UUID userId, Set<Role> roles) {
         if (admin.id().equals(userId) && !roles.contains(Role.ADMIN)) {
             throw new OwnAdminAccessException("You cannot remove your own admin role");
         }
         AppUser user = findInOrganisation(admin, userId);
-        user.changeRoles(roles);
+        if (!user.getRoles().equals(roles)) {
+            user.changeRoles(roles);
+            sessions.endAllSessionsOf(userId);
+        }
         return user;
     }
 
@@ -70,6 +79,7 @@ class UserAdministration {
             user.reactivate();
         } else {
             user.deactivate();
+            sessions.endAllSessionsOf(userId);
         }
         return user;
     }

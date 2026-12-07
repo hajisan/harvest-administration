@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.session.SessionInformation;
+import org.springframework.security.core.session.SessionRegistry;
 
 /**
  * US-AU-02 against the running application and a real PostgreSQL database, over HTTP with cookies
@@ -33,6 +35,9 @@ class UserAdministrationIntegrationTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private SessionRegistry sessionRegistry;
 
     private AppUser admin;
     private BrowserSession adminBrowser;
@@ -243,6 +248,85 @@ class UserAdministrationIntegrationTests {
             assertThat(changed.statusCode()).isEqualTo(409);
             assertThat(changed.body()).contains("You cannot deactivate yourself");
             assertThat(activeInDatabase(admin)).isTrue();
+        }
+    }
+
+    /**
+     * Deactivation and role changes end the user's sessions on every device, so roles and status
+     * from an old login cannot be used any longer.
+     */
+    @Nested
+    class EndedSessions {
+
+        @Test
+        void loginRegistersTheSessionUnderTheUser() throws Exception {
+            AppUser gardener = testUsers.createIn(admin.getOrganisationId(), "Gardener", Role.GARDENER);
+
+            loggedIn(gardener);
+            loggedIn(gardener);
+
+            assertThat(sessionsOf(gardener)).hasSize(2).noneMatch(SessionInformation::isExpired);
+        }
+
+        @Test
+        void deactivationEndsTheUsersActiveSessions() throws Exception {
+            AppUser leaver = testUsers.createIn(admin.getOrganisationId(), "Leaver", Role.GARDENER);
+            BrowserSession phone = loggedIn(leaver);
+            BrowserSession tablet = loggedIn(leaver);
+
+            adminBrowser.put(activePath(leaver), "{\"active\":false}");
+
+            assertThat(sessionsOf(leaver)).hasSize(2).allMatch(SessionInformation::isExpired);
+            assertEndedSession(phone);
+            assertEndedSession(tablet);
+            assertThat(sessionsOf(leaver)).isEmpty();
+        }
+
+        @Test
+        void roleChangeEndsTheUsersActiveSessions() throws Exception {
+            AppUser kitchenUser = testUsers.createIn(admin.getOrganisationId(), "Kitchen", Role.KITCHEN);
+            BrowserSession kitchen = loggedIn(kitchenUser);
+
+            adminBrowser.put(rolesPath(kitchenUser), rolesJson("\"GARDENER\""));
+
+            assertThat(sessionsOf(kitchenUser)).singleElement().matches(SessionInformation::isExpired);
+            assertEndedSession(kitchen);
+            BrowserSession again = loggedIn(kitchenUser);
+            assertThat(again.get("/api/v1/auth/me").body()).contains("\"roles\":[\"GARDENER\"]");
+        }
+
+        @Test
+        void adminChangingOwnRolesIsLoggedOut() throws Exception {
+            adminBrowser.put(rolesPath(admin), rolesJson("\"GARDENER\",\"ADMIN\""));
+
+            assertEndedSession(adminBrowser);
+        }
+
+        @Test
+        void otherUsersKeepTheirSessions() throws Exception {
+            AppUser leaver = testUsers.createIn(admin.getOrganisationId(), "Leaver", Role.GARDENER);
+            BrowserSession colleague =
+                    loggedIn(testUsers.createIn(admin.getOrganisationId(), "Colleague", Role.GARDENER));
+
+            adminBrowser.put(activePath(leaver), "{\"active\":false}");
+
+            assertThat(colleague.get("/api/v1/auth/me").statusCode()).isEqualTo(200);
+            assertThat(adminBrowser.get(USERS).statusCode()).isEqualTo(200);
+        }
+
+        /** An ended session gets the same empty 401 as no session, and its cookie is deleted. */
+        private void assertEndedSession(BrowserSession browser) throws Exception {
+            HttpResponse<String> me = browser.get("/api/v1/auth/me");
+            assertThat(me.statusCode()).isEqualTo(401);
+            assertThat(me.body()).isEmpty();
+            assertThat(browser.cookie(SecurityConfig.SESSION_COOKIE)).isNull();
+        }
+
+        private List<SessionInformation> sessionsOf(AppUser user) {
+            return sessionRegistry.getAllPrincipals().stream()
+                    .filter(principal -> ((AuthenticatedUser) principal).id().equals(user.getId()))
+                    .flatMap(principal -> sessionRegistry.getAllSessions(principal, true).stream())
+                    .toList();
         }
     }
 
