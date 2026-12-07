@@ -1,5 +1,29 @@
-import createClient, { type ClientOptions } from 'openapi-fetch'
+import createClient, { type ClientOptions, type Middleware } from 'openapi-fetch'
 import type { paths } from './schema'
+
+const CSRF_COOKIE = 'XSRF-TOKEN'
+const CSRF_HEADER = 'X-XSRF-TOKEN'
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/**
+ * Sends the CSRF token on every state-changing request (ADR-0006). The API sets the token in a
+ * cookie that JavaScript may read, and only accepts a POST, PUT, PATCH or DELETE when the same
+ * value comes back in a header. Another site cannot read the cookie, so it cannot forge requests.
+ */
+export const csrfMiddleware: Middleware = {
+  onRequest({ request }) {
+    if (SAFE_METHODS.has(request.method)) return undefined
+    const token = readCookie(CSRF_COOKIE)
+    if (token) request.headers.set(CSRF_HEADER, token)
+    return request
+  },
+}
+
+function readCookie(name: string): string | undefined {
+  const prefix = `${name}=`
+  const cookie = document.cookie.split('; ').find((entry) => entry.startsWith(prefix))
+  return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : undefined
+}
 
 /**
  * Creates a typed client for the API's OpenAPI contract (ADR-0003).
@@ -16,9 +40,7 @@ export function createApiClient<Paths extends object>(options: Pick<ClientOption
     credentials: 'include',
   })
 
-  // US-AU-01: register a middleware here that reads the CSRF token cookie and sends it in a
-  // header on state-changing requests (ADR-0006), e.g. client.use(csrfMiddleware).
-
+  client.use(csrfMiddleware)
   return client
 }
 
