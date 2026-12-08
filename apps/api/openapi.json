@@ -10,6 +10,21 @@
         "required" : [ "active" ],
         "type" : "object"
       },
+      "ChangePasswordRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "newPassword" : {
+            "maxLength" : 64,
+            "minLength" : 8,
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ],
+        "type" : "object"
+      },
       "ChangeRolesRequest" : {
         "properties" : {
           "roles" : {
@@ -65,6 +80,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "mustChangePassword" : {
+            "description" : "Logged in with a temporary password that must be replaced.",
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
           },
@@ -76,7 +95,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "email", "id", "name", "roles" ],
+        "required" : [ "email", "id", "mustChangePassword", "name", "roles" ],
         "type" : "object"
       },
       "LoginRequest" : {
@@ -120,6 +139,17 @@
         },
         "type" : "object"
       },
+      "ResetPasswordRequest" : {
+        "properties" : {
+          "temporaryPassword" : {
+            "maxLength" : 64,
+            "minLength" : 8,
+            "type" : "string"
+          }
+        },
+        "required" : [ "temporaryPassword" ],
+        "type" : "object"
+      },
       "UserResponse" : {
         "properties" : {
           "active" : {
@@ -132,6 +162,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "mustChangePassword" : {
+            "description" : "Has a temporary password and not yet chosen their own.",
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
           },
@@ -143,7 +177,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "active", "email", "id", "name", "roles" ],
+        "required" : [ "active", "email", "id", "mustChangePassword", "name", "roles" ],
         "type" : "object"
       }
     }
@@ -234,6 +268,69 @@
           }
         },
         "summary" : "The logged-in user",
+        "tags" : [ "Authentication" ]
+      }
+    },
+    "/api/v1/auth/password" : {
+      "put" : {
+        "description" : "Required after logging in with a temporary password: until then, every other endpoint except me and logout answers 403. Sessions on other devices are ended, and this one continues with a new session id and CSRF token.",
+        "operationId" : "changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CurrentUserResponse"
+                }
+              }
+            },
+            "description" : "Changed. The user as they are now logged in."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing, the new password has the wrong length, or it equals the current one."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The current password is wrong. Counts as a failed login."
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Too many failed attempts. Retry-After says when to try again."
+          }
+        },
+        "summary" : "Choose a new password",
         "tags" : [ "Authentication" ]
       }
     },
@@ -385,6 +482,83 @@
           }
         },
         "summary" : "Deactivate or reactivate a user",
+        "tags" : [ "Users" ]
+      }
+    },
+    "/api/v1/users/{id}/password" : {
+      "put" : {
+        "description" : "Sets a new temporary password. The old one stops working, the user's sessions end, and the user must choose their own password at the next login.",
+        "operationId" : "resetPassword",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description" : "Reset."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The temporary password is missing or has the wrong length."
+          },
+          "401" : {
+            "content" : { },
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "content" : { },
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such user in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "An administrator cannot reset their own password."
+          }
+        },
+        "summary" : "Reset a user's password",
         "tags" : [ "Users" ]
       }
     },

@@ -18,7 +18,7 @@ import org.springframework.security.core.session.SessionInformation;
 import org.springframework.security.core.session.SessionRegistry;
 
 /**
- * US-AU-02 against the running application and a real PostgreSQL database, over HTTP with cookies
+ * US-AU-02 and US-AU-03 (the administrator's side) against the running application and a real PostgreSQL database, over HTTP with cookies
  * and CSRF tokens as from the web app.
  */
 @Import({TestcontainersConfiguration.class, TestUsers.class})
@@ -69,6 +69,10 @@ class UserAdministrationIntegrationTests {
             BrowserSession newUser = new BrowserSession(port);
             assertThat(newUser.login(email, "temporary-pw").statusCode()).isEqualTo(200);
             assertThat(newUser.get("/api/v1/auth/me").body()).contains("\"roles\":[\"GARDENER\",\"ADMIN\"]");
+            // The temporary password must be replaced before the roles take effect (US-AU-03).
+            assertThat(newUser.put("/api/v1/auth/password", changePasswordJson("temporary-pw", "own-password"))
+                            .statusCode())
+                    .isEqualTo(200);
             // ADMIN permission: the new user can use user administration themselves.
             assertThat(newUser.get(USERS).statusCode()).isEqualTo(200);
         }
@@ -330,6 +334,86 @@ class UserAdministrationIntegrationTests {
         }
     }
 
+    /** US-AU-03: an administrator sets a new temporary password for a user who has forgotten theirs. */
+    @Nested
+    class ResetPassword {
+
+        /** AC1. */
+        @Test
+        void resetPasswordMakesTheOldPasswordStopWorking() throws Exception {
+            AppUser forgetful = testUsers.createIn(admin.getOrganisationId(), "Forgetful", Role.GARDENER);
+
+            HttpResponse<String> reset = adminBrowser.put(passwordPath(forgetful), resetJson("new-temporary"));
+
+            assertThat(reset.statusCode()).isEqualTo(200);
+            assertThat(reset.body()).contains("\"mustChangePassword\":true");
+            assertThat(new BrowserSession(port).login(forgetful.getEmail(), TestUsers.PASSWORD).statusCode())
+                    .isEqualTo(401);
+            HttpResponse<String> withNew = new BrowserSession(port).login(forgetful.getEmail(), "new-temporary");
+            assertThat(withNew.statusCode()).isEqualTo(200);
+            assertThat(withNew.body()).contains("\"mustChangePassword\":true");
+        }
+
+        /** AC1. */
+        @Test
+        void resetPasswordEndsTheUsersActiveSessions() throws Exception {
+            AppUser forgetful = testUsers.createIn(admin.getOrganisationId(), "Forgetful", Role.GARDENER);
+            BrowserSession phone = loggedIn(forgetful);
+            BrowserSession tablet = loggedIn(forgetful);
+
+            adminBrowser.put(passwordPath(forgetful), resetJson("new-temporary"));
+
+            assertThat(phone.get("/api/v1/auth/me").statusCode()).isEqualTo(401);
+            assertThat(tablet.get("/api/v1/auth/me").statusCode()).isEqualTo(401);
+            assertThat(adminBrowser.get(USERS).statusCode()).isEqualTo(200);
+        }
+
+        /** AC3. */
+        @Test
+        void resetPasswordStoresOnlyAHashAndNeverReturnsIt() throws Exception {
+            AppUser forgetful = testUsers.createIn(admin.getOrganisationId(), "Forgetful", Role.GARDENER);
+
+            HttpResponse<String> reset = adminBrowser.put(passwordPath(forgetful), resetJson("new-temporary"));
+
+            String hash = passwordHashInDatabase(forgetful);
+            assertThat(hash).startsWith("{bcrypt}").doesNotContain("new-temporary");
+            assertThat(reset.body())
+                    .doesNotContain("new-temporary")
+                    .doesNotContain(hash)
+                    .doesNotContain("password\"");
+            assertThat(adminBrowser.get(USERS).body()).doesNotContain("new-temporary").doesNotContain(hash);
+        }
+
+        @Test
+        void nonAdminCannotResetPasswords() throws Exception {
+            AppUser gardenerUser = testUsers.createIn(admin.getOrganisationId(), "Gardener", Role.GARDENER);
+            AppUser colleague = testUsers.createIn(admin.getOrganisationId(), "Colleague", Role.GARDENER);
+            String hashBefore = passwordHashInDatabase(colleague);
+
+            HttpResponse<String> reset = loggedIn(gardenerUser).put(passwordPath(colleague), resetJson("hijacked-pw"));
+
+            assertThat(reset.statusCode()).isEqualTo(403);
+            assertThat(passwordHashInDatabase(colleague)).isEqualTo(hashBefore);
+        }
+
+        @Test
+        void adminCannotResetOwnPassword() throws Exception {
+            HttpResponse<String> reset = adminBrowser.put(passwordPath(admin), resetJson("new-temporary"));
+
+            assertThat(reset.statusCode()).isEqualTo(409);
+            assertThat(reset.body()).contains("You cannot reset your own password");
+            assertThat(adminBrowser.get(USERS).statusCode()).isEqualTo(200);
+        }
+
+        @Test
+        void tooShortTemporaryPasswordIsRejected() throws Exception {
+            AppUser forgetful = testUsers.createIn(admin.getOrganisationId(), "Forgetful", Role.GARDENER);
+
+            assertThat(adminBrowser.put(passwordPath(forgetful), resetJson("short")).statusCode())
+                    .isEqualTo(400);
+        }
+    }
+
     /** ADR-0005: an administrator only sees and changes users in their own organisation. */
     @Nested
     class OrganisationScope {
@@ -343,6 +427,10 @@ class UserAdministrationIntegrationTests {
                     .isEqualTo(404);
             assertThat(adminBrowser.put(rolesPath(otherFarmsUser), rolesJson("\"ADMIN\"")).statusCode())
                     .isEqualTo(404);
+            assertThat(adminBrowser.put(passwordPath(otherFarmsUser), resetJson("new-temporary")).statusCode())
+                    .isEqualTo(404);
+            assertThat(new BrowserSession(port).login(otherFarmsUser.getEmail(), TestUsers.PASSWORD).statusCode())
+                    .isEqualTo(200);
             assertThat(activeInDatabase(otherFarmsUser)).isTrue();
             assertThat(rolesInDatabase(otherFarmsUser)).containsExactly("GARDENER");
         }
@@ -371,6 +459,25 @@ class UserAdministrationIntegrationTests {
 
     private static String activePath(AppUser user) {
         return USERS + "/" + user.getId() + "/active";
+    }
+
+    private static String passwordPath(AppUser user) {
+        return USERS + "/" + user.getId() + "/password";
+    }
+
+    private static String resetJson(String temporaryPassword) {
+        return "{\"temporaryPassword\":\"" + temporaryPassword + "\"}";
+    }
+
+    private static String changePasswordJson(String currentPassword, String newPassword) {
+        return "{\"currentPassword\":\"" + currentPassword + "\",\"newPassword\":\"" + newPassword + "\"}";
+    }
+
+    private String passwordHashInDatabase(AppUser user) {
+        return jdbc.sql("SELECT password_hash FROM app_user WHERE id = ?")
+                .param(user.getId())
+                .query(String.class)
+                .single();
     }
 
     private static String uniqueEmail() {

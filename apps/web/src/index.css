@@ -152,6 +152,10 @@ main {
   margin-bottom: 1.25rem;
 }
 
+.user-card .field small {
+  margin-top: 0.25rem;
+}
+
 .section-heading {
   display: flex;
   align-items: center;
@@ -280,6 +284,10 @@ main {
   border-radius: 999px;
   background: #e3ede5;
   font-size: 0.875rem;
+}
+
+.tag-temporary {
+  background: #fbf1d4;
 }
 
 .tag-inactive {

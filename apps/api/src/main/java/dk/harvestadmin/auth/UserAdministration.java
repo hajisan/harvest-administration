@@ -10,13 +10,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Administrators create users, give them roles and deactivate them (US-AU-02, ADR-0006).
+ * Administrators create users, give them roles, deactivate them (US-AU-02, ADR-0006) and reset
+ * their passwords (US-AU-03).
  *
  * <p>Every method requires {@code ADMIN} and only sees users in the administrator's own
  * organisation (ADR-0005). Users are never deleted, so history recorded by them stays intact.
  *
- * <p>Deactivating a user or changing their roles ends the user's sessions, because the session
- * holds the roles and status from login. The user is logged out on their next request.
+ * <p>Deactivating a user, changing their roles or resetting their password ends the user's
+ * sessions, because the session holds the roles and status from login, and a forgotten password
+ * may mean a lost device. The user is logged out on their next request.
  */
 @Service
 @PreAuthorize("hasRole('ADMIN')")
@@ -81,6 +83,21 @@ class UserAdministration {
             user.deactivate();
             sessions.endAllSessionsOf(userId);
         }
+        return user;
+    }
+
+    /**
+     * Gives the user a new temporary password. The old one stops working, the user's sessions end,
+     * and the user must choose their own password at the next login.
+     */
+    @Transactional
+    public AppUser resetPassword(AuthenticatedUser admin, UUID userId, String temporaryPassword) {
+        if (admin.id().equals(userId)) {
+            throw new OwnAdminAccessException("You cannot reset your own password");
+        }
+        AppUser user = findInOrganisation(admin, userId);
+        user.resetPassword(passwordEncoder.encode(temporaryPassword));
+        sessions.endAllSessionsOf(userId);
         return user;
     }
 

@@ -78,6 +78,26 @@ describe('usersApi', () => {
     expect(await request.json()).toEqual({ active: false })
   })
 
+  it('US-AU-03 AC1: puts the temporary password on the user', async () => {
+    const { api, fetch } = usersApiAnswering(Response.json({ ...user, mustChangePassword: true }))
+
+    await api.resetPassword(user.id, 'new-temporary')
+
+    const request = fetch.mock.calls[0][0]
+    expect(request.method).toBe('PUT')
+    expect(new URL(request.url).pathname).toBe(`/api/v1/users/${user.id}/password`)
+    expect(await request.json()).toEqual({ temporaryPassword: 'new-temporary' })
+  })
+
+  it('maps 409 on a password reset to own password', async () => {
+    const { api } = usersApiAnswering(Response.json({}, { status: 409 }))
+
+    expect(await api.resetPassword(user.id, 'new-temporary')).toEqual({
+      ok: false,
+      reason: 'own-password',
+    })
+  })
+
   it('maps a network error to unavailable', async () => {
     const { api } = usersApiAnswering(new TypeError('Failed to fetch'))
 

@@ -10,6 +10,7 @@ const me: CurrentUser = {
   name: 'Test Admin',
   email: 'admin@example.com',
   roles: ['GARDENER', 'ADMIN'],
+  mustChangePassword: false,
 }
 
 const colleague: User = {
@@ -18,6 +19,7 @@ const colleague: User = {
   email: 'gardener@example.com',
   roles: ['GARDENER'],
   active: true,
+  mustChangePassword: false,
 }
 
 function ok<T>(value: T): UsersResult<T> {
@@ -28,6 +30,7 @@ function fakeAuthApi(user: CurrentUser = me): AuthApi {
   return {
     currentUser: vi.fn(async () => user),
     logIn: vi.fn(async () => ({ ok: false as const, reason: 'wrong-credentials' as const })),
+    changePassword: vi.fn(async () => ({ ok: false as const, reason: 'unavailable' as const })),
     logOut: vi.fn(async () => undefined),
   }
 }
@@ -42,11 +45,15 @@ function fakeUsersApi(overrides: Partial<UsersApi> = {}): UsersApi {
         email: user.email,
         roles: user.roles,
         active: true,
+        mustChangePassword: true,
       }),
     ),
     changeRoles: vi.fn(async (id: string, roles: Role[]) => ok<User>({ ...colleague, id, roles })),
     changeActive: vi.fn(async (id: string, active: boolean) =>
       ok<User>({ ...colleague, id, active }),
+    ),
+    resetPassword: vi.fn(async (id: string) =>
+      ok<User>({ ...colleague, id, mustChangePassword: true }),
     ),
     ...overrides,
   }
@@ -195,6 +202,67 @@ describe('user administration (US-AU-02)', () => {
 
     expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Du er blevet logget ud. Log ind igen.')
+  })
+})
+
+describe('password reset (US-AU-03)', () => {
+  it('AC1: an admin resets a password and is told the user is logged out', async () => {
+    const usersApi = fakeUsersApi()
+    renderAdmin(usersApi)
+    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
+    expect(within(card).getByText(/bliver logget ud på alle enheder/)).toBeInTheDocument()
+    const form = within(card).getByRole('form', { name: 'Nulstil adgangskode for Test Gardener' })
+    fireEvent.change(within(form).getByLabelText('Ny midlertidig adgangskode'), {
+      target: { value: 'new-temporary' },
+    })
+    fireEvent.click(within(form).getByRole('button', { name: 'Nulstil adgangskode' }))
+
+    expect(await within(card).findByRole('status')).toHaveTextContent(
+      'Adgangskoden er nulstillet. Test Gardener er logget ud',
+    )
+    expect(usersApi.resetPassword).toHaveBeenCalledWith(colleague.id, 'new-temporary')
+    expect(within(card).getByText('Midlertidig adgangskode')).toBeInTheDocument()
+    expect(within(card).queryByDisplayValue('new-temporary')).not.toBeInTheDocument()
+  })
+
+  it('AC2: a user who has not yet chosen their own password is marked', async () => {
+    renderAdmin(
+      fakeUsersApi({
+        list: vi.fn(async () => ok<User[]>([{ ...colleague, mustChangePassword: true }])),
+      }),
+    )
+
+    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    expect(within(card).getByText('Midlertidig adgangskode')).toBeInTheDocument()
+  })
+
+  it('an admin cannot reset their own password', async () => {
+    renderAdmin(fakeUsersApi())
+    const ownCard = await screen.findByRole('listitem', { name: 'Test Admin' })
+
+    expect(
+      within(ownCard).queryByRole('button', { name: 'Nulstil adgangskode' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the form and shows the problem when the reset fails', async () => {
+    renderAdmin(
+      fakeUsersApi({
+        resetPassword: vi.fn(async () => ({ ok: false as const, reason: 'invalid' as const })),
+      }),
+    )
+    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
+    fireEvent.change(within(card).getByLabelText('Ny midlertidig adgangskode'), {
+      target: { value: 'new-temporary' },
+    })
+    fireEvent.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
+
+    expect(await within(card).findByRole('alert')).toHaveTextContent('8–64 tegn')
+    expect(within(card).getByLabelText('Ny midlertidig adgangskode')).toHaveValue('new-temporary')
   })
 })
 

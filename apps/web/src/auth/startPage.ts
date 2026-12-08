@@ -1,7 +1,8 @@
-import type { Role } from './authApi'
+import type { CurrentUser, Role } from './authApi'
 
 export const paths = {
   login: '/login',
+  changePassword: '/skift-adgangskode',
   gardener: '/gartner',
   kitchen: '/koekken',
   admin: '/admin',
@@ -17,4 +18,12 @@ export function startPageFor(roles: readonly Role[]): string {
   if (roles.includes('KITCHEN')) return paths.kitchen
   if (roles.includes('ADMIN')) return paths.admin
   return paths.noRole
+}
+
+/**
+ * Where a logged-in user belongs: choosing a new password if they logged in with a temporary one
+ * (US-AU-03), otherwise their start page.
+ */
+export function landingPageFor(user: CurrentUser): string {
+  return user.mustChangePassword ? paths.changePassword : startPageFor(user.roles)
 }

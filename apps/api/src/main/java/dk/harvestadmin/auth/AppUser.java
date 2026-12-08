@@ -64,7 +64,7 @@ public class AppUser {
 
     /**
      * A user created by an administrator. The password is temporary: the administrator knows it,
-     * so the user must choose a new one (enforced by US-AU-03).
+     * so the user must choose a new one before they can do anything else (US-AU-03).
      */
     static AppUser withTemporaryPassword(
             UUID organisationId, String name, String email, String passwordHash, Set<Role> roles) {
@@ -122,5 +122,20 @@ public class AppUser {
 
     void reactivate() {
         active = true;
+    }
+
+    /**
+     * An administrator sets a new temporary password (US-AU-03). The old one stops working at once,
+     * and the user must choose their own at the next login, because the administrator knows this one.
+     */
+    void resetPassword(String temporaryPasswordHash) {
+        passwordHash = temporaryPasswordHash;
+        mustChangePassword = true;
+    }
+
+    /** The user has chosen their own password, so it is no longer temporary. */
+    void choosePassword(String newPasswordHash) {
+        passwordHash = newPasswordHash;
+        mustChangePassword = false;
     }
 }

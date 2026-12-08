@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { CurrentUser, LoginResult } from './authApi'
+import type { CurrentUser, LoginResult, PasswordChangeResult } from './authApi'
 
 /** Why the user was sent to the login page without logging out themselves. */
 export type LogoutNotice = 'session-ended' | 'own-roles-changed'
@@ -8,6 +8,11 @@ export interface AuthState {
   /** `undefined` while the app asks the API whether a session exists. */
   user: CurrentUser | null | undefined
   logIn(email: string, password: string): Promise<LoginResult>
+  /**
+   * Replaces the logged-in user's password. On success the user is updated in place, so a user who
+   * had a temporary password can continue without logging in again.
+   */
+  changePassword(currentPassword: string, newPassword: string): Promise<PasswordChangeResult>
   /** Rejects if the server could not confirm the logout. The user then stays logged in. */
   logOut(): Promise<void>
   /**

@@ -14,6 +14,7 @@ export type UsersFailure =
   | 'email-taken'
   | 'invalid'
   | 'own-admin-access'
+  | 'own-password'
   | 'not-found'
   | 'forbidden'
   | 'session-ended'
@@ -46,7 +47,7 @@ async function attempt<T>(
   }
 }
 
-/** User administration for administrators (US-AU-02). */
+/** User administration for administrators (US-AU-02, US-AU-03). */
 export function createUsersApi(client: Client<paths>) {
   return {
     list: () => attempt(() => client.GET('/api/v1/users')),
@@ -65,6 +66,17 @@ export function createUsersApi(client: Client<paths>) {
         () =>
           client.PUT('/api/v1/users/{id}/active', { params: { path: { id } }, body: { active } }),
         'own-admin-access',
+      ),
+
+    /** Sets a new temporary password. The user is logged out and must choose their own. */
+    resetPassword: (id: string, temporaryPassword: string) =>
+      attempt(
+        () =>
+          client.PUT('/api/v1/users/{id}/password', {
+            params: { path: { id } },
+            body: { temporaryPassword },
+          }),
+        'own-password',
       ),
   }
 }

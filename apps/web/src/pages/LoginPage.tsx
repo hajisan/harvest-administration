@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import type { LoginFailure } from '../auth/authApi'
 import { useAuth, type LogoutNotice } from '../auth/AuthContext'
-import { startPageFor } from '../auth/startPage'
+import { landingPageFor } from '../auth/startPage'
 
 const failureText: Record<LoginFailure, string> = {
   'wrong-credentials': 'Forkert e-mail eller adgangskode.',
@@ -23,7 +23,7 @@ export function LoginPage() {
   const [failure, setFailure] = useState<LoginFailure | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  if (user) return <Navigate to={startPageFor(user.roles)} replace />
+  if (user) return <Navigate to={landingPageFor(user)} replace />
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -32,7 +32,7 @@ export function LoginPage() {
     const result = await logIn(email.trim(), password)
     setSubmitting(false)
     if (result.ok) {
-      navigate(startPageFor(result.user.roles), { replace: true })
+      navigate(landingPageFor(result.user), { replace: true })
     } else {
       setFailure(result.reason)
       setPassword('')
