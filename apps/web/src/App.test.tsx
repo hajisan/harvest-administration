@@ -225,13 +225,19 @@ describe('page access per role (US-AU-04, #84)', () => {
     expect(Object.keys(pageAccess).sort()).toEqual([...behindLogin].sort())
   })
 
-  const rolePages = (Object.keys(pageAccess) as ProtectedPath[]).filter(
-    (path) => path !== paths.changePassword,
-  )
-  const cases = rolePages.flatMap((path) =>
+  /**
+   * Who may open each page, written out by hand instead of read from `pageAccess`, so a wrong rule
+   * there fails the test. `/skift-adgangskode` is covered separately below.
+   */
+  const whoMayOpen: Record<Exclude<ProtectedPath, typeof paths.changePassword>, string[]> = {
+    [paths.gardener]: ['GARDENER'],
+    [paths.kitchen]: ['KITCHEN'],
+    [paths.admin]: ['ADMIN'],
+    [paths.noRole]: ['no role'],
+  }
+  const cases = (Object.keys(whoMayOpen) as (keyof typeof whoMayOpen)[]).flatMap((path) =>
     roleCases.map(({ name, roles }) => {
-      const access = pageAccess[path]
-      const allowed = access === 'everyone' || roles.includes(access)
+      const allowed = whoMayOpen[path].includes(name)
       return { path, name, roles, allowed, expected: allowed ? path : startPageFor(roles) }
     }),
   )
@@ -247,6 +253,23 @@ describe('page access per role (US-AU-04, #84)', () => {
       }
     },
   )
+
+  it.each(roleCases.filter(({ roles }) => roles.length > 0))(
+    'AC1 (#88): $name opening /ingen-adgang is redirected to their start page',
+    async ({ roles }) => {
+      renderAs(userWith(...roles), paths.noRole)
+
+      const startPage = startPageFor(roles) as ProtectedPath
+      await expectPage(startPage, headingOf[startPage])
+      expect(screen.queryByRole('heading', { name: 'Ingen adgang' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('AC2 (#88): a user without roles sees /ingen-adgang', async () => {
+    renderAs(userWith(), paths.noRole)
+
+    await expectPage(paths.noRole, 'Ingen adgang')
+  })
 
   it.each(roleCases)(
     'AC2: $name with a temporary password can open /skift-adgangskode',
