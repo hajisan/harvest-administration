@@ -10,6 +10,7 @@ function userWith(...roles: Role[]): CurrentUser {
     name: 'Test User',
     email: 'test@example.com',
     roles,
+    mustChangePassword: false,
   }
 }
 
@@ -17,6 +18,7 @@ function fakeAuthApi(overrides: Partial<AuthApi> = {}): AuthApi {
   return {
     currentUser: vi.fn(async () => null),
     logIn: vi.fn(async (): Promise<LoginResult> => ({ ok: false, reason: 'wrong-credentials' })),
+    changePassword: vi.fn(async () => ({ ok: false as const, reason: 'unavailable' as const })),
     logOut: vi.fn(async () => undefined),
     ...overrides,
   }

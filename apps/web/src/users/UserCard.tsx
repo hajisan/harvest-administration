@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { Role } from '../auth/authApi'
 import { roleLabels } from '../auth/roleLabels'
 import { failureText } from './failureText'
 import { RoleCheckboxes } from './RoleCheckboxes'
-import type { User, UsersApi, UsersFailure } from './usersApi'
+import type { User, UsersApi, UsersFailure, UsersResult } from './usersApi'
 
 interface Props {
   user: User
@@ -16,7 +16,7 @@ interface Props {
   onOwnRolesChanged(): void
 }
 
-type Mode = 'view' | 'edit-roles' | 'confirm-deactivate'
+type Mode = 'view' | 'edit-roles' | 'confirm-deactivate' | 'reset-password'
 
 /** One user with their roles and status, and the actions an administrator can take. */
 export function UserCard({
@@ -29,25 +29,30 @@ export function UserCard({
 }: Props) {
   const [mode, setMode] = useState<Mode>('view')
   const [roles, setRoles] = useState<Role[]>(user.roles)
+  const [temporaryPassword, setTemporaryPassword] = useState('')
   const [failure, setFailure] = useState<UsersFailure | 'no-role' | null>(null)
+  const [passwordReset, setPasswordReset] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  async function run(request: () => ReturnType<UsersApi['changeActive']>, ownRoles = false) {
+  /** Sends a change and shows the result. Resolves to whether it succeeded. */
+  async function run(request: () => Promise<UsersResult<User>>, ownRoles = false) {
     setBusy(true)
     setFailure(null)
+    setPasswordReset(false)
     const result = await request()
     setBusy(false)
     if (!result.ok) {
       if (result.reason === 'session-ended') onSessionEnded()
       else setFailure(result.reason)
-      return
+      return false
     }
     if (ownRoles) {
       onOwnRolesChanged()
-      return
+      return true
     }
     setMode('view')
     onChanged(result.value)
+    return true
   }
 
   function saveRoles() {
@@ -65,8 +70,26 @@ export function UserCard({
 
   function startEditing() {
     setRoles(user.roles)
+    changeMode('edit-roles')
+  }
+
+  function startResettingPassword() {
+    setTemporaryPassword('')
+    changeMode('reset-password')
+  }
+
+  async function resetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (await run(() => api.resetPassword(user.id, temporaryPassword))) {
+      setTemporaryPassword('')
+      setPasswordReset(true)
+    }
+  }
+
+  function changeMode(next: Mode) {
     setFailure(null)
-    setMode('edit-roles')
+    setPasswordReset(false)
+    setMode(next)
   }
 
   return (
@@ -86,6 +109,9 @@ export function UserCard({
               {roleLabels[role]}
             </span>
           ))}
+          {user.active && user.mustChangePassword && (
+            <span className="tag tag-temporary">Midlertidig adgangskode</span>
+          )}
           {!user.active && <span className="tag tag-inactive">Deaktiveret</span>}
         </span>
       </div>
@@ -103,7 +129,7 @@ export function UserCard({
             >
               Gem roller
             </button>
-            <button type="button" className="button" onClick={() => setMode('view')}>
+            <button type="button" className="button" onClick={() => changeMode('view')}>
               Annuller
             </button>
           </div>
@@ -125,11 +151,50 @@ export function UserCard({
             >
               Ja, deaktiver
             </button>
-            <button type="button" className="button" onClick={() => setMode('view')}>
+            <button type="button" className="button" onClick={() => changeMode('view')}>
               Annuller
             </button>
           </div>
         </div>
+      )}
+
+      {mode === 'reset-password' && (
+        <form
+          className="form"
+          aria-label={`Nulstil adgangskode for ${user.name}`}
+          onSubmit={resetPassword}
+        >
+          <div className="field">
+            <label htmlFor={`reset-password-${user.id}`}>Ny midlertidig adgangskode</label>
+            {/* Visible on purpose: the administrator has to pass it on to the user. */}
+            <input
+              id={`reset-password-${user.id}`}
+              name="temporaryPassword"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              minLength={8}
+              maxLength={64}
+              value={temporaryPassword}
+              onChange={(event) => setTemporaryPassword(event.target.value)}
+            />
+            <small>8–64 tegn. Giv den til brugeren.</small>
+          </div>
+          <p className="notice">
+            {user.name} bliver logget ud på alle enheder. Den gamle adgangskode holder op med at
+            virke, og brugeren skal vælge en ny ved næste login.
+          </p>
+          <div className="actions">
+            <button type="submit" className="button button-primary" disabled={busy}>
+              Nulstil adgangskode
+            </button>
+            <button type="button" className="button" onClick={() => changeMode('view')}>
+              Annuller
+            </button>
+          </div>
+        </form>
       )}
 
       {mode === 'view' && (
@@ -140,7 +205,16 @@ export function UserCard({
             </button>
           )}
           {user.active && !isSelf && (
-            <button type="button" className="button" onClick={() => setMode('confirm-deactivate')}>
+            <button type="button" className="button" onClick={startResettingPassword}>
+              Nulstil adgangskode
+            </button>
+          )}
+          {user.active && !isSelf && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => changeMode('confirm-deactivate')}
+            >
               Deaktiver
             </button>
           )}
@@ -155,6 +229,12 @@ export function UserCard({
             </button>
           )}
         </div>
+      )}
+
+      {passwordReset && (
+        <p role="status" className="notice">
+          Adgangskoden er nulstillet. {user.name} er logget ud og skal vælge en ny ved næste login.
+        </p>
       )}
 
       {failure && (

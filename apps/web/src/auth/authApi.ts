@@ -10,7 +10,28 @@ export type LoginFailure = 'wrong-credentials' | 'blocked' | 'unavailable'
 
 export type LoginResult = { ok: true; user: CurrentUser } | { ok: false; reason: LoginFailure }
 
-/** Login, logout and the current user against the API's session endpoints (ADR-0006). */
+/**
+ * Why choosing a new password failed. `wrong-current` counts as a failed login on the server, so
+ * enough of them give `blocked`. `session-ended` means the API answered 401.
+ */
+export type PasswordChangeFailure =
+  'wrong-current' | 'invalid' | 'blocked' | 'session-ended' | 'unavailable'
+
+export type PasswordChangeResult =
+  { ok: true; user: CurrentUser } | { ok: false; reason: PasswordChangeFailure }
+
+function passwordChangeFailure(status: number): PasswordChangeFailure {
+  if (status === 422) return 'wrong-current'
+  if (status === 400) return 'invalid'
+  if (status === 429) return 'blocked'
+  if (status === 401) return 'session-ended'
+  return 'unavailable'
+}
+
+/**
+ * Login, logout, the current user and choosing a new password against the API's session endpoints
+ * (ADR-0006).
+ */
 export function createAuthApi(client: Client<paths>) {
   return {
     /** The logged-in user, or null if there is no session (or the API cannot be reached). */
@@ -32,6 +53,25 @@ export function createAuthApi(client: Client<paths>) {
         if (response.status === 401) return { ok: false, reason: 'wrong-credentials' }
         if (response.status === 429) return { ok: false, reason: 'blocked' }
         return { ok: false, reason: 'unavailable' }
+      } catch {
+        return { ok: false, reason: 'unavailable' }
+      }
+    },
+
+    /**
+     * Replaces the user's password, e.g. a temporary one from an administrator (US-AU-03). On
+     * success the session continues, and the returned user no longer has to change password.
+     */
+    async changePassword(
+      currentPassword: string,
+      newPassword: string,
+    ): Promise<PasswordChangeResult> {
+      try {
+        const { data, response } = await client.PUT('/api/v1/auth/password', {
+          body: { currentPassword, newPassword },
+        })
+        if (data) return { ok: true, user: data }
+        return { ok: false, reason: passwordChangeFailure(response.status) }
       } catch {
         return { ok: false, reason: 'unavailable' }
       }

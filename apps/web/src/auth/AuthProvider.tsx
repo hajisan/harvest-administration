@@ -35,6 +35,20 @@ export function AuthProvider({ children, api = defaultAuthApi }: Props) {
     [api],
   )
 
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const result = await api.changePassword(currentPassword, newPassword)
+      if (result.ok) {
+        setUser(result.user)
+      } else if (result.reason === 'session-ended') {
+        setUser(null)
+        setNotice('session-ended')
+      }
+      return result
+    },
+    [api],
+  )
+
   const logOut = useCallback(async () => {
     await api.logOut()
     setUser(null)
@@ -46,8 +60,8 @@ export function AuthProvider({ children, api = defaultAuthApi }: Props) {
   }, [])
 
   const state = useMemo<AuthState>(
-    () => ({ user, logIn, logOut, sessionEnded, notice }),
-    [user, logIn, logOut, sessionEnded, notice],
+    () => ({ user, logIn, changePassword, logOut, sessionEnded, notice }),
+    [user, logIn, changePassword, logOut, sessionEnded, notice],
   )
 
   return <AuthContext value={state}>{children}</AuthContext>

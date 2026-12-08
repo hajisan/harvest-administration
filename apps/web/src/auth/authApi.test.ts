@@ -19,6 +19,38 @@ const user = {
 }
 
 describe('authApi', () => {
+  it('US-AU-03: puts current and new password and returns the updated user', async () => {
+    const updated = { ...user, mustChangePassword: false }
+    const { api, fetch } = authApiAnswering(Response.json(updated))
+
+    expect(await api.changePassword('temporary-pw', 'my-own-password')).toEqual({
+      ok: true,
+      user: updated,
+    })
+    const request = fetch.mock.calls[0][0]
+    expect(request.method).toBe('PUT')
+    expect(new URL(request.url).pathname).toBe('/api/v1/auth/password')
+    expect(await request.json()).toEqual({
+      currentPassword: 'temporary-pw',
+      newPassword: 'my-own-password',
+    })
+  })
+
+  it.each([
+    [422, 'wrong-current'],
+    [400, 'invalid'],
+    [429, 'blocked'],
+    [401, 'session-ended'],
+    [500, 'unavailable'],
+  ])('US-AU-03: maps %i on a password change to %s', async (status, reason) => {
+    const { api } = authApiAnswering(Response.json({}, { status }))
+
+    expect(await api.changePassword('temporary-pw', 'my-own-password')).toEqual({
+      ok: false,
+      reason,
+    })
+  })
+
   it('posts e-mail and password and returns the user on success', async () => {
     const { api, fetch } = authApiAnswering(Response.json(user))
 
