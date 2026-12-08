@@ -90,7 +90,14 @@ cd apps/web && npm run dev                    # :5173, proxies /api and /actuato
 # Whole stack
 cp infra/.env.example infra/.env
 docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
+
+# Verification stack for browser checks (fictional data, runs next to the dev stack)
+docker compose -p harvest-verify -f infra/docker-compose.verify.yml up --build -d   # web :15173, API :18080, db :55432
+docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
 ```
+
+- Browser checks: always against the verification stack, never the dev stack (it holds my own data and runs on the fixed ports). Start it, wait until `curl http://localhost:18080/actuator/health` answers `UP`, log in as `verify-admin@example.com` / `verify-admin-password`, and take it down with `down -v` afterwards. Always pass `-p harvest-verify`, so a `COMPOSE_PROJECT_NAME` in `infra/.env` cannot change the project. Never read `infra/.env`. The database is empty on every start (`tmpfs`).
+- Playwright lives outside the repository in `~/.cache/harvest-playwright`: `playwright` 1.64.1 (pinned), which uses Chromium revision 1248 already in `~/Library/Caches/ms-playwright`, so no browser download. Do not install Playwright in the repository or upgrade it without asking: a newer version wants a newer Chromium. Check at iPad size (820×1180) and phone size (390×844) and look at the screenshots. `node ~/.cache/harvest-playwright/check-login.mjs <screenshot-dir>` is a ready login check at both sizes. Scripts for a story go in the session's scratchpad and import `playwright` from there, e.g. with `NODE_PATH=~/.cache/harvest-playwright/node_modules` for CommonJS, or by placing the script in `~/.cache/harvest-playwright`.
 
 - API contract: `apps/api/openapi.json` is written by `OpenApiContractTests` during `./mvnw verify`, and `apps/web/src/api/schema.d.ts` is generated from it with `npm run api:types`. Never edit either by hand. Workflow: change the API → `./mvnw verify` → `npm run api:types` → commit both files. CI fails if either is out of date. Web code calls the API through `apiClient` in `apps/web/src/api/client.ts` (openapi-fetch, same origin, cookies included).
 - openapi-typescript declares a peer dependency on TypeScript 5. An `overrides` entry in `apps/web/package.json` makes it use the project's TypeScript 6. Remove it when openapi-typescript supports TypeScript 6.

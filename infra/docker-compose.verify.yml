@@ -1,0 +1,63 @@
+# Verification stack for local browser checks: PostgreSQL, the API and the Vite dev server.
+# Runs next to the dev stack (infra/docker-compose.yml) on other ports, with fictional values
+# written here. It uses no variables, so values in infra/.env have no effect.
+#
+# Start and stop from the repository root. Always pass -p: it wins over COMPOSE_PROJECT_NAME,
+# which Compose would otherwise pick up from infra/.env.
+#   docker compose -p harvest-verify -f infra/docker-compose.verify.yml up --build -d
+#   docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
+name: harvest-verify
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: harvest_verify
+      POSTGRES_USER: harvest_verify
+      POSTGRES_PASSWORD: verify-db-password
+    ports:
+      - "55432:5432"
+    # In memory only: the database is empty every time the container starts, so the bootstrap
+    # administrator is always created and no data from an earlier run is left.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harvest_verify -d harvest_verify"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: ../apps/api
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/harvest_verify
+      DATABASE_USERNAME: harvest_verify
+      DATABASE_PASSWORD: verify-db-password
+      # Plain HTTP, where browsers may drop Secure cookies.
+      SESSION_COOKIE_SECURE: "false"
+      # Fictional organisation and administrator, created on every start (the database is empty).
+      BOOTSTRAP_ORGANISATION_NAME: Example Farm
+      BOOTSTRAP_ADMIN_NAME: Verify Admin
+      BOOTSTRAP_ADMIN_EMAIL: verify-admin@example.com
+      BOOTSTRAP_ADMIN_PASSWORD: verify-admin-password
+    ports:
+      - "18080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      # Vite proxies /api and /actuator/health here (apps/web/vite.config.ts).
+      API_PROXY_TARGET: http://api:8080
+    ports:
+      - "15173:5173"
+    volumes:
+      - ../apps/web:/app
+      # Linux node_modules of its own: not the host's, and not the dev stack's container.
+      - /app/node_modules
+    depends_on:
+      - api

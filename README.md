@@ -48,6 +48,29 @@ The administrator gets the roles `GARDENER` and `ADMIN`. Once a user exists, the
 
 Stop with `docker compose -f infra/docker-compose.yml down`. Add `-v` to delete the database volume as well.
 
+## Verification stack for browser checks
+
+A second stack for checking changes in a browser, without touching the dev stack or its data. It runs next to the dev stack on other ports, and every value in it is fictional and written in `infra/docker-compose.verify.yml`, so it needs no `.env`.
+
+```sh
+docker compose -p harvest-verify -f infra/docker-compose.verify.yml up --build -d
+docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
+```
+
+| Service | Dev stack | Verification stack |
+| --- | --- | --- |
+| Web app | http://localhost:5173 | http://localhost:15173 |
+| API | http://localhost:8080 | http://localhost:18080 |
+| PostgreSQL | `localhost:5432` | `localhost:55432` |
+
+- Log in with `verify-admin@example.com` and `verify-admin-password` (roles `GARDENER` and `ADMIN`, organisation "Example Farm").
+- The database lives in memory (`tmpfs`), so it is empty every time the stack starts, and the administrator above is created again. Nothing from an earlier run is left.
+- Always pass `-p harvest-verify`. Compose reads `infra/.env` from the folder of the compose file, and a `COMPOSE_PROJECT_NAME` there would otherwise win over the name in the file and make the two stacks collide.
+- The web container has its own `node_modules` in an anonymous volume, apart from the host's and the dev stack's. `down -v` removes it.
+- The API is ready when `curl http://localhost:18080/actuator/health` answers `UP`. The web container runs `npm ci` first, so it takes a little longer.
+
+Browser checks use Playwright outside the repository, in `~/.cache/harvest-playwright`, at iPad size (820×1180) and phone size (390×844). See `CLAUDE.md`.
+
 ## API (`apps/api`)
 
 ```sh
