@@ -36,6 +36,11 @@ public class TestUsers {
         return users.save(new AppUser(organisationId, name, email, passwordEncoder.encode(PASSWORD), Set.of(roles)));
     }
 
+    /** As if an administrator had just given the user {@link #PASSWORD} as a temporary password. */
+    public void requirePasswordChange(AppUser user) {
+        jdbc.sql("UPDATE app_user SET must_change_password = true WHERE id = ?").param(user.getId()).update();
+    }
+
     public void deactivate(AppUser user) {
         jdbc.sql("UPDATE app_user SET active = false WHERE id = ?").param(user.getId()).update();
     }

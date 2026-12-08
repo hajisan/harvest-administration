@@ -21,7 +21,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** User administration for administrators (US-AU-02). Only {@code ADMIN} gets past the filter chain. */
+/**
+ * User administration for administrators (US-AU-02, US-AU-03). Only {@code ADMIN} gets past the
+ * filter chain.
+ */
 @RestController
 @RequestMapping("/api/v1/users")
 @Tag(name = "Users")
@@ -95,6 +98,31 @@ class UserAdminController {
             @PathVariable UUID id,
             @Valid @RequestBody ChangeActiveRequest request) {
         return UserResponse.from(administration.changeActive(admin, id, request.active()));
+    }
+
+    @PutMapping("/{id}/password")
+    @Operation(
+            summary = "Reset a user's password",
+            description = "Sets a new temporary password. The old one stops working, the user's sessions end, "
+                    + "and the user must choose their own password at the next login.")
+    @ApiResponse(responseCode = "200", description = "Reset.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The temporary password is missing or has the wrong length.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such user in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "An administrator cannot reset their own password.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    UserResponse resetPassword(
+            @AuthenticationPrincipal AuthenticatedUser admin,
+            @PathVariable UUID id,
+            @Valid @RequestBody ResetPasswordRequest request) {
+        return UserResponse.from(administration.resetPassword(admin, id, request.temporaryPassword()));
     }
 
     @ExceptionHandler

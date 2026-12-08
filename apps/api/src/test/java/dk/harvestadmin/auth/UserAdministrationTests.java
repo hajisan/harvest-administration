@@ -17,7 +17,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Business rules of user administration (US-AU-02), without Spring or a database. */
+/** Business rules of user administration (US-AU-02, US-AU-03), without Spring or a database. */
 class UserAdministrationTests {
 
     private static final UUID ORGANISATION = UUID.randomUUID();
@@ -152,6 +152,37 @@ class UserAdministrationTests {
                 .isInstanceOf(UserNotFoundException.class);
         assertThatThrownBy(() -> administration.changeRoles(admin, otherOrganisationsUser, Set.of(Role.KITCHEN)))
                 .isInstanceOf(UserNotFoundException.class);
+        assertThatThrownBy(() -> administration.resetPassword(admin, otherOrganisationsUser, "temporary-pw"))
+                .isInstanceOf(UserNotFoundException.class);
+    }
+
+    /** US-AU-03 AC1 and AC3. */
+    @Test
+    void resetPasswordStoresHashOfNewTemporaryPasswordAndRequiresChange() {
+        AppUser user = existingUser(Role.GARDENER);
+
+        administration.resetPassword(admin, user.getId(), "new-temporary");
+
+        assertThat(user.getPasswordHash()).isEqualTo("{test}new-temporary");
+        assertThat(user.isMustChangePassword()).isTrue();
+    }
+
+    /** US-AU-03 AC1. */
+    @Test
+    void resetPasswordEndsTheUsersSessions() {
+        AppUser user = existingUser(Role.GARDENER);
+
+        administration.resetPassword(admin, user.getId(), "new-temporary");
+
+        verify(sessions).endAllSessionsOf(user.getId());
+    }
+
+    @Test
+    void adminCannotResetOwnPassword() {
+        assertThatThrownBy(() -> administration.resetPassword(admin, admin.id(), "new-temporary"))
+                .isInstanceOf(OwnAdminAccessException.class)
+                .hasMessage("You cannot reset your own password");
+        verify(sessions, never()).endAllSessionsOf(any());
     }
 
     @Test
@@ -161,7 +192,7 @@ class UserAdministrationTests {
         assertThat(UserResponse.from(user).toString()).doesNotContain(user.getPasswordHash());
         assertThat(UserResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
-                .containsExactly("id", "name", "email", "roles", "active");
+                .containsExactly("id", "name", "email", "roles", "active", "mustChangePassword");
     }
 
     private AppUser existingUser(Role... roles) {

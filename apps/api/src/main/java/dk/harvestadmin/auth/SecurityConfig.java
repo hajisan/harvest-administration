@@ -50,8 +50,11 @@ import org.springframework.security.web.session.SessionInformationExpiredStrateg
  *       cannot forge the header.
  *   <li>Login, logout, the health check and the OpenAPI document are public. Everything else
  *       requires a logged-in user and answers 401 otherwise.
+ *   <li>A user who logged in with a temporary password may only read who they are, log out and
+ *       choose a new password (US-AU-03). Everything else answers 403 until they have.
  *   <li>Every login is recorded in a session registry, so an administrator can end a user's
- *       sessions (deactivation, role change). An ended session is logged out on its next request.
+ *       sessions (deactivation, role change, password reset). An ended session is logged out on
+ *       its next request.
  *   <li>Roles are checked twice: by URL here, and with {@code @PreAuthorize} on the service
  *       methods, so a new endpoint that forgets the URL rule is still protected.
  * </ul>
@@ -86,10 +89,15 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/logout")
                         .permitAll()
+                        // Open to a user who still has a temporary password, so they can choose a new one.
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/password")
+                        .authenticated()
                         .requestMatchers("/api/v1/users", "/api/v1/users/**")
                         .hasRole(Role.ADMIN.name())
+                        // Every user has at least one role. A user with a temporary password has none
+                        // in the session (see AuthenticatedUser), so they are refused here.
                         .anyRequest()
-                        .authenticated())
+                        .hasAnyRole(Role.GARDENER.name(), Role.KITCHEN.name(), Role.ADMIN.name()))
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .addFilter(endedSessionFilter(sessionRegistry, logoutHandler))
