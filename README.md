@@ -44,7 +44,7 @@ BOOTSTRAP_ADMIN_EMAIL=gardener@example.com
 BOOTSTRAP_ADMIN_PASSWORD=choose-a-local-password
 ```
 
-The administrator gets the roles `GARDENER` and `ADMIN`. Once a user exists, the variables are ignored and can be removed.
+The administrator gets the roles `GARDENER` and `ADMIN`. The bootstrap password is temporary: at the first login the administrator must choose their own password before they can do anything else, and after that the bootstrap password no longer works. Once a user exists, the variables are ignored and can be removed.
 
 Stop with `docker compose -f infra/docker-compose.yml down`. Add `-v` to delete the database volume as well.
 
@@ -63,7 +63,7 @@ docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
 | API | http://localhost:8080 | http://localhost:18080 |
 | PostgreSQL | `localhost:5432` | `localhost:55432` |
 
-- Log in with `verify-admin@example.com` and `verify-admin-password` (roles `GARDENER` and `ADMIN`, organisation "Example Farm").
+- Log in with `verify-admin@example.com` and `verify-admin-password` (roles `GARDENER` and `ADMIN`, organisation "Example Farm"). The password is temporary like any bootstrap password, so the first login after a start goes to "Skift adgangskode". Choose `verify-admin-chosen-password` there, and use it for every later login until the stack is restarted.
 - The database lives in memory (`tmpfs`), so it is empty every time the stack starts, and the administrator above is created again. Nothing from an earlier run is left.
 - Always pass `-p harvest-verify`. Compose reads `infra/.env` from the folder of the compose file, and a `COMPOSE_PROJECT_NAME` there would otherwise win over the name in the file and make the two stacks collide.
 - The web container has its own `node_modules` in an anonymous volume, apart from the host's and the dev stack's. `down -v` removes it.
