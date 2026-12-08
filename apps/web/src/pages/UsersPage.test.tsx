@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -99,6 +100,27 @@ describe('user administration (US-AU-02)', () => {
       roles: ['GARDENER', 'ADMIN'],
     })
     expect(screen.getByRole('status')).toHaveTextContent('New Gardener er oprettet')
+  })
+
+  it('#83 AC2: Enter in the password field creates the user', async () => {
+    const user = userEvent.setup()
+    const usersApi = fakeUsersApi()
+    renderAdmin(usersApi)
+
+    await user.click(await screen.findByRole('button', { name: 'Ny bruger' }))
+    const form = screen.getByRole('form', { name: 'Ny bruger' })
+    await user.type(within(form).getByLabelText('Navn'), 'New Kitchen')
+    await user.type(within(form).getByLabelText('E-mail'), 'kitchen@example.com')
+    await user.click(within(form).getByLabelText('Køkken'))
+    await user.type(within(form).getByLabelText('Midlertidig adgangskode'), 'temporary-pw{Enter}')
+
+    expect(await screen.findByRole('listitem', { name: 'New Kitchen' })).toBeInTheDocument()
+    expect(usersApi.create).toHaveBeenCalledWith({
+      name: 'New Kitchen',
+      email: 'kitchen@example.com',
+      temporaryPassword: 'temporary-pw',
+      roles: ['KITCHEN'],
+    })
   })
 
   it('a new user needs at least one role', async () => {
@@ -225,6 +247,22 @@ describe('password reset (US-AU-03)', () => {
     expect(usersApi.resetPassword).toHaveBeenCalledWith(colleague.id, 'new-temporary')
     expect(within(card).getByText('Midlertidig adgangskode')).toBeInTheDocument()
     expect(within(card).queryByDisplayValue('new-temporary')).not.toBeInTheDocument()
+  })
+
+  it('#83 AC2: Enter in the password field resets the password', async () => {
+    const user = userEvent.setup()
+    const usersApi = fakeUsersApi()
+    renderAdmin(usersApi)
+    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+
+    await user.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
+    await user.type(
+      within(card).getByLabelText('Ny midlertidig adgangskode'),
+      'new-temporary{Enter}',
+    )
+
+    expect(await within(card).findByRole('status')).toHaveTextContent('Adgangskoden er nulstillet')
+    expect(usersApi.resetPassword).toHaveBeenCalledWith(colleague.id, 'new-temporary')
   })
 
   it('AC2: a user who has not yet chosen their own password is marked', async () => {

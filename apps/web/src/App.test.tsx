@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -108,6 +109,22 @@ describe('login (US-AU-01)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Der er ingen forbindelse til serveren.',
     )
+  })
+})
+
+describe('pressing Enter submits the login form (#83)', () => {
+  it('AC1: Enter in the password field logs in as if "Log ind" was pressed', async () => {
+    const user = userEvent.setup()
+    const authApi = fakeAuthApi({
+      logIn: vi.fn(async () => ({ ok: true as const, user: userWith('GARDENER') })),
+    })
+    renderAt('/login', authApi)
+
+    await user.type(await screen.findByLabelText('E-mail'), 'test@example.com')
+    await user.type(screen.getByLabelText('Adgangskode'), 'secret{Enter}')
+
+    expect(await screen.findByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
+    expect(authApi.logIn).toHaveBeenCalledWith('test@example.com', 'secret')
   })
 })
 
