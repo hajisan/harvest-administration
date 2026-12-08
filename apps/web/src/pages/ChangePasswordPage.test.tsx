@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -61,6 +62,19 @@ describe('choosing a new password (US-AU-03)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Vælg din egen adgangskode' }),
     ).toBeInTheDocument()
+  })
+
+  it('#83 AC2: Enter in the last field submits the new password', async () => {
+    const user = userEvent.setup()
+    const authApi = fakeAuthApi()
+    renderAt('/', authApi)
+
+    await user.type(await screen.findByLabelText('Midlertidig adgangskode'), 'temporary-pw')
+    await user.type(screen.getByLabelText(/^Ny adgangskode/), 'my-own-password')
+    await user.type(screen.getByLabelText('Gentag ny adgangskode'), 'my-own-password{Enter}')
+
+    expect(await screen.findByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
+    expect(authApi.changePassword).toHaveBeenCalledWith('temporary-pw', 'my-own-password')
   })
 
   it('AC2: a user with a temporary password cannot open other pages', async () => {
