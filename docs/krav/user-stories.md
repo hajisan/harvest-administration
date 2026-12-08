@@ -29,6 +29,8 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-AU-02 | [#15](https://github.com/hajisan/harvest-administration/issues/15) | Admin creates users and assigns roles | Auth | Must | F-BR-02, F-BR-03, F-BR-04, BR-12 |
 | US-AU-03 | [#16](https://github.com/hajisan/harvest-administration/issues/16) | Admin resets a password | Auth | Must | F-BR-03 |
 | US-AU-04 | [#18](https://github.com/hajisan/harvest-administration/issues/18) | Enforce roles and organisation scope | Auth | Must | BR-09, BR-11 |
+| US-AU-05 | [#74](https://github.com/hajisan/harvest-administration/issues/74) | User changes their own password | Auth | Should | ADR-0006 |
+| US-AU-06 | [#75](https://github.com/hajisan/harvest-administration/issues/75) | First administrator chooses their own password | Auth | Must | ADR-0006, ADR-0008 |
 | US-MD-01 | [#19](https://github.com/hajisan/harvest-administration/issues/19) | Manage crops with category and plant family | Master data | Must | F-GD-01, F-GD-02 |
 | US-MD-02 | [#20](https://github.com/hajisan/harvest-administration/issues/20) | Manage customers | Master data | Must | F-GD-04 |
 | US-MD-03 | [#21](https://github.com/hajisan/harvest-administration/issues/21) | Manage containers with tare | Master data | Must | F-GD-05, F-GD-08 |
@@ -67,7 +69,7 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-OF-01 | [#54](https://github.com/hajisan/harvest-administration/issues/54) | Never lose an entry on a flaky connection | Offline | Must | NFR Reliability |
 | US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings offline | Offline | Should | NFR Reliability |
 
-Total: 25 Must, 12 Should, 4 Could.
+Total: 26 Must, 13 Should, 4 Could.
 
 ## Stories
 
@@ -119,7 +121,7 @@ so that **a user who has forgotten their password can get back in without e-mail
 
 ### US-AU-04 Enforce roles and organisation scope
 
-**Area:** Auth · **Priority:** Must · **Requirements:** BR-09, BR-11, BR-12, ADR-0005
+**Area:** Auth · **Priority:** Must · **Requirements:** BR-09, BR-11, BR-12, ADR-0005 · **Depends on:** US-PR-01, US-PR-02, US-PR-03, US-PR-07, US-VE-01, US-VE-02, US-HL-01, US-HL-02, US-BE-01
 
 As the **farm**,
 I want **each role to see and change only what it is allowed to**,
@@ -132,6 +134,44 @@ so that **prices and harvest records cannot be changed by mistake**.
 3. *Given* I am `KITCHEN`, *when* I open the app, *then* I only see orders and the price list.
 4. *Given* two organisations in the database, *when* a user from one requests data, *then* data from the other organisation is never returned.
 5. Integration tests cover each rule above.
+
+**How this story is delivered**
+
+This story is both a rule and a closing PR.
+
+- **The rule.** Every story that adds endpoints also adds integration tests for roles and organisation scope by the criteria above: which roles are rejected (403) on writes, and that data from another organisation is never returned (404 by id, absent from lists). This holds even when the story does not say so. The stories under "Depends on" carry it as an explicit criterion marked "(US-AU-04)".
+- **The closing PR.** When those stories are merged, a small PR closes this story with two cross-cutting tests: a guard test that discovers every endpoint automatically and checks that each one requires a role, except an explicit list of public endpoints (login, logout, health, OpenAPI), and a test with two organisations over every reading endpoint.
+
+### US-AU-05 User changes their own password
+
+**Area:** Auth · **Priority:** Should · **Requirements:** ADR-0006 · **Depends on:** US-AU-03
+
+As a **user**,
+I want to **change my own password**,
+so that **I can replace it if I think someone else knows it, without asking an admin**.
+
+**Acceptance criteria**
+
+1. *Given* I am logged in, *when* I open "Skift adgangskode" from the header and enter my current password and a new one twice, *then* the new password works and the old one stops working.
+2. *Given* I am logged in on several devices, *when* I change my password on one of them, *then* my sessions on the other devices are ended, and I stay logged in on this one.
+3. *Given* I enter a wrong current password, *when* I save, *then* the change is rejected, and the attempt counts as a failed login.
+4. The page is reachable in at most two taps from any page, on phone and iPad.
+5. The password fields on the login page and on `/skift-adgangskode` have a "Vis/skjul adgangskode" toggle.
+6. The login page shows the text "Glemt adgangskode? Kontakt en administrator."
+
+### US-AU-06 First administrator chooses their own password
+
+**Area:** Auth · **Priority:** Must · **Requirements:** ADR-0006, ADR-0008 · **Depends on:** US-AU-03
+
+As the **farm**,
+I want **the first administrator to choose their own password at the first login**,
+so that **the password from the environment (`BOOTSTRAP_ADMIN_PASSWORD`) is not used in daily work**.
+
+**Acceptance criteria**
+
+1. *Given* the first administrator is created from the `BOOTSTRAP_*` variables, *when* they log in for the first time, *then* they must choose a new password before they can continue, as in US-AU-03.
+2. *Given* the first administrator has chosen their own password, *when* someone logs in with the bootstrap password, *then* the login is rejected, even though the variable is still set.
+3. The README says that the bootstrap password is temporary.
 
 ### US-MD-01 Manage crops with category and plant family
 
@@ -235,6 +275,7 @@ so that **the price is kept in one place and used automatically when weighing**.
 4. *Given* a price is changed, *when* weighings from before the change are shown, *then* they keep the price that was valid on their date.
 5. Number fields open a numeric keyboard.
 6. *Given* I am `GARDENER` without `ADMIN`, *when* I try to create or change a price, *then* the request is rejected (403), and I can only view the price list.
+7. *Given* I am `KITCHEN`, *when* I try to create, change or delete a price through the API, *then* the request is rejected (403). *Given* a price in another organisation, *when* I list prices or open, change or delete it by id, *then* it is not in the list, and the request answers 404 (US-AU-04).
 
 ### US-PR-02 Kitchens view the price list
 
@@ -249,6 +290,7 @@ so that **I know the prices when I order**.
 1. *Given* I am `KITCHEN`, *when* I open the price list, *then* I see crops, prices per kg and validity for my customer.
 2. *Given* I am `KITCHEN`, *then* there are no edit controls, and edit calls are rejected (403).
 3. *Given* a different price for the other kitchen, *when* I view the list, *then* I only see my own prices.
+4. *Given* prices in another organisation, *when* I open the price list as `KITCHEN`, *then* none of them are in the list (US-AU-04).
 
 ### US-PR-03 Set an individual price per customer
 
@@ -263,6 +305,7 @@ so that **the farm shop gets a lower price and the restaurants can differ when t
 1. *Given* a shared price for both restaurants, *when* I set a separate price for "Restaurant B", *then* "Restaurant B" uses its own price, and "Restaurant A" keeps the shared price.
 2. *Given* the farm shop, *when* I set its price, *then* it applies only to weighings for the farm shop.
 3. The no-overlap rule from US-PR-01 holds per crop and customer.
+4. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create, change or delete a customer price through the API, *then* the request is rejected (403). *Given* a customer price or a customer in another organisation, *when* I list customer prices or use it by id, *then* it is not in the list, and the request answers 404 (US-AU-04).
 
 ### US-PR-04 Add a note to a price difference
 
@@ -316,6 +359,7 @@ so that **deliveries are invoiced correctly**.
 2. *Given* a delivery to an invoiced customer, *when* I mark it with a delivery fee, *then* the fee appears on that customer's monthly statement.
 3. *Given* a delivery, *when* I remove the fee, *then* it disappears from the statement.
 4. The fee is per delivery.
+5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount, or set or remove the fee on a delivery, through the API, *then* the request is rejected (403). *Given* a delivery in another organisation, *when* I use it by id, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
 
 ### US-VE-01 Register a weighing with container tare
 
@@ -335,6 +379,7 @@ so that **the net weight per customer is recorded correctly without calculating 
 6. *Given* no harvest plan or order exists, *when* I register a weighing, *then* it is saved as a direct registration (e.g. surplus for the farm shop).
 7. *Given* I am on a phone or an iPad, *when* I enter the weight, *then* a numeric keyboard opens, and the buttons are large enough to hit with gloves on.
 8. *Given* I am `KITCHEN`, *when* I try to register a weighing through the API, *then* the request is rejected (403).
+9. *Given* a crop, customer or container in another organisation, *when* I register a weighing with it, *then* the request answers 404. *Given* weighings in another organisation, *when* I list weighings, *then* they are never returned (US-AU-04).
 
 ### US-VE-02 Edit or delete a weighing with history
 
@@ -350,6 +395,7 @@ so that **mistakes are fixed without losing the history the organic inspection r
 2. *Given* a weighing, *when* I delete it, *then* it no longer counts in totals, but it is kept as deleted with who and when.
 3. *Given* a weighing, *when* I open its history, *then* I see every change in order.
 4. *Given* I delete by mistake, *when* I undo right after, *then* the weighing is restored.
+5. *Given* I am `KITCHEN`, *when* I try to change or delete a weighing through the API, *then* the request is rejected (403). *Given* a weighing in another organisation, *when* I change it, delete it or open its history by id, *then* the request answers 404 (US-AU-04).
 
 ### US-VE-03 Resolve weighings without a price
 
@@ -507,6 +553,7 @@ so that **I only change what is different**.
 1. *Given* a harvest plan for week 30, *when* I create week 31, *then* it contains the same crops, statuses and quantities, and I can edit them.
 2. *Given* no plan for last week, *when* I create a plan, *then* it starts empty.
 3. *Given* a past week, *when* I open it, *then* it is kept as history and is read-only.
+4. *Given* I am `KITCHEN`, *when* I try to create or change a harvest plan through the API, *then* the request is rejected (403). *Given* a harvest plan in another organisation, *when* I list harvest plans or open it by id, *then* it is not in the list, and the request answers 404 (US-AU-04).
 
 ### US-HL-02 Set status and quantity per crop
 
@@ -522,6 +569,7 @@ so that **the kitchens know what they can order**.
 2. *Given* status "Finished", *then* the crop stays visible on the list for that week.
 3. *Given* status "New", "In season" or "Last time", *then* kitchens can order the crop. *Given* "Pause" or "Finished", *then* they cannot.
 4. *Given* a crop, *when* I set the quantity as number × unit, *then* only the units relevant to that crop can be chosen.
+5. *Given* I am `KITCHEN`, *when* I try to change the status or quantity of a harvest plan item through the API, *then* the request is rejected (403). *Given* a harvest plan item in another organisation, *when* I change it by id, *then* the request answers 404 (US-AU-04).
 
 ### US-HL-03 Walk the field by category on a phone
 
@@ -588,6 +636,7 @@ so that **ordering works as today, but simpler**.
 3. *Given* I order more than the plan says, *when* I save, *then* it is allowed, marked as above the plan, and I can add a note about the agreement.
 4. Only units relevant to the crop can be chosen, including crate and half crate.
 5. *Given* a `KITCHEN` user linked to a customer, *when* they order, *then* their orders are made for that customer.
+6. *Given* I am `KITCHEN` linked to a customer, *when* I try to create or change an order for another customer through the API, *then* the request is rejected (403). *Given* a harvest plan or customer in another organisation, *when* I order against it, *then* the request answers 404, and orders from another organisation are never returned (US-AU-04).
 
 ### US-BE-02 Kitchens see each other's orders
 
