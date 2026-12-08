@@ -159,7 +159,7 @@ feature/* ──PR──> main ──promote──> stage ──promote──> p
 - Branch names: `feature/<issue>-short-description`, `fix/<issue>-short-description`.
 - All changes go through pull requests that reference an issue (`Closes #12`).
 - Commit messages follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `feat!:` / `BREAKING CHANGE:`).
-- Automatic semantic versioning (`MAJOR.MINOR.PATCH`) from commit types: `fix` gives patch, `feat` gives minor, breaking change gives major. Releases to `prod` are tagged (tool, e.g. semantic-release or release-please, chosen with the stack).
+- Automatic semantic versioning (`MAJOR.MINOR.PATCH`) from commit types with release-please: `fix` gives patch, `feat` gives minor, breaking change gives major. release-please keeps a release PR open on `main`. It is merged only when deploying to `stage`, never after each feature PR (see "Versions and releases" in `README.md`).
 
 ## Project management
 
