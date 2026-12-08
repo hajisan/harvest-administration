@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import type { AuthApi } from './auth/authApi'
 import { useAuth } from './auth/AuthContext'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireLogin } from './auth/RequireLogin'
 import { RequireOwnPassword } from './auth/RequireOwnPassword'
+import type { ProtectedPath } from './auth/pageAccess'
 import { RequireRole } from './auth/RequireRole'
 import { landingPageFor, paths } from './auth/startPage'
 import { AppLayout } from './pages/AppLayout'
@@ -25,21 +27,28 @@ export default function App({ authApi, usersApi }: Props) {
       <Routes>
         <Route path={paths.login} element={<LoginPage />} />
         <Route element={<RequireLogin />}>
-          <Route path={paths.changePassword} element={<ChangePasswordPage />} />
+          {page(paths.changePassword, <ChangePasswordPage />)}
           <Route element={<RequireOwnPassword />}>
             <Route element={<AppLayout />}>
-              <Route path={paths.gardener} element={<GardenerStartPage />} />
-              <Route path={paths.kitchen} element={<KitchenStartPage />} />
-              <Route element={<RequireRole role="ADMIN" />}>
-                <Route path={paths.admin} element={<UsersPage api={usersApi} />} />
-              </Route>
-              <Route path={paths.noRole} element={<NoRolePage />} />
+              {page(paths.gardener, <GardenerStartPage />)}
+              {page(paths.kitchen, <KitchenStartPage />)}
+              {page(paths.admin, <UsersPage api={usersApi} />)}
+              {page(paths.noRole, <NoRolePage />)}
             </Route>
           </Route>
         </Route>
         <Route path="*" element={<Home />} />
       </Routes>
     </AuthProvider>
+  )
+}
+
+/** A page behind login, guarded by its rule in `pageAccess`. */
+function page(path: ProtectedPath, element: ReactNode) {
+  return (
+    <Route key={path} element={<RequireRole page={path} />}>
+      <Route path={path} element={element} />
+    </Route>
   )
 }
 
