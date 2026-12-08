@@ -115,7 +115,12 @@ Commit both files. CI fails if either one is out of date.
 Versions follow [Semantic Versioning](https://semver.org/) and are derived from [Conventional Commits](https://www.conventionalcommits.org/) by [release-please](https://github.com/googleapis/release-please). The API and the web app share one version.
 
 1. Every merge to `main` updates an open release PR with the next version and the CHANGELOG. Before 1.0.0, `feat` and breaking changes bump the minor version and `fix` bumps the patch version.
-2. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
-3. The tagged commit is promoted `main` → `stage` → `prod` with pull requests.
+2. The release PR is merged only when deploying to `stage`. In between it stays open and collects the changes merged to `main`, so it is not merged after each feature PR.
+3. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
+4. The tagged commit is promoted with a pull request from `main` to `stage`, which deploys it (ADR-0008). `prod` is updated from `stage` the same way.
+
+The flow for a release is: merge the release PR → tag → PR `main` → `stage` → deploy.
+
+Version 1.0.0 is released at hand-in. release-please reads a `Release-As: 1.0.0` footer in a commit message on `main`. Pull requests are squash-merged, and the squash message becomes the commit on `main`, so the footer must be in the squash message when the PR is merged. A footer only in a commit on the feature branch is lost.
 
 The release PR is opened by GitHub Actions, so CI does not run on it. The repository admin can merge it without the CI check (it only changes the CHANGELOG and version numbers).
