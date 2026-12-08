@@ -1,8 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import type { AuthApi, CurrentUser, LoginResult, Role } from './auth/authApi'
+import { pageAccess, type ProtectedPath } from './auth/pageAccess'
+import { paths, startPageFor } from './auth/startPage'
+import type { UsersApi } from './users/usersApi'
 
 function userWith(...roles: Role[]): CurrentUser {
   return {
@@ -140,4 +143,100 @@ describe('logout and protected pages (US-AU-01)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Du blev ikke logget ud')
     expect(screen.getByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
   })
+})
+
+/** Shows the current path, so a test can see where a redirect ended. */
+function CurrentPath() {
+  return <output aria-label="Current path">{useLocation().pathname}</output>
+}
+
+const emptyUsersApi: UsersApi = {
+  list: vi.fn(async () => ({ ok: true as const, value: [] })),
+  create: vi.fn(),
+  changeRoles: vi.fn(),
+  changeActive: vi.fn(),
+  resetPassword: vi.fn(),
+}
+
+function renderAs(user: CurrentUser, path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App
+        authApi={fakeAuthApi({ currentUser: vi.fn(async () => user) })}
+        usersApi={emptyUsersApi}
+      />
+      <CurrentPath />
+    </MemoryRouter>,
+  )
+}
+
+/** Waits for the page's heading, then checks that the address matches it. */
+async function expectPage(path: string, heading: string) {
+  expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+  expect(screen.getByRole('status', { name: 'Current path' })).toHaveTextContent(
+    new RegExp(`^${path}$`),
+  )
+}
+
+/** The heading each page behind login shows, to see that the page itself is rendered. */
+const headingOf: Record<ProtectedPath, string> = {
+  [paths.changePassword]: 'Vælg din egen adgangskode',
+  [paths.gardener]: 'Dagens høst',
+  [paths.kitchen]: 'Bestillinger',
+  [paths.admin]: 'Administration',
+  [paths.noRole]: 'Ingen adgang',
+}
+
+const roleCases: { name: string; roles: Role[] }[] = [
+  { name: 'GARDENER', roles: ['GARDENER'] },
+  { name: 'KITCHEN', roles: ['KITCHEN'] },
+  { name: 'ADMIN', roles: ['ADMIN'] },
+  { name: 'no role', roles: [] },
+]
+
+describe('page access per role (US-AU-04, #84)', () => {
+  it('AC1: a kitchen user opening /gartner is redirected to /koekken', async () => {
+    renderAs(userWith('KITCHEN'), '/gartner')
+
+    await expectPage('/koekken', 'Bestillinger')
+    expect(screen.queryByRole('heading', { name: 'Dagens høst' })).not.toBeInTheDocument()
+  })
+
+  it('AC2: every route behind login declares who may open it', () => {
+    const behindLogin = Object.values(paths).filter((path) => path !== paths.login)
+
+    expect(Object.keys(pageAccess).sort()).toEqual([...behindLogin].sort())
+  })
+
+  const rolePages = (Object.keys(pageAccess) as ProtectedPath[]).filter(
+    (path) => path !== paths.changePassword,
+  )
+  const cases = rolePages.flatMap((path) =>
+    roleCases.map(({ name, roles }) => {
+      const access = pageAccess[path]
+      const allowed = access === 'everyone' || roles.includes(access)
+      return { path, name, roles, allowed, expected: allowed ? path : startPageFor(roles) }
+    }),
+  )
+
+  it.each(cases)(
+    'AC2: $name opening $path ends on $expected',
+    async ({ path, roles, allowed, expected }) => {
+      renderAs(userWith(...roles), path)
+
+      await expectPage(expected, headingOf[expected as ProtectedPath])
+      if (!allowed) {
+        expect(screen.queryByRole('heading', { name: headingOf[path] })).not.toBeInTheDocument()
+      }
+    },
+  )
+
+  it.each(roleCases)(
+    'AC2: $name with a temporary password can open /skift-adgangskode',
+    async ({ roles }) => {
+      renderAs({ ...userWith(...roles), mustChangePassword: true }, paths.changePassword)
+
+      await expectPage(paths.changePassword, headingOf[paths.changePassword])
+    },
+  )
 })

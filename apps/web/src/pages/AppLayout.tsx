@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import type { Role } from '../auth/authApi'
 import { useAuth } from '../auth/AuthContext'
+import { mayOpen, type ProtectedPath } from '../auth/pageAccess'
 import { paths } from '../auth/startPage'
 
-/** The pages a role works in, in the order they are shown. */
-const sections: { role: Role; path: string; label: string }[] = [
-  { role: 'GARDENER', path: paths.gardener, label: 'Dagens høst' },
-  { role: 'KITCHEN', path: paths.kitchen, label: 'Bestillinger' },
-  { role: 'ADMIN', path: paths.admin, label: 'Administration' },
+/** The pages in the menu, in the order they are shown. Who sees each one follows `pageAccess`. */
+const sections: { path: ProtectedPath; label: string }[] = [
+  { path: paths.gardener, label: 'Dagens høst' },
+  { path: paths.kitchen, label: 'Bestillinger' },
+  { path: paths.admin, label: 'Administration' },
 ]
 
 /**
@@ -18,7 +18,7 @@ const sections: { role: Role; path: string; label: string }[] = [
 export function AppLayout() {
   const { user, logOut } = useAuth()
   const [logoutFailed, setLogoutFailed] = useState(false)
-  const mySections = sections.filter((section) => user?.roles.includes(section.role))
+  const mySections = sections.filter((section) => user && mayOpen(section.path, user.roles))
 
   async function handleLogout() {
     setLogoutFailed(false)
