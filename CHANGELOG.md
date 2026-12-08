@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/hajisan/harvest-administration/compare/v0.3.0...v0.4.0) (2026-12-08)
+
+
+### Features
+
+* admin resets a password and users choose their own after a temporary one ([#73](https://github.com/hajisan/harvest-administration/issues/73)) ([e16450e](https://github.com/hajisan/harvest-administration/commit/e16450e1a628c09abce545e5bb194de8794f7afb))
+
 ## [0.3.0](https://github.com/hajisan/harvest-administration/compare/v0.2.0...v0.3.0) (2026-12-07)
 
 
