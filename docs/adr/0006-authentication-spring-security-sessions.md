@@ -19,7 +19,7 @@ Authentication and authorisation are built with Spring Security in the API, with
 - **CORS:** not configured in `stage` and `prod` (same origin). Only allowed for the local dev origin if needed.
 - **Passwords:** hashed with a standard Spring `PasswordEncoder` (BCrypt or Argon2). Never stored or logged in plain text.
 - **Users:** created by a user with the `ADMIN` role. No self-registration in the MVP.
-- **Password reset:** done by an administrator in the MVP. Reset by e-mail is a later option.
+- **Password reset:** done by an administrator in the MVP. Reset by e-mail is a later option. When no other administrator can reset an administrator's password, the operator gives them a temporary password with a one-off command on the server (`--recover-admin`, see `infra/README.md`, added 2026-12-09 for #85).
 - **Roles:** `GARDENER`, `KITCHEN` and `ADMIN`. A user can hold several roles (e.g. `GARDENER` and `ADMIN`), and the permissions add up. Roles are enforced with `@PreAuthorize` on service methods and with URL rules in the filter chain. Every user belongs to one organisation (ADR-0005), and access is scoped to it.
 - **Brute force:** failed login attempts are limited (rate limiting or temporary lockout).
 - **Session lifetime:** long enough that a PWA with queued offline weighings can send them when the connection returns. The exact timeout is set with the offline user stories. Sessions are stored in memory in the MVP and can move to the database (Spring Session JDBC) if needed.

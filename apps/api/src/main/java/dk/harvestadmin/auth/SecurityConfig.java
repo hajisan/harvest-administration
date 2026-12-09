@@ -4,6 +4,7 @@ import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -71,7 +72,13 @@ public class SecurityConfig {
         this.secureCookies = secureCookies;
     }
 
+    /**
+     * The rules for every HTTP request. Only in the web application: the operator's
+     * {@code --recover-admin} command starts without a web server, where there are no requests to
+     * protect and Spring Security cannot build a filter chain (#85).
+     */
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             CookieCsrfTokenRepository csrfTokenRepository,

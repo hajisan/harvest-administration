@@ -16,4 +16,9 @@ interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
     List<AppUser> findByOrganisationIdOrderByNameAscEmailAsc(UUID organisationId);
+
+    /** Whether the organisation has at least one active user with the given role. */
+    @Query("select count(u) > 0 from AppUser u join u.roles r"
+            + " where u.organisationId = :organisationId and u.active = true and r = :role")
+    boolean existsActiveWithRole(UUID organisationId, Role role);
 }
