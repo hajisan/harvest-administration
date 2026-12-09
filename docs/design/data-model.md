@@ -23,7 +23,7 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing in a sent month changes, a new version can be created and compared with the previous one.
 - **Harvest plan item status:** `NEW` (first week of a crop), `IN_SEASON`, `LAST_TIME` (last week it can be ordered), `PAUSE` and `FINISHED`. Kitchens can order items with `NEW`, `IN_SEASON` or `LAST_TIME`. `FINISHED` stays visible on the plan.
 - **Harvest plan confirmation:** confirming sets `confirmed`, `confirmed_at` and `confirmed_by`. Any change to the plan or its items clears `confirmed`. `confirmed_at` keeps the latest confirmation, which kitchens see.
-- **Container icon:** `container.icon` is a key from a fixed set defined in the web app.
+- **Container icon:** `container.icon` is one of the keys `CRATE`, `LOW_CRATE`, `BUCKET`, `TUB` and `BAG`. The API rejects other keys, and the web app draws each key. A container with its own name and tare, such as a half crate, reuses one of these icons (here `LOW_CRATE`).
 - **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
 - **Types:** money as `numeric(10,2)`, weights as `int` grams, dates as `date`, weeks are ISO 8601 and used for display and input only.
@@ -107,7 +107,7 @@ erDiagram
     container {
         uuid id PK
         text name
-        text icon "key from a fixed set"
+        text icon "CRATE, LOW_CRATE, BUCKET, TUB, BAG"
         int tare_grams "> 0"
         boolean active
     }

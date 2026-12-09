@@ -47,10 +47,9 @@ export function UsersPage({ api = defaultUsersApi }: Props) {
   }
 
   return (
-    <main>
-      <h1>Administration</h1>
+    <section aria-labelledby="users-heading">
       <div className="section-heading">
-        <h2>Brugere</h2>
+        <h2 id="users-heading">Brugere</h2>
         {!creating && (
           <button
             type="button"
@@ -102,7 +101,7 @@ export function UsersPage({ api = defaultUsersApi }: Props) {
           ))}
         </ul>
       )}
-    </main>
+    </section>
   )
 }
 
