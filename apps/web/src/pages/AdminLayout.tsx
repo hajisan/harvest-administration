@@ -4,6 +4,8 @@ import { paths } from '../auth/startPage'
 
 const adminSections = [
   { path: paths.admin, label: 'Brugere' },
+  { path: paths.crops, label: 'Afgrøder' },
+  { path: paths.cropGroups, label: 'Kategorier og plantefamilier' },
   { path: paths.containers, label: 'Beholdere' },
 ]
 

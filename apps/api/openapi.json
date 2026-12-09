@@ -1,6 +1,30 @@
 {
   "components" : {
     "schemas" : {
+      "CategoryRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "CategoryResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "ChangeActiveRequest" : {
         "properties" : {
           "active" : {
@@ -115,6 +139,98 @@
         "required" : [ "email", "name", "roles", "temporaryPassword" ],
         "type" : "object"
       },
+      "CropRequest" : {
+        "properties" : {
+          "categoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "containerIds" : {
+            "description" : "Containers the crop can be chosen in. May be empty.",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "expectedFromWeek" : {
+            "description" : "ISO week the crop is expected from. Given together with expectedToWeek.",
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "expectedToWeek" : {
+            "description" : "ISO week the crop is expected until. May be lower than expectedFromWeek.",
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "name" : {
+            "example" : "Kale",
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "plantFamilyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "variety" : {
+            "example" : "Red Russian",
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "categoryId", "name" ],
+        "type" : "object"
+      },
+      "CropResponse" : {
+        "properties" : {
+          "archived" : {
+            "description" : "No longer grown. Hidden from choices.",
+            "type" : "boolean"
+          },
+          "categoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "containerIds" : {
+            "description" : "The only containers the crop can be chosen in.",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "expectedFromWeek" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "expectedToWeek" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "plantFamilyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "variety" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "archived", "categoryId", "containerIds", "id", "name" ],
+        "type" : "object"
+      },
       "CurrentUserResponse" : {
         "properties" : {
           "email" : {
@@ -154,6 +270,30 @@
           }
         },
         "required" : [ "email", "password" ],
+        "type" : "object"
+      },
+      "PlantFamilyRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "PlantFamilyResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
         "type" : "object"
       },
       "ProblemDetail" : {
@@ -378,9 +518,152 @@
         "tags" : [ "Authentication" ]
       }
     },
+    "/api/v1/categories" : {
+      "get" : {
+        "operationId" : "list_4",
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Categories in the user's organisation, sorted by name",
+        "tags" : [ "Crops" ]
+      },
+      "post" : {
+        "operationId" : "create_4",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The name is missing or too long."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A category with this name already exists."
+          }
+        },
+        "summary" : "Create a category",
+        "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/categories/{id}" : {
+      "put" : {
+        "description" : "Crops in it keep it under the new name.",
+        "operationId" : "rename_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "Renamed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The name is missing or too long."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such category in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another category has this name."
+          }
+        },
+        "summary" : "Rename a category",
+        "tags" : [ "Crops" ]
+      }
+    },
     "/api/v1/containers" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_3",
         "responses" : {
           "401" : {
             "content" : { },
@@ -394,7 +677,7 @@
         "tags" : [ "Containers" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -451,7 +734,7 @@
     "/api/v1/containers/{id}" : {
       "put" : {
         "description" : "Old weighings keep the tare they were weighed with.",
-        "operationId" : "change",
+        "operationId" : "change_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -522,6 +805,401 @@
         },
         "summary" : "Change a container's name, icon and tare",
         "tags" : [ "Containers" ]
+      }
+    },
+    "/api/v1/crops" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "description" : "Also archived crops. Without it, only crops that can be chosen.",
+          "in" : "query",
+          "name" : "includeArchived",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Crops in the user's organisation, sorted by name and variety",
+        "tags" : [ "Crops" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CropRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or only one expected week is given."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The category, plant family or a container is not in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A crop with this name and variety already exists."
+          }
+        },
+        "summary" : "Create a crop",
+        "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/crops/{id}" : {
+      "put" : {
+        "description" : "Replaces every value, including the containers.",
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CropRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or only one expected week is given."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The crop, its category, plant family or a container is not in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another crop has this name and variety."
+          }
+        },
+        "summary" : "Change a crop",
+        "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/crops/{id}/archive" : {
+      "post" : {
+        "description" : "It keeps its history.",
+        "operationId" : "archive",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropResponse"
+                }
+              }
+            },
+            "description" : "Archived."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such crop in the organisation."
+          }
+        },
+        "summary" : "Archive a crop that is no longer grown",
+        "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/crops/{id}/restore" : {
+      "post" : {
+        "operationId" : "restore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropResponse"
+                }
+              }
+            },
+            "description" : "Restored."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such crop in the organisation."
+          }
+        },
+        "summary" : "Make an archived crop available again",
+        "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/plant-families" : {
+      "get" : {
+        "operationId" : "list_1",
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Plant families in the user's organisation, sorted by name",
+        "tags" : [ "Crops" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlantFamilyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlantFamilyResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The name is missing or too long."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A plant family with this name already exists."
+          }
+        },
+        "summary" : "Create a plant family",
+        "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/plant-families/{id}" : {
+      "put" : {
+        "description" : "Crops in it keep it under the new name.",
+        "operationId" : "rename",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlantFamilyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlantFamilyResponse"
+                }
+              }
+            },
+            "description" : "Renamed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The name is missing or too long."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such plant family in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another plant family has this name."
+          }
+        },
+        "summary" : "Rename a plant family",
+        "tags" : [ "Crops" ]
       }
     },
     "/api/v1/users" : {

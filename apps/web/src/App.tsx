@@ -12,20 +12,24 @@ import { AdminLayout } from './pages/AdminLayout'
 import { AppLayout } from './pages/AppLayout'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { ContainersPage } from './pages/ContainersPage'
+import { CropGroupsPage } from './pages/CropGroupsPage'
+import { CropsPage } from './pages/CropsPage'
 import { LoginPage } from './pages/LoginPage'
 import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
 import { UsersPage } from './pages/UsersPage'
 import type { UsersApi } from './users/usersApi'
 import type { ContainersApi } from './containers/containersApi'
+import type { CropsApi } from './crops/cropsApi'
 
 interface Props {
   /** Replaced in tests. */
   authApi?: AuthApi
   usersApi?: UsersApi
   containersApi?: ContainersApi
+  cropsApi?: CropsApi
 }
 
-export default function App({ authApi, usersApi, containersApi }: Props) {
+export default function App({ authApi, usersApi, containersApi, cropsApi }: Props) {
   return (
     <AuthProvider api={authApi}>
       <Routes>
@@ -40,6 +44,18 @@ export default function App({ authApi, usersApi, containersApi }: Props) {
                 paths.admin,
                 <AdminLayout>
                   <UsersPage api={usersApi} />
+                </AdminLayout>,
+              )}
+              {page(
+                paths.crops,
+                <AdminLayout>
+                  <CropsPage api={cropsApi} containersApi={containersApi} />
+                </AdminLayout>,
+              )}
+              {page(
+                paths.cropGroups,
+                <AdminLayout>
+                  <CropGroupsPage api={cropsApi} />
                 </AdminLayout>,
               )}
               {page(

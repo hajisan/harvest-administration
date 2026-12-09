@@ -202,6 +202,8 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.kitchen]: 'Bestillinger',
   [paths.admin]: 'Brugere',
   [paths.containers]: 'Beholdere',
+  [paths.crops]: 'Afgrøder',
+  [paths.cropGroups]: 'Kategorier og plantefamilier',
   [paths.noRole]: 'Ingen adgang',
 }
 
@@ -235,6 +237,8 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.kitchen]: ['KITCHEN'],
     [paths.admin]: ['ADMIN'],
     [paths.containers]: ['ADMIN'],
+    [paths.crops]: ['ADMIN'],
+    [paths.cropGroups]: ['ADMIN'],
     [paths.noRole]: ['no role'],
   }
   const cases = (Object.keys(whoMayOpen) as (keyof typeof whoMayOpen)[]).flatMap((path) =>
