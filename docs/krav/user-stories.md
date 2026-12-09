@@ -31,14 +31,15 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-AU-04 | [#18](https://github.com/hajisan/harvest-administration/issues/18) | Enforce roles and organisation scope | Auth | Must | BR-09, BR-11 |
 | US-AU-05 | [#74](https://github.com/hajisan/harvest-administration/issues/74) | User changes their own password | Auth | Should | ADR-0006 |
 | US-AU-06 | [#75](https://github.com/hajisan/harvest-administration/issues/75) | First administrator chooses their own password | Auth | Must | ADR-0006, ADR-0008 |
+| US-AU-07 | [#93](https://github.com/hajisan/harvest-administration/issues/93) | Use admin functions on a phone | Auth | Could | Navigation |
 | US-MD-01 | [#19](https://github.com/hajisan/harvest-administration/issues/19) | Manage crops with category and plant family | Master data | Must | F-GD-01, F-GD-02 |
 | US-MD-02 | [#20](https://github.com/hajisan/harvest-administration/issues/20) | Manage customers | Master data | Must | F-GD-04 |
 | US-MD-03 | [#21](https://github.com/hajisan/harvest-administration/issues/21) | Manage containers with tare | Master data | Must | F-GD-05, F-GD-08 |
 | US-MD-04 | [#22](https://github.com/hajisan/harvest-administration/issues/22) | Define seasons in weeks | Master data | Must | F-GD-06, BR-08 |
 | US-MD-05 | [#23](https://github.com/hajisan/harvest-administration/issues/23) | Show the organic certification number | Master data | Must | F-GD-07 |
-| US-MD-06 | [#24](https://github.com/hajisan/harvest-administration/issues/24) | Add an image to a crop | Master data | Could | F-GD-03 |
+| US-MD-06 | [#24](https://github.com/hajisan/harvest-administration/issues/24) | Add a photo to a crop or container | Master data | Could | F-GD-03 |
 | US-PR-01 | [#25](https://github.com/hajisan/harvest-administration/issues/25) | Set a price per kg with a validity period | Prices | Must | F-PR-01, F-PR-02, BR-03 |
-| US-PR-02 | [#26](https://github.com/hajisan/harvest-administration/issues/26) | Kitchens view the price list | Prices | Must | F-PR-07 |
+| US-PR-02 | [#26](https://github.com/hajisan/harvest-administration/issues/26) | Kitchens see the price per kg when ordering | Prices | Must | F-PR-07 |
 | US-PR-03 | [#27](https://github.com/hajisan/harvest-administration/issues/27) | Set an individual price per customer | Prices | Should | F-PR-03 |
 | US-PR-04 | [#28](https://github.com/hajisan/harvest-administration/issues/28) | Add a note to a price difference | Prices | Should | F-PR-04 |
 | US-PR-05 | [#29](https://github.com/hajisan/harvest-administration/issues/29) | See last year's price | Prices | Should | F-PR-05 |
@@ -67,9 +68,10 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-BE-03 | [#52](https://github.com/hajisan/harvest-administration/issues/52) | Gardener registers an order for a kitchen | Orders | Could | F-BE-05 |
 | US-DH-01 | [#53](https://github.com/hajisan/harvest-administration/issues/53) | Mark today's harvest per customer | Today's harvest | Must | F-DH-01, F-DH-02, F-DH-03 |
 | US-OF-01 | [#54](https://github.com/hajisan/harvest-administration/issues/54) | Never lose an entry on a flaky connection | Offline | Must | NFR Reliability |
-| US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings offline | Offline | Should | NFR Reliability |
+| US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings and harvest marks offline | Offline | Should | NFR Reliability |
+| US-OF-03 | [#94](https://github.com/hajisan/harvest-administration/issues/94) | Edit the harvest plan offline on a phone | Offline | Could | NFR Reliability |
 
-Total: 26 Must, 13 Should, 4 Could.
+Total: 26 Must, 13 Should, 6 Could.
 
 ## Stories
 
@@ -131,7 +133,7 @@ so that **prices and harvest records cannot be changed by mistake**.
 
 1. *Given* I am `KITCHEN`, *when* I try to change a price, a harvest plan or a weighing through the API, *then* the request is rejected (403).
 2. *Given* I am `GARDENER` without `ADMIN`, *when* I try to change a price or the delivery fee, *then* the request is rejected (403).
-3. *Given* I am `KITCHEN`, *when* I open the app, *then* I only see orders and the price list.
+3. *Given* I am `KITCHEN`, *when* I open the app, *then* I only see the order page, with prices and the delivered amount for my own customer, and the profile menu.
 4. *Given* two organisations in the database, *when* a user from one requests data, *then* data from the other organisation is never returned.
 5. Integration tests cover each rule above.
 
@@ -152,7 +154,7 @@ so that **I can replace it if I think someone else knows it, without asking an a
 
 **Acceptance criteria**
 
-1. *Given* I am logged in, *when* I open "Skift adgangskode" from the header and enter my current password and a new one twice, *then* the new password works and the old one stops working.
+1. *Given* I am logged in, *when* I open "Skift adgangskode" from the profile menu and enter my current password and a new one twice, *then* the new password works and the old one stops working. The profile menu opens from my initials at the top of the page and also has "Log ud".
 2. *Given* I am logged in on several devices, *when* I change my password on one of them, *then* my sessions on the other devices are ended, and I stay logged in on this one.
 3. *Given* I enter a wrong current password, *when* I save, *then* the change is rejected, and the attempt counts as a failed login.
 4. The page is reachable in at most two taps from any page, on phone and iPad.
@@ -173,26 +175,42 @@ so that **the password from the environment (`BOOTSTRAP_ADMIN_PASSWORD`) is not 
 2. *Given* the first administrator has chosen their own password, *when* someone logs in with the bootstrap password, *then* the login is rejected, even though the variable is still set.
 3. The README says that the bootstrap password is temporary.
 
+### US-AU-07 Use admin functions on a phone
+
+**Area:** Auth · **Priority:** Could · **Requirements:** Navigation · **Depends on:** US-PR-01, US-OV-01, US-MO-01
+
+As an **admin**,
+I want to **use Priser, Overblik and the settings on my phone**,
+so that **I can fix a price or check a statement when I am not at the office**.
+
+**Acceptance criteria**
+
+1. *Given* I am `ADMIN` and `GARDENER` on a phone, *when* I open the app, *then* I can reach Priser, Overblik and the settings, and the bottom navigation still shows only the gardener's tabs.
+2. *Given* an admin page on a phone held upright (390×844), *then* it can be used without zooming or scrolling sideways.
+3. *Given* I am not `ADMIN`, *then* the admin entries are not shown on the phone.
+
 ### US-MD-01 Manage crops with category and plant family
 
 **Area:** Master data · **Priority:** Must · **Requirements:** F-GD-01, F-GD-02
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **create and edit crops with name, variety, category, plant family and expected season in weeks**,
 so that **the harvest plan, weighing and prices use one shared list of crops**.
 
 **Acceptance criteria**
 
-1. *Given* I am `GARDENER`, *when* I create the crop "Kale, Red Russian" in category "Cabbages" and plant family "Brassicaceae" with expected weeks 30–48, *then* it can be chosen in harvest plan, weighing and price list.
+1. *Given* I am `ADMIN`, *when* I create the crop "Kale, Red Russian" in category "Cabbages" and plant family "Brassicaceae" with expected weeks 30–48, *then* it can be chosen in harvest plan, weighing and price list.
 2. *Given* a crop name that already exists in the organisation, *when* I save it, *then* it is rejected.
 3. *Given* a crop that has weighings, *when* I no longer grow it, *then* I can archive it, it disappears from choices, and its history is kept.
 4. Categories and plant families can be created and renamed.
+5. *Given* I am `ADMIN` and a crop, *when* I link it to the containers "Crate" and "Half crate", *then* only those can be chosen for it in the harvest plan and orders.
+6. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create or change a crop, category or plant family through the API, *then* the request is rejected (403). All roles in the organisation can read master data, because the harvest plan, orders and weighing use it (US-AU-04).
 
 ### US-MD-02 Manage customers
 
 **Area:** Master data · **Priority:** Must · **Requirements:** F-GD-04, F-MO-02 · **Depends on:** US-AU-02
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **manage the customers we deliver to and mark which of them are invoiced**,
 so that **harvest is registered per customer and only invoiced customers get a monthly invoice basis**.
 
@@ -202,27 +220,30 @@ so that **harvest is registered per customer and only invoiced customers get a m
 2. *Given* a new customer, *when* I create it, *then* it can be chosen in weighing, prices and overview.
 3. *Given* a customer with history, *when* I archive it, *then* it disappears from choices, and its history is kept.
 4. *Given* I am `ADMIN` and a user with role `KITCHEN`, *when* I link them to a customer in user administration, *then* the link is saved, and only `KITCHEN` users can be linked to a customer.
+5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create or change a customer through the API, *then* the request is rejected (403). All roles in the organisation can read master data, because the harvest plan, orders and weighing use it (US-AU-04).
 
 ### US-MD-03 Manage containers with tare
 
 **Area:** Master data · **Priority:** Must · **Requirements:** F-GD-05, F-GD-08
 
-As a **gardener**,
-I want to **create containers and units with their empty weight**,
+As the **head gardener (admin)**,
+I want to **create containers with their empty weight**,
 so that **the tare is subtracted automatically when I weigh**.
 
 **Acceptance criteria**
 
-1. *Given* I create container "Crate" of type "Box" with a tare of 1,800 g and "Half crate" with 650 g, *when* I save, *then* both can be chosen when weighing.
+1. *Given* I create container "Crate" with a tare of 1,800 g and "Half crate" with 650 g, *when* I save, *then* both can be chosen when weighing.
 2. *Given* a tare of 0 g or less, or a missing name, *when* I save, *then* it is rejected.
 3. *Given* I press save, *when* the container is stored, *then* I see a confirmation.
 4. *Given* a container is changed, *when* old weighings are shown, *then* their net weight does not change (the tare used is stored on the weighing).
+5. *Given* I am `ADMIN`, *when* I create or change a container, *then* I choose its icon from a fixed set, and the icon is shown with the container in the harvest plan, today's harvest and weighing.
+6. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create or change a container through the API, *then* the request is rejected (403). All roles in the organisation can read master data, because the harvest plan, orders and weighing use it (US-AU-04).
 
 ### US-MD-04 Define seasons in weeks
 
 **Area:** Master data · **Priority:** Must · **Requirements:** F-GD-06, BR-08, ADR-0005
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **define the farm's own seasons by week numbers**,
 so that **seasons can be moved from year to year and used for prices and harvest plans**.
 
@@ -232,6 +253,7 @@ so that **seasons can be moved from year to year and used for prices and harvest
 2. *Given* a season that spans the year, *when* the year is shown, *then* it belongs to the year it starts in (to be confirmed with the farm).
 3. *Given* seasons for one organisation, *when* another organisation is used, *then* it has its own seasons.
 4. Week numbers follow ISO 8601.
+5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create or change a season through the API, *then* the request is rejected (403). All roles in the organisation can read master data, because the harvest plan, orders and weighing use it (US-AU-04).
 
 ### US-MD-05 Show the organic certification number
 
@@ -246,18 +268,19 @@ so that **the documentation for the organic inspection is complete**.
 1. *Given* I am `ADMIN`, *when* I enter the certification number in the organisation settings, *then* it is shown on the harvest plan, the harvest record and the monthly statement.
 2. The number in tests and seed data is fictional.
 
-### US-MD-06 Add an image to a crop
+### US-MD-06 Add a photo to a crop or container
 
 **Area:** Master data · **Priority:** Could · **Requirements:** F-GD-03
 
 As a **gardener**,
-I want to **add a photo to a crop**,
+I want to **add a photo to a crop or a container**,
 so that **new helpers and kitchens can recognise it**.
 
 **Acceptance criteria**
 
 1. *Given* a crop, *when* I upload a photo from the phone, *then* it is shown in the harvest plan and the order view.
-2. Images are resized so the list stays fast on mobile data.
+2. *Given* a container, *when* I upload a photo from the phone, *then* it is shown instead of the container's icon in the harvest plan, today's harvest and weighing.
+3. Images are resized so the list stays fast on mobile data.
 
 ### US-PR-01 Set a price per kg with a validity period
 
@@ -277,20 +300,20 @@ so that **the price is kept in one place and used automatically when weighing**.
 6. *Given* I am `GARDENER` without `ADMIN`, *when* I try to create or change a price, *then* the request is rejected (403), and I can only view the price list.
 7. *Given* I am `KITCHEN`, *when* I try to create, change or delete a price through the API, *then* the request is rejected (403). *Given* a price in another organisation, *when* I list prices or open, change or delete it by id, *then* it is not in the list, and the request answers 404 (US-AU-04).
 
-### US-PR-02 Kitchens view the price list
+### US-PR-02 Kitchens see the price per kg when ordering
 
-**Area:** Prices · **Priority:** Must · **Requirements:** F-PR-07
+**Area:** Prices · **Priority:** Must · **Requirements:** F-PR-07 · **Depends on:** US-BE-01
 
 As a **kitchen**,
-I want to **see the current price list**,
+I want to **see the price per kg on the order page**,
 so that **I know the prices when I order**.
 
 **Acceptance criteria**
 
-1. *Given* I am `KITCHEN`, *when* I open the price list, *then* I see crops, prices per kg and validity for my customer.
-2. *Given* I am `KITCHEN`, *then* there are no edit controls, and edit calls are rejected (403).
-3. *Given* a different price for the other kitchen, *when* I view the list, *then* I only see my own prices.
-4. *Given* prices in another organisation, *when* I open the price list as `KITCHEN`, *then* none of them are in the list (US-AU-04).
+1. *Given* I am `KITCHEN`, *when* I open the order page and choose a day, *then* I see next to each crop I can order the price per kg that applies to my customer on that day. There is no separate price list page for kitchens. The admin's price list is its own page (US-PR-01).
+2. *Given* I am `KITCHEN`, *then* the prices are read-only, and edit calls are rejected (403).
+3. *Given* a different price for the other kitchen, *when* I view the order page, *then* I only see my own prices.
+4. *Given* prices in another organisation, *when* I open the order page as `KITCHEN`, *then* none of them are in the list (US-AU-04).
 
 ### US-PR-03 Set an individual price per customer
 
@@ -355,11 +378,12 @@ so that **deliveries are invoiced correctly**.
 
 **Acceptance criteria**
 
-1. *Given* a delivery fee amount in the settings, *when* I change it, *then* new deliveries use the new amount, and old ones keep theirs.
-2. *Given* a delivery to an invoiced customer, *when* I mark it with a delivery fee, *then* the fee appears on that customer's monthly statement.
-3. *Given* a delivery, *when* I remove the fee, *then* it disappears from the statement.
+1. *Given* a delivery fee amount in the organisation settings, *when* I change it from a date, *then* deliveries from that date use the new amount, and earlier deliveries keep the old one, also when their fee is ticked later.
+2. *Given* I am `ADMIN` and open the monthly statement for an invoiced customer, *then* I see under the customer each day of the month with at least one weighing for the customer (a delivery), each with a checkbox for the delivery fee. *When* I tick a day, *then* the fee appears on that customer's monthly statement.
+3. *Given* a day with the delivery fee ticked, *when* I untick it, *then* the fee disappears from the statement.
 4. The fee is per delivery.
-5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount, or set or remove the fee on a delivery, through the API, *then* the request is rejected (403). *Given* a delivery in another organisation, *when* I use it by id, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
+5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount, or set or remove the fee for a day, through the API, *then* the request is rejected (403). *Given* a customer in another organisation, *when* I set or remove the fee for one of its days, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
+6. *Given* a day with the delivery fee ticked, *when* every weighing for the customer on that day is deleted, *then* the fee no longer counts on the statement.
 
 ### US-VE-01 Register a weighing with container tare
 
@@ -425,13 +449,13 @@ so that **I do not have to cross-check lists or forget anything**.
 1. *Given* items marked harvested in today's harvest, *when* I open weighing, *then* I see them per customer with customer and crop filled in.
 2. *Given* a harvested item ordered as 3 crates, *when* I weigh 2 crates, *then* it stays on the list as partly weighed.
 3. *Given* harvested items not weighed, *when* I leave the weighing view, *then* I see a warning.
-4. Weighed and not weighed are shown with clear colours (e.g. green and red), not only text.
+4. Weighed and not weighed are clearly separated by grouping (weighed items move to "Vejet i dag") and by colour, not only by text.
 
 ### US-OV-01 Totals per period and customer
 
 **Area:** Overview · **Priority:** Must · **Requirements:** F-OV-01, F-OV-05, BR-07
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **see harvested kg and kr. per week, month, year or a chosen period, per customer**,
 so that **I have an overview the spreadsheet cannot give me today**.
 
@@ -442,12 +466,13 @@ so that **I have an overview the spreadsheet cannot give me today**.
 3. *Given* any start and end date, *when* I choose them, *then* totals are calculated for exactly that period.
 4. *Given* the farm shop, *then* its sales are shown separately from the restaurants.
 5. *Given* the imported 2026 data, *when* I view the year, *then* the totals match the reconciliation figures (US-IM-01).
+6. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request totals through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-OV-02 Totals per crop with filter and search
 
 **Area:** Overview · **Priority:** Must · **Requirements:** F-OV-02
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **see totals per crop and filter by category or search for a crop**,
 so that **I can see quickly what a single crop has given**.
 
@@ -456,36 +481,39 @@ so that **I can see quickly what a single crop has given**.
 1. *Given* a period, *when* I view per crop, *then* I see kg and kr. per crop and customer.
 2. *Given* the category "Cabbages", *when* I filter, *then* only cabbages are shown.
 3. *Given* I type "spin", *when* I search, *then* matching crops are shown.
+4. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request totals per crop through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-OV-03 Compare harvest plan with harvest record
 
 **Area:** Overview · **Priority:** Should · **Requirements:** F-OV-03 · **Depends on:** US-HL-02
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **compare what the harvest plan said with what was actually weighed**,
 so that **I can plan better next week**.
 
 **Acceptance criteria**
 
 1. *Given* a week with a harvest plan and weighings, *when* I open the comparison, *then* I see planned and weighed quantity per crop side by side.
+2. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request the comparison through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-OV-04 Edit a weighing from the overview
 
 **Area:** Overview · **Priority:** Could · **Requirements:** F-OV-04 · **Depends on:** US-VE-02
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **tap a number in the overview and correct the weighings behind it**,
 so that **I can fix mistakes where I find them**.
 
 **Acceptance criteria**
 
 1. *Given* a total in the overview, *when* I tap it, *then* I see the weighings behind it and can edit them as in US-VE-02.
+2. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request the weighings behind a total through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-MO-01 Monthly statement per customer
 
 **Area:** Monthly statement · **Priority:** Must · **Requirements:** F-MO-01, F-MO-02, BR-06, BR-07
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want **a monthly statement per customer with kg and kr. per crop**,
 so that **the bookkeeper gets a correct basis for the monthly invoice**.
 
@@ -497,12 +525,14 @@ so that **the bookkeeper gets a correct basis for the monthly invoice**.
 4. *Given* rounding, *then* amounts are rounded to øre as decided in BR-06, and the lines add up to the total.
 5. *Given* weighings with missing price in the month, *then* the statement shows a warning (US-VE-03).
 6. The organic certification number is shown on the statement (US-MD-05).
+7. Delivery fees are ticked per day with weighings on this page and shown as lines on the statement (US-PR-07).
+8. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request a monthly statement through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-MO-02 Export the monthly statement
 
 **Area:** Monthly statement · **Priority:** Should · **Requirements:** F-MO-04
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **export the monthly statement**,
 so that **I can send it to the bookkeeper**.
 
@@ -510,18 +540,20 @@ so that **I can send it to the bookkeeper**.
 
 1. *Given* a monthly statement, *when* I export it, *then* I get a file in the format the bookkeeper uses (to be confirmed: PDF, Excel or CSV).
 2. The export contains the same lines and totals as the screen.
+3. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I export a monthly statement through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-MO-03 Send an invoice from the system
 
 **Area:** Monthly statement · **Priority:** Could · **Requirements:** F-MO-05 · **Depends on:** US-MO-02
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **create and send the invoice directly from the system**,
 so that **the bookkeeper has less manual work**.
 
 **Acceptance criteria**
 
 1. Defined after the bookkeeper's format and accounting program are known.
+2. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create or send an invoice through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-IM-01 Import the 2026 spreadsheet data
 
@@ -552,8 +584,9 @@ so that **I only change what is different**.
 
 1. *Given* a harvest plan for week 30, *when* I create week 31, *then* it contains the same crops, statuses and quantities, and I can edit them.
 2. *Given* no plan for last week, *when* I create a plan, *then* it starts empty.
-3. *Given* a past week, *when* I open it, *then* it is kept as history and is read-only.
+3. *Given* a past week, *when* I open it, *then* it is read-only: a banner says the week is closed, status, container and quantity are shown as text, and there is neither a copy nor a confirm button.
 4. *Given* I am `KITCHEN`, *when* I try to create or change a harvest plan through the API, *then* the request is rejected (403). *Given* a harvest plan in another organisation, *when* I list harvest plans or open it by id, *then* it is not in the list, and the request answers 404 (US-AU-04).
+5. *Given* a week without a plan, *when* I open it, *then* "Kopiér forrige uge" is offered. *Given* a week that has a plan, *then* it is not offered.
 
 ### US-HL-02 Set status and quantity per crop
 
@@ -568,8 +601,9 @@ so that **the kitchens know what they can order**.
 1. *Given* a crop, *when* I set status "New", "In season", "Last time", "Pause" or "Finished", *then* it is saved and shown with a clear colour.
 2. *Given* status "Finished", *then* the crop stays visible on the list for that week.
 3. *Given* status "New", "In season" or "Last time", *then* kitchens can order the crop. *Given* "Pause" or "Finished", *then* they cannot.
-4. *Given* a crop, *when* I set the quantity as number × unit, *then* only the units relevant to that crop can be chosen.
-5. *Given* I am `KITCHEN`, *when* I try to change the status or quantity of a harvest plan item through the API, *then* the request is rejected (403). *Given* a harvest plan item in another organisation, *when* I change it by id, *then* the request answers 404 (US-AU-04).
+4. *Given* a crop, *when* I set the quantity as number × container, *then* only the containers linked to the crop can be chosen.
+5. *Given* I am `KITCHEN`, *when* I try to change the status, quantity or note of a harvest plan item through the API, *then* the request is rejected (403). *Given* a harvest plan item in another organisation, *when* I change it by id, *then* the request answers 404 (US-AU-04).
+6. *Given* a crop on the plan, *when* I write a note to the kitchens, *then* it is saved, and the kitchens see it on the order page (US-BE-01).
 
 ### US-HL-03 Walk the field by category on a phone
 
@@ -619,24 +653,26 @@ so that **the kitchens know they can order**.
 **Acceptance criteria**
 
 1. *Given* a plan, *when* I press confirm, *then* it is marked confirmed with time, and I see a confirmation.
-2. *Given* a confirmed plan, *then* it can still be edited during the week.
+2. *Given* a confirmed plan, *when* I change it during the week, *then* the change is saved, and the plan goes back to "not confirmed" until I confirm it again. The kitchens see the time of the latest confirmation.
 
 ### US-BE-01 Kitchen orders from the harvest plan
 
-**Area:** Orders · **Priority:** Must · **Requirements:** F-BE-01, F-BE-02, F-BE-03 · **Depends on:** US-HL-02, US-MD-02
+**Area:** Orders · **Priority:** Must · **Requirements:** F-BE-01, F-BE-02, F-BE-03 · **Depends on:** US-HL-02, US-MD-02, US-VE-01
 
 As a **kitchen**,
-I want to **fill in what I want for each day of the week, directly in the harvest plan**,
+I want to **order for each day of the week on one page that shows what I can order**,
 so that **ordering works as today, but simpler**.
 
 **Acceptance criteria**
 
-1. *Given* the week's plan, *when* I open it as `KITCHEN`, *then* I see the whole week with crops and days, like the spreadsheet.
-2. *Given* a crop and a day, *when* I tap it, choose quantity and unit and save, *then* the order is stored for my customer.
+1. *Given* the week's plan, *when* I open the order page as `KITCHEN`, *then* I see on one page the crops I can order with status and price per kg (US-PR-02), the days of the week, and a summary of the week's order.
+2. *Given* the order page, *when* I choose a day, a crop and a quantity as number × container and save, *then* the order line is stored for my customer and shown in the summary.
 3. *Given* I order more than the plan says, *when* I save, *then* it is allowed, marked as above the plan, and I can add a note about the agreement.
-4. Only units relevant to the crop can be chosen, including crate and half crate.
+4. Only the containers linked to the crop can be chosen, e.g. "Crate" and "Half crate".
 5. *Given* a `KITCHEN` user linked to a customer, *when* they order, *then* their orders are made for that customer.
 6. *Given* I am `KITCHEN` linked to a customer, *when* I try to create or change an order for another customer through the API, *then* the request is rejected (403). *Given* a harvest plan or customer in another organisation, *when* I order against it, *then* the request answers 404, and orders from another organisation are never returned (US-AU-04).
+7. *Given* an order line, *when* I write a note, *then* it is saved, and the gardener sees it in today's harvest (US-DH-01).
+8. The page shows no total price for the order, because prices are per kg and the weighing is what is invoiced (US-DH-01 AC4). At the bottom it shows "Leveret indtil nu" in kr. excluding VAT, calculated from the week's weighings for my customer.
 
 ### US-BE-02 Kitchens see each other's orders
 
@@ -692,12 +728,12 @@ so that **nothing is lost when the mobile connection drops**.
 2. *Given* the connection returns, *when* I press save again, *then* it is saved once, not twice.
 3. *Given* a saved entry, *then* I see a short confirmation.
 
-### US-OF-02 Queue weighings offline
+### US-OF-02 Queue weighings and harvest marks offline
 
-**Area:** Offline · **Priority:** Should · **Requirements:** NFR Reliability · **Depends on:** US-OF-01
+**Area:** Offline · **Priority:** Should · **Requirements:** NFR Reliability · **Depends on:** US-OF-01, US-DH-01
 
-As a **gardener** in the barn,
-I want to **keep registering weighings without a connection**,
+As a **gardener** in the barn and the field,
+I want to **keep registering weighings and marking today's harvest without a connection**,
 so that **I do not have to wait for the network**.
 
 **Acceptance criteria**
@@ -706,3 +742,21 @@ so that **I do not have to wait for the network**.
 2. *Given* the connection returns, *then* waiting weighings are sent automatically, and each is saved once.
 3. *Given* a waiting weighing is rejected by the server, *then* I see why and can correct it.
 4. *Given* my session expires while weighings are waiting, *when* I log in again, *then* they are still sent.
+5. *Given* no connection, *when* I mark an item in today's harvest as harvested or undo the mark, *then* it works, and the mark is shown as "waiting".
+6. *Given* the connection returns, *then* waiting marks are sent automatically, and each is applied once.
+
+### US-OF-03 Edit the harvest plan offline on a phone
+
+**Area:** Offline · **Priority:** Could · **Requirements:** NFR Reliability · **Depends on:** US-OF-02, US-HL-02, US-HL-03
+
+As the **gardener responsible for harvest**,
+I want to **edit the harvest plan on my phone without a connection**,
+so that **I can walk the whole field, also where there is no coverage**.
+
+**Acceptance criteria**
+
+1. *Given* I opened the week's plan while online, *when* the connection drops, *then* I can still see and edit it.
+2. *Given* no connection, *when* I change status, quantity or note for a crop, *then* the change is stored on the device and shown as "waiting".
+3. *Given* the connection returns, *then* waiting changes are sent automatically, and each is saved once.
+4. *Given* a waiting change is rejected by the server (e.g. the week is closed), *then* I see why and can correct it.
+5. *Given* my session expires while changes are waiting, *when* I log in again, *then* they are still sent.

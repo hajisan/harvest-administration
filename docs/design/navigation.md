@@ -1,0 +1,41 @@
+# Navigation
+
+Status: agreed 2026-12-09 from the design prototype. Screen names are the Danish UI texts. Roles are described in ADR-0006 and the user stories in `docs/krav/user-stories.md`.
+
+## Tabs per role
+
+A user can hold several roles, and the tabs add up.
+
+| Role | Tabs |
+| --- | --- |
+| `GARDENER` | Høstliste, Dagens høst, Vejning |
+| `KITCHEN` | Bestilling |
+| `ADMIN` | Priser, Overblik |
+
+- **Bestilling** is the kitchen's one page: the crops that can be ordered with status and price per kg for the chosen day, the days of the week, and a summary of the week's order. It shows no total price, only "Leveret indtil nu" from the week's weighings (US-BE-01, US-PR-02).
+- **Priser** is the admin's price list (US-PR-01). Only `ADMIN` changes prices. `GARDENER` can read prices through the API but has no tab.
+- **Overblik** has Månedsopgørelse as a tab (US-OV-01, US-MO-01). Overview and monthly statement are for `ADMIN` only, both in the navigation and in the API.
+
+## Settings (gear icon)
+
+Only `ADMIN` sees the gear. It opens one page with a menu on the left and the content on the right.
+
+| Menu | Content |
+| --- | --- |
+| Grunddata | Crops, customers, containers, seasons (US-MD-01 to US-MD-04) |
+| Organisation | Among other things the organic certification number (US-MD-05) and the delivery fee amount (US-PR-07) |
+| Brugere | Users and roles (US-AU-02, US-AU-03) |
+| Import | Import of the spreadsheet data (US-IM-01) |
+
+Only `ADMIN` creates and changes master data. All roles in the organisation can read it, because the harvest plan, orders and weighing use it.
+
+## Profile menu
+
+All roles have a profile menu. It opens from the user's initials at the top and has "Skift adgangskode" and "Log ud" (US-AU-05).
+
+## Phone and iPad
+
+- iPad is used in landscape (1180×820), phone in portrait (390×844).
+- On a phone the bottom navigation shows the tabs of the user's role. A user with both `ADMIN` and `GARDENER` sees only the gardener's tabs. `KITCHEN` sees Bestilling.
+- Admin functions on a phone are US-AU-07 (Could).
+- The browser checks in `CLAUDE.md` and `README.md` still use iPad in portrait (820×1180). They are changed together with the Playwright setup in a separate chore.
