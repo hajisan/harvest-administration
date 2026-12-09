@@ -46,6 +46,8 @@ BOOTSTRAP_ADMIN_PASSWORD=choose-a-local-password
 
 The administrator gets the roles `GARDENER` and `ADMIN`. The bootstrap password is temporary: at the first login the administrator must choose their own password before they can do anything else, and after that the bootstrap password no longer works. Once a user exists, the variables are ignored and can be removed.
 
+If the only administrator forgets their password, the operator recovers it on the server: see "Recover the administrator's password" in [`infra/README.md`](infra/README.md#recover-the-administrators-password).
+
 Stop with `docker compose -f infra/docker-compose.yml down`. Add `-v` to delete the database volume as well.
 
 ## Verification stack for browser checks

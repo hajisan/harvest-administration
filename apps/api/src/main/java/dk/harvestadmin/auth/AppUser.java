@@ -133,6 +133,15 @@ public class AppUser {
         mustChangePassword = true;
     }
 
+    /**
+     * Makes the user an active administrator again, without touching their other roles. Only for
+     * the operator's recovery when the organisation has no active administrator left (#85).
+     */
+    void restoreAdminAccess() {
+        active = true;
+        roles.add(Role.ADMIN);
+    }
+
     /** The user has chosen their own password, so it is no longer temporary. */
     void choosePassword(String newPasswordHash) {
         passwordHash = newPasswordHash;
