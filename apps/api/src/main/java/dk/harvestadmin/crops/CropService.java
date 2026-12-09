@@ -1,0 +1,124 @@
+package dk.harvestadmin.crops;
+
+import dk.harvestadmin.auth.AuthenticatedUser;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Crops as master data (US-MD-01). Every role reads them, because the harvest plan, orders and
+ * weighing use them. Only {@code ADMIN} creates, changes and archives them (US-AU-04). Every method
+ * only sees the user's own organisation, also for the category, plant family and containers a
+ * crop points at (ADR-0005).
+ */
+@Service
+class CropService {
+
+    private static final String NAME_TAKEN = "A crop with this name and variety already exists";
+
+    private final CropRepository crops;
+    private final CategoryRepository categories;
+    private final PlantFamilyRepository plantFamilies;
+
+    CropService(CropRepository crops, CategoryRepository categories, PlantFamilyRepository plantFamilies) {
+        this.crops = crops;
+        this.categories = categories;
+        this.plantFamilies = plantFamilies;
+    }
+
+    /** The crops that can be chosen, or all of them including archived ones. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public List<Crop> list(AuthenticatedUser user, boolean includeArchived) {
+        return crops.findAllInOrganisation(user.organisationId(), includeArchived);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public Crop create(AuthenticatedUser admin, CropDetails details) {
+        Crop crop = new Crop(admin.organisationId(), details);
+        rejectForeignReferences(admin, details);
+        rejectTakenName(admin, crop.getName(), crop.getVariety(), null);
+        return saveAndFlush(crop);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public Crop change(AuthenticatedUser admin, UUID id, CropDetails details) {
+        Crop crop = find(admin, id);
+        // Checked before the change: the lookups would otherwise flush the changed crop first.
+        rejectForeignReferences(admin, details);
+        rejectTakenName(admin, Crop.validName(details.name()), Crop.validVariety(details.variety()), id);
+        crop.change(details);
+        return saveAndFlush(crop);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public Crop archive(AuthenticatedUser admin, UUID id) {
+        Crop crop = find(admin, id);
+        crop.archive();
+        return crop;
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public Crop restore(AuthenticatedUser admin, UUID id) {
+        Crop crop = find(admin, id);
+        crop.restore();
+        return crop;
+    }
+
+    private Crop find(AuthenticatedUser admin, UUID id) {
+        return crops.findInOrganisation(id, admin.organisationId())
+                .orElseThrow(() -> new MasterDataNotFoundException("Crop"));
+    }
+
+    /**
+     * A category, plant family or container from another organisation is treated as missing.
+     * Missing required values are left to {@link Crop}, which rejects them.
+     */
+    private void rejectForeignReferences(AuthenticatedUser admin, CropDetails details) {
+        UUID organisationId = admin.organisationId();
+        if (details.categoryId() != null
+                && categories
+                        .findByIdAndOrganisationId(details.categoryId(), organisationId)
+                        .isEmpty()) {
+            throw new MasterDataNotFoundException("Category");
+        }
+        if (details.plantFamilyId() != null
+                && plantFamilies
+                        .findByIdAndOrganisationId(details.plantFamilyId(), organisationId)
+                        .isEmpty()) {
+            throw new MasterDataNotFoundException("Plant family");
+        }
+        Set<UUID> containerIds = details.containerIds() == null ? Set.of() : details.containerIds();
+        if (!containerIds.isEmpty()
+                && containerIds.stream().noneMatch(Objects::isNull)
+                && crops.countContainersInOrganisation(organisationId, containerIds) != containerIds.size()) {
+            throw new MasterDataNotFoundException("Container");
+        }
+    }
+
+    private void rejectTakenName(AuthenticatedUser admin, String name, String variety, UUID allowedId) {
+        crops.findByNameAndVariety(admin.organisationId(), name, variety == null ? "" : variety)
+                .filter(existing -> !existing.getId().equals(allowedId))
+                .ifPresent(existing -> {
+                    throw new NameTakenException(NAME_TAKEN);
+                });
+    }
+
+    private Crop saveAndFlush(Crop crop) {
+        try {
+            return crops.saveAndFlush(crop);
+        } catch (DataIntegrityViolationException e) {
+            // Two administrators saved the same name at the same moment: the unique index decides.
+            throw new NameTakenException(NAME_TAKEN);
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries). Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -12,6 +12,8 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 | D4 | Monthly statement | A snapshot when it is sent. A sent statement never changes. A correction creates a new version, so versions can be compared. |
 | D5 | Quantity | Containers are the only unit of quantity. Quantities in the harvest plan and orders are number × container. There is no separate unit such as kg, piece or bunch. A weighing is always net grams. A crop is linked to the containers relevant to it. A half crate is a container of its own with its own tare. |
 | D6 | Delivery | A customer and a date with at least one weighing for the customer. It is not stored. The admin ticks the delivery fee per day on the monthly statement, which stores a `delivery_fee` row. |
+| D7 | When are two crops the same? | Name and variety together are unique per organisation, regardless of letter case. A missing variety counts as empty. "Kale, Red Russian" is stored as name "Kale" and variety "Red Russian", so "Kale, Nero di Toscana" can exist next to it. Archived crops keep their name. |
+| D8 | What must a crop have? | A name and a category. Plant family is optional, and so are the expected weeks, but the weeks come in pairs: both or neither. A crop can be saved without containers. The spreadsheet data has neither plant families nor containers, so the import (US-IM-01) must be able to create crops without them. |
 
 ## Rules the diagram cannot show
 
@@ -23,6 +25,9 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing in a sent month changes, a new version can be created and compared with the previous one.
 - **Harvest plan item status:** `NEW` (first week of a crop), `IN_SEASON`, `LAST_TIME` (last week it can be ordered), `PAUSE` and `FINISHED`. Kitchens can order items with `NEW`, `IN_SEASON` or `LAST_TIME`. `FINISHED` stays visible on the plan.
 - **Harvest plan confirmation:** confirming sets `confirmed`, `confirmed_at` and `confirmed_by`. Any change to the plan or its items clears `confirmed`. `confirmed_at` keeps the latest confirmation, which kitchens see.
+- **Crop:** `UNIQUE (organisation_id, lower(name), lower(coalesce(variety, '')))` (D7). `category_id` is required, `plant_family_id` is nullable, and `expected_from_week` and `expected_to_week` are both null or both 1–53 (D8). `to_week` may be lower than `from_week` when the season spans the year boundary. A crop is never deleted: it is archived, disappears from choices and keeps its history.
+- **Category and plant family:** unique name per organisation, regardless of letter case. They are created and renamed, not deleted.
+- **Crop containers:** `crop_container` lists the containers that can be chosen for a crop in the harvest plan and orders. It may be empty (D8). A crop and its containers belong to the same organisation, which the API checks.
 - **Container icon:** `container.icon` is one of the keys `CRATE`, `LOW_CRATE`, `BUCKET`, `TUB` and `BAG`. The API rejects other keys, and the web app draws each key. A container with its own name and tare, such as a half crate, reuses one of these icons (here `LOW_CRATE`).
 - **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
@@ -97,11 +102,11 @@ erDiagram
     crop {
         uuid id PK
         uuid category_id FK
-        uuid plant_family_id FK
-        text name
-        text variety
-        int expected_from_week
-        int expected_to_week
+        uuid plant_family_id FK "nullable"
+        text name "UK with variety per organisation"
+        text variety "nullable"
+        int expected_from_week "nullable, pair with to"
+        int expected_to_week "nullable, may be lower than from"
         boolean archived
     }
     container {

@@ -356,3 +356,102 @@ main {
 .icon-choice {
   padding: 0.5rem 0.75rem;
 }
+
+.field select {
+  /* Safari ignores the height of native select boxes, so they would be smaller touch targets. */
+  appearance: none;
+  background: #ffffff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f1f1c' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right 0.875rem center;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  min-height: 3rem;
+  padding: 0 2.5rem 0 0.75rem;
+  border: 1px solid #8a8a85;
+  border-radius: 0.5rem;
+}
+
+.field select:focus-visible {
+  outline: 3px solid #2f5d3a;
+  outline-offset: 1px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.week-range .field input {
+  width: 6rem;
+}
+
+.choices small {
+  flex-basis: 100%;
+  font-weight: 400;
+  color: #55554f;
+}
+
+.crop-group h3 {
+  margin: 1.5rem 0 0.75rem;
+}
+
+.crop-card {
+  flex-wrap: wrap;
+}
+
+/* On a phone the buttons move below the text instead of squeezing it. */
+.crop-card .container-summary {
+  min-width: 14rem;
+}
+
+.crop-card-archived {
+  background: #f4f4f2;
+}
+
+.archived-toggle {
+  margin-bottom: 1rem;
+}
+
+.name-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.5rem;
+}
+
+.name-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.name-form .field {
+  flex: 1 1 12rem;
+}
+
+.name-form .alert {
+  flex-basis: 100%;
+}
+
+.name-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+  padding: 0.25rem 0.25rem 0.25rem 1rem;
+  border: 1px solid #dddddd;
+  border-radius: 0.75rem;
+}
