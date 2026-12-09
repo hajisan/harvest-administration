@@ -1,25 +1,30 @@
 # Data model
 
-Status: agreed 2026-12-05. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries). Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
 | # | Question | Decision |
 | --- | --- | --- |
-| D1 | How is "partly weighed" measured? | A weighing stores the number of containers. An order line of 3 crates is partly weighed when 2 crates are weighed. If the order is in kg, it is measured in grams (net weight weighed against quantity ordered). |
+| D1 | How is "partly weighed" measured? | A weighing stores the number of containers. An order line of 3 crates is partly weighed when 2 crates are weighed. |
 | D2 | One price for both kitchens | A default price per crop, with exceptions per customer. The customer price wins if it exists. |
 | D3 | Today's harvest | A status on the order line: harvested when and by whom. No separate table. |
 | D4 | Monthly statement | A snapshot when it is sent. A sent statement never changes. A correction creates a new version, so versions can be compared. |
+| D5 | Quantity | Containers are the only unit of quantity. Quantities in the harvest plan and orders are number × container. There is no separate unit such as kg, piece or bunch. A weighing is always net grams. A crop is linked to the containers relevant to it. A half crate is a container of its own with its own tare. |
+| D6 | Delivery | A customer and a date with at least one weighing for the customer. It is not stored. The admin ticks the delivery fee per day on the monthly statement, which stores a `delivery_fee` row. |
 
 ## Rules the diagram cannot show
 
 - **No overlapping prices:** exclusion constraints on `crop_price (organisation_id, crop_id, valid_period WITH &&)` and `customer_price (organisation_id, crop_id, customer_id, valid_period WITH &&)`. Requires the `btree_gist` extension.
-- **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or units do not change old weighings. Exception: weighings with a missing price get the price when one is created for their date.
+- **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or containers do not change old weighings. Exception: weighings with a missing price get the price when one is created for their date.
 - **Net weight:** `gross_grams - container_count * tare_grams_each`, with `CHECK (net_grams > 0)`.
 - **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
 - **History:** every change to a weighing writes a row to `weighing_revision` in the same transaction. Weighings are soft-deleted.
 - **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing in a sent month changes, a new version can be created and compared with the previous one.
 - **Harvest plan item status:** `NEW` (first week of a crop), `IN_SEASON`, `LAST_TIME` (last week it can be ordered), `PAUSE` and `FINISHED`. Kitchens can order items with `NEW`, `IN_SEASON` or `LAST_TIME`. `FINISHED` stays visible on the plan.
+- **Harvest plan confirmation:** confirming sets `confirmed`, `confirmed_at` and `confirmed_by`. Any change to the plan or its items clears `confirmed`. `confirmed_at` keeps the latest confirmation, which kitchens see.
+- **Container icon:** `container.icon` is a key from a fixed set defined in the web app.
+- **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
 - **Types:** money as `numeric(10,2)`, weights as `int` grams, dates as `date`, weeks are ISO 8601 and used for display and input only.
 
@@ -35,24 +40,24 @@ erDiagram
     app_user ||--o{ user_role : has
     category ||--o{ crop : groups
     plant_family ||--o{ crop : groups
-    crop ||--o{ crop_unit : allows
-    unit ||--o{ crop_unit : "allowed for"
+    crop ||--o{ crop_container : allows
+    container ||--o{ crop_container : "allowed for"
     crop ||--o{ crop_price : "default price"
     crop ||--o{ customer_price : "price exception"
     customer ||--o{ customer_price : gets
     harvest_plan ||--o{ harvest_plan_item : contains
     crop ||--o{ harvest_plan_item : "planned as"
-    unit ||--o{ harvest_plan_item : "quantity in"
+    container ||--o{ harvest_plan_item : "quantity in"
     harvest_plan_item ||--o{ order_line : "ordered as"
     customer ||--o{ order_line : orders
-    unit ||--o{ order_line : "quantity in"
+    container ||--o{ order_line : "quantity in"
     order_line |o--o{ weighing : "weighed as"
     crop ||--o{ weighing : of
     customer ||--o{ weighing : for
-    unit |o--o{ weighing : "container"
+    container |o--o{ weighing : "weighed in"
     weighing ||--o{ weighing_revision : history
-    customer ||--o{ delivery : receives
-    delivery_fee_rate ||--o{ delivery : "amount from"
+    customer ||--o{ delivery_fee : "charged for a day"
+    delivery_fee_rate ||--o{ delivery_fee : "amount from"
     customer ||--o{ monthly_statement : gets
     monthly_statement ||--o{ statement_line : contains
 
@@ -99,16 +104,16 @@ erDiagram
         int expected_to_week
         boolean archived
     }
-    unit {
+    container {
         uuid id PK
         text name
-        text type "BOX, TUB, BUNCH, PIECE"
-        int tare_grams "0 for bunch and piece"
+        text icon "key from a fixed set"
+        int tare_grams "> 0"
         boolean active
     }
-    crop_unit {
+    crop_container {
         uuid crop_id PK
-        uuid unit_id PK
+        uuid container_id PK
     }
     season {
         uuid id PK
@@ -134,6 +139,7 @@ erDiagram
         uuid id PK
         int iso_year
         int iso_week "UK per organisation"
+        boolean confirmed "false after any change"
         timestamptz confirmed_at
         uuid confirmed_by FK
     }
@@ -142,8 +148,9 @@ erDiagram
         uuid harvest_plan_id FK
         uuid crop_id FK
         text status "NEW, IN_SEASON, LAST_TIME, PAUSE, FINISHED"
-        numeric quantity
-        uuid unit_id FK
+        int container_count
+        uuid container_id FK
+        text note "to the kitchens, nullable"
         uuid reserved_for_customer_id FK "nullable"
     }
     order_line {
@@ -151,8 +158,8 @@ erDiagram
         uuid harvest_plan_item_id FK
         uuid customer_id FK
         date delivery_date
-        numeric quantity
-        uuid unit_id FK
+        int container_count
+        uuid container_id FK
         text note
         uuid entered_by FK
         timestamptz harvested_at "nullable"
@@ -165,9 +172,9 @@ erDiagram
         uuid crop_id FK
         uuid customer_id FK
         date weighed_on
-        uuid unit_id FK "nullable"
+        uuid container_id FK "nullable"
         int container_count
-        int tare_grams_each "copied from unit"
+        int tare_grams_each "copied from container"
         int gross_grams
         int net_grams "CHECK > 0"
         numeric price_per_kg "copied, nullable"
@@ -189,11 +196,11 @@ erDiagram
         numeric amount
         date valid_from
     }
-    delivery {
+    delivery_fee {
         uuid id PK
         uuid customer_id FK
-        date delivered_on
-        numeric fee_amount "copied, 0 if no fee"
+        date delivered_on "UK per customer"
+        numeric fee_amount "copied from rate"
         uuid created_by FK
     }
     monthly_statement {
@@ -222,7 +229,7 @@ erDiagram
 
 ## Order line states
 
-The state is not stored as a column. It is derived from `harvested_at`, `closed_at` and what has been weighed against the line (containers, or grams if ordered in kg).
+The state is not stored as a column. It is derived from `harvested_at`, `closed_at` and what has been weighed against the line (number of containers).
 
 ```mermaid
 stateDiagram-v2

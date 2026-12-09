@@ -12,14 +12,19 @@ The full project context (thesis requirements, the case, interviews, analysis of
 - Ask before decisions that are hard to undo: tech stack, data model, architecture, deleting files or data.
 - Push, force-push, deleting branches and merging to `stage`/`prod` only when I ask.
 
+## Screens, stories and ADRs
+
+- When a screen and a user story or ADR disagree, decide which one is right and correct the other in the same PR or in a docs PR. Neither the screen nor the story wins automatically.
+- Design and texts from the design prototype enter this repository only with neutral names (e.g. "Høst", "Restaurant A", "Restaurant B", "Gårdbutik"). The farm's name is read from the organisation settings.
+
 ## The product
 
 A web app (MVP) for a small organic market garden that today tracks its harvest in spreadsheets. The garden supplies two restaurants and a farm shop.
 
 MVP scope (to be confirmed with the garden, prioritised with MoSCoW):
 
-- **Must:** register harvested and weighed produce per customer on a tablet, one central price list (price per kg with validity period), period overview and monthly statement per customer in kg and DKK.
-- **Later:** harvest plan (the weekly estimate of what can be harvested), farm shop, processed products, Bluetooth scale.
+- **Must:** the weekly harvest plan, the kitchens' orders and today's harvest, register harvested and weighed produce per customer on a tablet, one central price list (price per kg with validity period), period overview and monthly statement per customer in kg and DKK.
+- **Later:** farm shop, processed products, Bluetooth scale.
 
 Constraints from the field:
 
@@ -38,7 +43,7 @@ Constraints from the field:
 | Høstliste | Harvest plan | The weekly estimate of what can be harvested in the coming week |
 | Høstopgørelse | Harvest record | What was actually harvested and weighed |
 | Vejning | Weighing | One registration: date, crop, customer, net weight in grams, optional container |
-| Beholder | Container | Kondibøtte, 0.5 L, 1 L, 3 L, 5 L, bread crate, with a known tare weight |
+| Beholder | Container | A container with its own tare, e.g. deli tub (kondibøtte), 0.5 L, 1 L, 3 L, 5 L, crate, half crate, bread crate. The only unit of quantity in the harvest plan and orders |
 | Aftager / kunde | Customer | The two restaurants and the farm shop, more later |
 | Pris pr. kg | Price per kg | Price for a crop, valid for a period, possibly per customer |
 | Sæsonpris | Seasonal price | A price that applies to a given period of the year |
@@ -47,13 +52,12 @@ Constraints from the field:
 | Gård | Organisation | A farm. All business data belongs to one organisation |
 | Plantefamilie | Plant family | Botanical family of a crop, used for filtering and crop rotation |
 | Sæson | Season | A named period in weeks, defined per organisation, may span the year boundary |
-| Enhed | Unit | A container with tare (crate, half crate, deli tub) or a unit without (bunch, piece, tare 0) |
 | Standardpris | Default price | Price per kg for a crop in a period, used when no customer price exists |
 | Kundepris | Customer price | An exception to the default price for one customer in a period |
 | Høstlistelinje | Harvest plan item | One crop on the week's harvest plan, with status and quantity |
 | Bestillingslinje | Order line | A kitchen's order for one crop on one day. Also what is harvested and weighed against |
 | Dagens høst | Today's harvest | The day's order lines per customer, marked as harvested |
-| Levering | Delivery | A delivery to a customer, possibly with a delivery fee |
+| Levering | Delivery | A customer and a date with at least one weighing for the customer. Not registered separately |
 | Opgørelsesversion | Statement version | A sent, unchangeable snapshot of a monthly statement |
 
 Use these names consistently in code, UI and docs. The data model is in `docs/design/data-model.md`.
