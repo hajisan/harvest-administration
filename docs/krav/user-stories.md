@@ -191,7 +191,7 @@ so that **I can fix a price or check a statement when I am not at the office**.
 
 ### US-MD-01 Manage crops with category and plant family
 
-**Area:** Master data · **Priority:** Must · **Requirements:** F-GD-01, F-GD-02
+**Area:** Master data · **Priority:** Must · **Requirements:** F-GD-01, F-GD-02 · **Depends on:** US-MD-03
 
 As the **head gardener (admin)**,
 I want to **create and edit crops with name, variety, category, plant family and expected season in weeks**,
@@ -272,7 +272,7 @@ so that **the documentation for the organic inspection is complete**.
 
 **Area:** Master data · **Priority:** Could · **Requirements:** F-GD-03
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **add a photo to a crop or a container**,
 so that **new helpers and kitchens can recognise it**.
 
@@ -425,7 +425,7 @@ so that **mistakes are fixed without losing the history the organic inspection r
 
 **Area:** Weighing · **Priority:** Must · **Requirements:** BR-05, F-IM-03
 
-As a **gardener**,
+As the **head gardener (admin)**,
 I want to **see all weighings that have no valid price and fix them**,
 so that **nothing is invoiced as 0 kr. by mistake**.
 

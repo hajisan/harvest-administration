@@ -37,5 +37,5 @@ All roles have a profile menu. It opens from the user's initials at the top and 
 
 - iPad is used in landscape (1180×820), phone in portrait (390×844).
 - On a phone the bottom navigation shows the tabs of the user's role. A user with both `ADMIN` and `GARDENER` sees only the gardener's tabs. `KITCHEN` sees Bestilling.
-- Admin functions on a phone are US-AU-07 (Could).
+- Admin functions on a phone are US-AU-07 (Could). Until it is built, a user with only `ADMIN` sees a message on a phone that the admin functions are used on an iPad or a computer.
 - The browser checks in `CLAUDE.md` and `README.md` still use iPad in portrait (820×1180). They are changed together with the Playwright setup in a separate chore.
