@@ -8,20 +8,24 @@ import { RequireOwnPassword } from './auth/RequireOwnPassword'
 import type { ProtectedPath } from './auth/pageAccess'
 import { RequireRole } from './auth/RequireRole'
 import { landingPageFor, paths } from './auth/startPage'
+import { AdminLayout } from './pages/AdminLayout'
 import { AppLayout } from './pages/AppLayout'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { ContainersPage } from './pages/ContainersPage'
 import { LoginPage } from './pages/LoginPage'
 import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
 import { UsersPage } from './pages/UsersPage'
 import type { UsersApi } from './users/usersApi'
+import type { ContainersApi } from './containers/containersApi'
 
 interface Props {
   /** Replaced in tests. */
   authApi?: AuthApi
   usersApi?: UsersApi
+  containersApi?: ContainersApi
 }
 
-export default function App({ authApi, usersApi }: Props) {
+export default function App({ authApi, usersApi, containersApi }: Props) {
   return (
     <AuthProvider api={authApi}>
       <Routes>
@@ -32,7 +36,18 @@ export default function App({ authApi, usersApi }: Props) {
             <Route element={<AppLayout />}>
               {page(paths.gardener, <GardenerStartPage />)}
               {page(paths.kitchen, <KitchenStartPage />)}
-              {page(paths.admin, <UsersPage api={usersApi} />)}
+              {page(
+                paths.admin,
+                <AdminLayout>
+                  <UsersPage api={usersApi} />
+                </AdminLayout>,
+              )}
+              {page(
+                paths.containers,
+                <AdminLayout>
+                  <ContainersPage api={containersApi} />
+                </AdminLayout>,
+              )}
               {page(paths.noRole, <NoRolePage />)}
             </Route>
           </Route>

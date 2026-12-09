@@ -40,6 +40,50 @@
         "required" : [ "roles" ],
         "type" : "object"
       },
+      "ContainerRequest" : {
+        "properties" : {
+          "icon" : {
+            "enum" : [ "CRATE", "LOW_CRATE", "BUCKET", "TUB", "BAG" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "tareGrams" : {
+            "description" : "Empty weight in grams.",
+            "format" : "int32",
+            "maximum" : 50000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "icon", "name", "tareGrams" ],
+        "type" : "object"
+      },
+      "ContainerResponse" : {
+        "properties" : {
+          "icon" : {
+            "enum" : [ "CRATE", "LOW_CRATE", "BUCKET", "TUB", "BAG" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "tareGrams" : {
+            "description" : "Empty weight in grams.",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "icon", "id", "name", "tareGrams" ],
+        "type" : "object"
+      },
       "CreateUserRequest" : {
         "properties" : {
           "email" : {
@@ -332,6 +376,152 @@
         },
         "summary" : "Choose a new password",
         "tags" : [ "Authentication" ]
+      }
+    },
+    "/api/v1/containers" : {
+      "get" : {
+        "operationId" : "list_1",
+        "responses" : {
+          "401" : {
+            "content" : { },
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Containers in the user's organisation, sorted by name",
+        "tags" : [ "Containers" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContainerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContainerResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid."
+          },
+          "401" : {
+            "content" : { },
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A container with this name already exists."
+          }
+        },
+        "summary" : "Create a container with its tare and icon",
+        "tags" : [ "Containers" ]
+      }
+    },
+    "/api/v1/containers/{id}" : {
+      "put" : {
+        "description" : "Old weighings keep the tare they were weighed with.",
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContainerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContainerResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid."
+          },
+          "401" : {
+            "content" : { },
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such container in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another container has this name."
+          }
+        },
+        "summary" : "Change a container's name, icon and tare",
+        "tags" : [ "Containers" ]
       }
     },
     "/api/v1/users" : {

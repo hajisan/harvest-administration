@@ -6,6 +6,7 @@ export const paths = {
   gardener: '/gartner',
   kitchen: '/koekken',
   admin: '/admin',
+  containers: '/admin/beholdere',
   noRole: '/ingen-adgang',
 } as const
 

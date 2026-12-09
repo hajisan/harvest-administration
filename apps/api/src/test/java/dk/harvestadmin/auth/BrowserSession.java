@@ -13,30 +13,30 @@ import java.util.stream.Collectors;
  * and sends them back. Cookies are handled by hand because the session cookie is {@code Secure},
  * and Java's cookie manager would not send it over the plain HTTP the tests use.
  */
-class BrowserSession {
+public class BrowserSession {
 
-    static final String CSRF_COOKIE = "XSRF-TOKEN";
-    static final String CSRF_HEADER = "X-XSRF-TOKEN";
+    public static final String CSRF_COOKIE = "XSRF-TOKEN";
+    public static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final Map<String, String> cookies = new LinkedHashMap<>();
     private final int port;
 
-    BrowserSession(int port) {
+    public BrowserSession(int port) {
         this.port = port;
     }
 
-    HttpResponse<String> get(String path) throws Exception {
+    public HttpResponse<String> get(String path) throws Exception {
         return send(request(path).GET());
     }
 
     /** A POST with the CSRF token from the cookie in the header, as the web app sends it. */
-    HttpResponse<String> post(String path, String json) throws Exception {
+    public HttpResponse<String> post(String path, String json) throws Exception {
         return postWithCsrfHeader(path, json, cookie(CSRF_COOKIE));
     }
 
     /** A POST with the given CSRF header value, or none if {@code csrfToken} is null. */
-    HttpResponse<String> postWithCsrfHeader(String path, String json, String csrfToken) throws Exception {
+    public HttpResponse<String> postWithCsrfHeader(String path, String json, String csrfToken) throws Exception {
         HttpRequest.Builder builder = request(path)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json));
@@ -47,7 +47,7 @@ class BrowserSession {
     }
 
     /** A PUT with the CSRF token from the cookie in the header, as the web app sends it. */
-    HttpResponse<String> put(String path, String json) throws Exception {
+    public HttpResponse<String> put(String path, String json) throws Exception {
         return send(request(path)
                 .header("Content-Type", "application/json")
                 .header(CSRF_HEADER, cookie(CSRF_COOKIE))
@@ -55,20 +55,20 @@ class BrowserSession {
     }
 
     /** Fetches the CSRF cookie and logs in. */
-    HttpResponse<String> login(String email, String password) throws Exception {
+    public HttpResponse<String> login(String email, String password) throws Exception {
         get("/api/v1/auth/me");
         return post("/api/v1/auth/login", loginJson(email, password));
     }
 
-    static String loginJson(String email, String password) {
+    public static String loginJson(String email, String password) {
         return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
     }
 
-    String cookie(String name) {
+    public String cookie(String name) {
         return cookies.get(name);
     }
 
-    void setCookie(String name, String value) {
+    public void setCookie(String name, String value) {
         cookies.put(name, value);
     }
 
