@@ -9,6 +9,7 @@ const adminSections = [
   { path: paths.customers, label: 'Kunder' },
   { path: paths.containers, label: 'Beholdere' },
   { path: paths.seasons, label: 'Sæsoner' },
+  { path: paths.organisation, label: 'Organisation' },
 ]
 
 /**

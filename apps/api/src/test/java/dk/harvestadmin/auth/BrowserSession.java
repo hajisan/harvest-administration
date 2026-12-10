@@ -55,6 +55,17 @@ public class BrowserSession {
                 .PUT(HttpRequest.BodyPublishers.ofString(json)));
     }
 
+    /** A PUT with the given CSRF token in the header, or none if it is {@code null}. */
+    public HttpResponse<String> putWithCsrfHeader(String path, String json, String csrfToken) throws Exception {
+        HttpRequest.Builder builder = request(path)
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(json));
+        if (csrfToken != null) {
+            builder.header(CSRF_HEADER, csrfToken);
+        }
+        return send(builder);
+    }
+
     /** A DELETE with the CSRF token from the cookie in the header, as the web app sends it. */
     public HttpResponse<String> delete(String path) throws Exception {
         return send(request(path).header(CSRF_HEADER, cookie(CSRF_COOKIE)).DELETE());

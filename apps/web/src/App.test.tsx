@@ -8,6 +8,7 @@ import { pageAccess, type ProtectedPath } from './auth/pageAccess'
 import { paths, startPageFor } from './auth/startPage'
 import type { UsersApi } from './users/usersApi'
 import type { SeasonsApi } from './seasons/seasonsApi'
+import type { OrganisationApi } from './organisation/organisationApi'
 import type { CustomersApi } from './customers/customersApi'
 
 function userWith(...roles: Role[]): CurrentUser {
@@ -193,6 +194,11 @@ const emptySeasonsApi: SeasonsApi = {
   remove: vi.fn(),
 }
 
+const exampleOrganisationApi: OrganisationApi = {
+  own: vi.fn(async () => ({ ok: true as const, value: { name: 'Example Farm' } })),
+  changeOrganicCertNumber: vi.fn(),
+}
+
 function renderAs(user: CurrentUser, path: string) {
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -201,6 +207,7 @@ function renderAs(user: CurrentUser, path: string) {
         usersApi={emptyUsersApi}
         customersApi={emptyCustomersApi}
         seasonsApi={emptySeasonsApi}
+        organisationApi={exampleOrganisationApi}
       />
       <CurrentPath />
     </MemoryRouter>,
@@ -226,6 +233,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.crops]: 'Afgrøder',
   [paths.cropGroups]: 'Kategorier og plantefamilier',
   [paths.seasons]: 'Sæsoner',
+  [paths.organisation]: 'Organisation',
   [paths.noRole]: 'Ingen adgang',
 }
 
@@ -263,6 +271,7 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.crops]: ['ADMIN'],
     [paths.cropGroups]: ['ADMIN'],
     [paths.seasons]: ['ADMIN'],
+    [paths.organisation]: ['ADMIN'],
     [paths.noRole]: ['no role'],
   }
   const cases = (Object.keys(whoMayOpen) as (keyof typeof whoMayOpen)[]).flatMap((path) =>

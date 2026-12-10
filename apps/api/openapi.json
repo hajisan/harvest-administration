@@ -318,6 +318,32 @@
         "required" : [ "email", "password" ],
         "type" : "object"
       },
+      "OrganicCertNumberRequest" : {
+        "properties" : {
+          "organicCertNumber" : {
+            "example" : "DK-ØKO-000",
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "OrganisationResponse" : {
+        "properties" : {
+          "name" : {
+            "example" : "Example Farm",
+            "type" : "string"
+          },
+          "organicCertNumber" : {
+            "description" : "Organic certification number. Missing until the administrator enters one.",
+            "example" : "DK-ØKO-000",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
       "PlantFamilyRequest" : {
         "properties" : {
           "name" : {
@@ -1416,6 +1442,66 @@
         },
         "summary" : "Make an archived customer available again",
         "tags" : [ "Customers" ]
+      }
+    },
+    "/api/v1/organisation" : {
+      "get" : {
+        "operationId" : "own",
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "The user's own farm with its name and organic certification number",
+        "tags" : [ "Organisation" ]
+      }
+    },
+    "/api/v1/organisation/organic-cert-number" : {
+      "put" : {
+        "operationId" : "changeOrganicCertNumber",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrganicCertNumberRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganisationResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The number is too long."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          }
+        },
+        "summary" : "Enter, change or remove the farm's organic certification number",
+        "tags" : [ "Organisation" ]
       }
     },
     "/api/v1/plant-families" : {
