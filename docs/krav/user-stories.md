@@ -671,8 +671,9 @@ so that **ordering works as today, but simpler**.
 4. Only the containers linked to the crop can be chosen, e.g. "Crate" and "Half crate".
 5. *Given* a `KITCHEN` user linked to a customer, *when* they order, *then* their orders are made for that customer.
 6. *Given* I am `KITCHEN` linked to a customer, *when* I try to create or change an order for another customer through the API, *then* the request is rejected (403). *Given* a harvest plan or customer in another organisation, *when* I order against it, *then* the request answers 404, and orders from another organisation are never returned (US-AU-04).
-7. *Given* an order line, *when* I write a note, *then* it is saved, and the gardener sees it in today's harvest (US-DH-01).
-8. The page shows no total price for the order, because prices are per kg and the weighing is what is invoiced (US-DH-01 AC4). At the bottom it shows "Leveret indtil nu" in kr. excluding VAT, calculated from the week's weighings for my customer.
+7. *Given* a `KITCHEN` user who is not linked to a customer, *when* they log in, *then* they see "Du er ikke knyttet til et køkken. Kontakt en administrator." and cannot order, and the API rejects their order requests (403).
+8. *Given* an order line, *when* I write a note, *then* it is saved, and the gardener sees it in today's harvest (US-DH-01).
+9. The page shows no total price for the order, because prices are per kg and the weighing is what is invoiced (US-DH-01 AC4). At the bottom it shows "Leveret indtil nu" in kr. excluding VAT, calculated from the week's weighings for my customer.
 
 ### US-BE-02 Kitchens see each other's orders
 
