@@ -6,6 +6,8 @@ export const failureText: Record<UsersFailure, string> = {
   invalid: 'Tjek felterne. E-mailen skal være gyldig, og adgangskoden skal have 8–64 tegn.',
   'own-admin-access': 'Du kan ikke deaktivere dig selv eller fjerne din egen administratorrolle.',
   'own-password': 'Du kan ikke nulstille din egen adgangskode her.',
+  'cannot-link-customer':
+    'Kun brugere med rollen Køkken kan knyttes til en kunde, og kunden må ikke være arkiveret.',
   'not-found': 'Brugeren findes ikke længere. Genindlæs siden.',
   forbidden: 'Du har ikke adgang til brugeradministration.',
   'session-ended': 'Du er blevet logget ud.',

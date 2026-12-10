@@ -5,6 +5,7 @@ import dk.harvestadmin.auth.AppUserRepository;
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.UserSessions;
+import dk.harvestadmin.customers.CustomerService;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -32,11 +33,17 @@ class UserService {
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final UserSessions sessions;
+    private final CustomerService customers;
 
-    UserService(AppUserRepository users, PasswordEncoder passwordEncoder, UserSessions sessions) {
+    UserService(
+            AppUserRepository users,
+            PasswordEncoder passwordEncoder,
+            UserSessions sessions,
+            CustomerService customers) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
+        this.customers = customers;
     }
 
     @Transactional(readOnly = true)
@@ -103,6 +110,21 @@ class UserService {
         AppUser user = findInOrganisation(admin, userId);
         user.resetPassword(passwordEncoder.encode(temporaryPassword));
         sessions.endAllSessionsOf(userId);
+        return user;
+    }
+
+    /**
+     * Links a {@code KITCHEN} user to the customer they order for, or removes the link with
+     * {@code null} (US-MD-02). The customer must be in the administrator's organisation and not
+     * archived. The link is not part of the session yet, so the user's sessions are kept.
+     */
+    @Transactional
+    public AppUser linkToCustomer(AuthenticatedUser admin, UUID userId, UUID customerId) {
+        AppUser user = findInOrganisation(admin, userId);
+        if (customerId != null) {
+            customers.requireChoosable(admin, customerId);
+        }
+        user.linkToCustomer(customerId);
         return user;
     }
 

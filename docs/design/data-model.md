@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -28,6 +28,8 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Crop:** `UNIQUE (organisation_id, lower(name), lower(coalesce(variety, '')))` (D7). `category_id` is required, `plant_family_id` is nullable, and `expected_from_week` and `expected_to_week` are both null or both 1–53 (D8). `to_week` may be lower than `from_week` when the season spans the year boundary. A crop is never deleted: it is archived, disappears from choices and keeps its history.
 - **Category and plant family:** unique name per organisation, regardless of letter case. They are created and renamed, not deleted.
 - **Crop containers:** `crop_container` lists the containers that can be chosen for a crop in the harvest plan and orders. It may be empty (D8). A crop and its containers belong to the same organisation, which the API checks.
+- **Customer:** unique name per organisation, regardless of letter case. `invoiced` decides whether the customer gets a monthly statement (US-MO-01). A customer is never deleted: it is archived, disappears from choices and keeps its history and its name.
+- **Kitchen user and customer:** `app_user.customer_id` is the customer a `KITCHEN` user orders for. Only a user with the `KITCHEN` role can be linked, and only to a customer in the same organisation that is not archived. The API checks this, because the roles are rows in `user_role`. Removing the `KITCHEN` role removes the link. Archiving a customer keeps the links to it.
 - **Container icon:** `container.icon` is one of the keys `CRATE`, `LOW_CRATE`, `BUCKET`, `TUB` and `BAG`. The API rejects other keys, and the web app draws each key. A container with its own name and tare, such as a half crate, reuses one of these icons (here `LOW_CRATE`).
 - **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
@@ -87,9 +89,9 @@ erDiagram
     }
     customer {
         uuid id PK
-        text name
+        text name "UK per organisation, any case"
         boolean invoiced
-        boolean active
+        boolean archived
     }
     category {
         uuid id PK

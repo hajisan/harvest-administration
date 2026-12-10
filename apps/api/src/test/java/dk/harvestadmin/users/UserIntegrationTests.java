@@ -23,7 +23,7 @@ import org.springframework.security.core.session.SessionInformation;
 import org.springframework.security.core.session.SessionRegistry;
 
 /**
- * US-AU-02 and US-AU-03 (the administrator's side) against the running application and a real PostgreSQL database, over HTTP with cookies
+ * US-AU-02, US-AU-03 (the administrator's side) and US-MD-02 AC4 (linking a kitchen user to a customer) against the running application and a real PostgreSQL database, over HTTP with cookies
  * and CSRF tokens as from the web app.
  */
 @Import({TestcontainersConfiguration.class, TestUsers.class})
@@ -416,6 +416,138 @@ class UserIntegrationTests {
 
             assertThat(adminBrowser.put(passwordPath(forgetful), resetJson("short")).statusCode())
                     .isEqualTo(400);
+        }
+    }
+
+    /** US-MD-02 AC4: an administrator links a KITCHEN user to the customer they order for. */
+    @Nested
+    class CustomerLink {
+
+        @Test
+        void adminLinksKitchenUserToCustomer() throws Exception {
+            AppUser kitchen = colleague(Role.KITCHEN);
+            String restaurantA = customer(adminBrowser, "Restaurant A");
+
+            HttpResponse<String> linked = adminBrowser.put(customerPath(kitchen), customerIdJson(restaurantA));
+
+            assertThat(linked.statusCode()).isEqualTo(200);
+            assertThat(linked.body()).contains("\"customerId\":\"" + restaurantA + "\"");
+            assertThat(customerIdInDatabase(kitchen)).isEqualTo(UUID.fromString(restaurantA));
+            assertThat(adminBrowser.get(USERS).body()).contains("\"customerId\":\"" + restaurantA + "\"");
+        }
+
+        @Test
+        void onlyKitchenUsersCanBeLinkedToCustomer() throws Exception {
+            String restaurantA = customer(adminBrowser, "Restaurant A");
+
+            for (Role role : List.of(Role.GARDENER, Role.ADMIN)) {
+                AppUser notKitchen = colleague(role);
+                assertThat(adminBrowser.put(customerPath(notKitchen), customerIdJson(restaurantA)).statusCode())
+                        .as(role.name())
+                        .isEqualTo(409);
+                assertThat(customerIdInDatabase(notKitchen)).as(role.name()).isNull();
+            }
+        }
+
+        @Test
+        void linkIsRemovedWithoutCustomer() throws Exception {
+            AppUser kitchen = colleague(Role.KITCHEN);
+            adminBrowser.put(customerPath(kitchen), customerIdJson(customer(adminBrowser, "Restaurant A")));
+
+            HttpResponse<String> unlinked = adminBrowser.put(customerPath(kitchen), "{\"customerId\":null}");
+
+            assertThat(unlinked.statusCode()).isEqualTo(200);
+            assertThat(unlinked.body()).doesNotContain("customerId");
+            assertThat(customerIdInDatabase(kitchen)).isNull();
+        }
+
+        @Test
+        void removingKitchenRoleClearsCustomerLink() throws Exception {
+            AppUser kitchen = colleague(Role.KITCHEN);
+            adminBrowser.put(customerPath(kitchen), customerIdJson(customer(adminBrowser, "Restaurant A")));
+
+            assertThat(adminBrowser.put(rolesPath(kitchen), rolesJson("\"GARDENER\"")).statusCode())
+                    .isEqualTo(200);
+
+            assertThat(customerIdInDatabase(kitchen)).isNull();
+        }
+
+        @Test
+        void archivedCustomerCannotBeLinked() throws Exception {
+            AppUser kitchen = colleague(Role.KITCHEN);
+            String restaurantB = customer(adminBrowser, "Restaurant B");
+            adminBrowser.post("/api/v1/customers/" + restaurantB + "/archive", "");
+
+            assertThat(adminBrowser.put(customerPath(kitchen), customerIdJson(restaurantB)).statusCode())
+                    .isEqualTo(409);
+            assertThat(customerIdInDatabase(kitchen)).isNull();
+        }
+
+        @Test
+        void linkToCustomerInOtherOrganisationIsNotFound() throws Exception {
+            AppUser kitchen = colleague(Role.KITCHEN);
+            BrowserSession otherAdmin = loggedIn(testUsers.create("Other Admin", Role.ADMIN));
+            String otherFarmsCustomer = customer(otherAdmin, "Other restaurant");
+
+            assertThat(adminBrowser.put(customerPath(kitchen), customerIdJson(otherFarmsCustomer)).statusCode())
+                    .isEqualTo(404);
+            assertThat(customerIdInDatabase(kitchen)).isNull();
+        }
+
+        @Test
+        void kitchenUserInOtherOrganisationCannotBeLinked() throws Exception {
+            AppUser otherFarmsKitchen = testUsers.create("Other Kitchen", Role.KITCHEN);
+
+            assertThat(adminBrowser
+                            .put(customerPath(otherFarmsKitchen), customerIdJson(customer(adminBrowser, "Restaurant A")))
+                            .statusCode())
+                    .isEqualTo(404);
+            assertThat(customerIdInDatabase(otherFarmsKitchen)).isNull();
+        }
+
+        @Test
+        void nonAdminCannotLinkUsers() throws Exception {
+            AppUser kitchen = colleague(Role.KITCHEN);
+            String restaurantA = customer(adminBrowser, "Restaurant A");
+
+            for (Role role : List.of(Role.GARDENER, Role.KITCHEN)) {
+                assertThat(loggedIn(colleague(role))
+                                .put(customerPath(kitchen), customerIdJson(restaurantA))
+                                .statusCode())
+                        .as(role.name())
+                        .isEqualTo(403);
+            }
+            assertThat(customerIdInDatabase(kitchen)).isNull();
+        }
+
+        private AppUser colleague(Role role) {
+            return testUsers.createIn(admin.getOrganisationId(), "Test Colleague", role);
+        }
+
+        private String customer(BrowserSession browser, String name) throws Exception {
+            HttpResponse<String> created =
+                    browser.post("/api/v1/customers", "{\"name\":\"" + name + "\",\"invoiced\":true}");
+            assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+            String body = created.body();
+            int start = body.indexOf("\"id\":\"") + 6;
+            return body.substring(start, body.indexOf('"', start));
+        }
+
+        private UUID customerIdInDatabase(AppUser user) {
+            // A row with NULL, not a missing row: single() would reject the null value.
+            return (UUID) jdbc.sql("SELECT customer_id FROM app_user WHERE id = ?")
+                    .param(user.getId())
+                    .query()
+                    .singleRow()
+                    .get("customer_id");
+        }
+
+        private static String customerPath(AppUser user) {
+            return USERS + "/" + user.getId() + "/customer";
+        }
+
+        private static String customerIdJson(String customerId) {
+            return "{\"customerId\":\"" + customerId + "\"}";
         }
     }
 

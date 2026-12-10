@@ -102,6 +102,26 @@ class UserController {
         return UserResponse.from(users.changeActive(admin, id, request.active()));
     }
 
+    @PutMapping("/{id}/customer")
+    @Operation(
+            summary = "Link a kitchen user to the customer they order for",
+            description = "Only users with the KITCHEN role can be linked. A missing or null customerId removes the link.")
+    @ApiResponse(responseCode = "200", description = "Changed.")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such user or customer in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The user does not have the KITCHEN role, or the customer is archived.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    UserResponse linkToCustomer(
+            @AuthenticationPrincipal AuthenticatedUser admin,
+            @PathVariable UUID id,
+            @RequestBody LinkCustomerRequest request) {
+        return UserResponse.from(users.linkToCustomer(admin, id, request.customerId()));
+    }
+
     @PutMapping("/{id}/password")
     @Operation(
             summary = "Reset a user's password",

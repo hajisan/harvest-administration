@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
+import type { Customer, CustomersApi } from '../customers/customersApi'
 import type { User, UsersApi, UsersResult } from '../users/usersApi'
 
 const me: CurrentUser = {
@@ -56,14 +57,55 @@ function fakeUsersApi(overrides: Partial<UsersApi> = {}): UsersApi {
     resetPassword: vi.fn(async (id: string) =>
       ok<User>({ ...colleague, id, mustChangePassword: true }),
     ),
+    linkToCustomer: vi.fn(async (id: string, customerId: string | null) =>
+      ok<User>({ ...kitchenUser, id, customerId: customerId ?? undefined }),
+    ),
     ...overrides,
   }
 }
 
-function renderAdmin(usersApi: UsersApi, authApi: AuthApi = fakeAuthApi(), path = '/admin') {
+const restaurantA: Customer = {
+  id: '00000000-0000-0000-0000-00000000000a',
+  name: 'Restaurant A',
+  invoiced: true,
+  archived: false,
+}
+
+const restaurantB: Customer = {
+  id: '00000000-0000-0000-0000-00000000000b',
+  name: 'Restaurant B',
+  invoiced: true,
+  archived: false,
+}
+
+const kitchenUser: User = {
+  id: '00000000-0000-0000-0000-000000000003',
+  name: 'Test Kitchen',
+  email: 'kitchen@example.com',
+  roles: ['KITCHEN'],
+  active: true,
+  mustChangePassword: false,
+}
+
+function fakeCustomersApi(customers: Customer[] = [restaurantA, restaurantB]): CustomersApi {
+  return {
+    list: vi.fn(async () => ({ ok: true as const, value: customers })),
+    create: vi.fn(),
+    change: vi.fn(),
+    archive: vi.fn(),
+    restore: vi.fn(),
+  }
+}
+
+function renderAdmin(
+  usersApi: UsersApi,
+  authApi: AuthApi = fakeAuthApi(),
+  path = '/admin',
+  customersApi: CustomersApi = fakeCustomersApi(),
+) {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <App authApi={authApi} usersApi={usersApi} />
+      <App authApi={authApi} usersApi={usersApi} customersApi={customersApi} />
     </MemoryRouter>,
   )
 }
@@ -319,5 +361,109 @@ describe('navigation between pages', () => {
 
     expect(await screen.findByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+})
+
+describe('kitchen user and customer (US-MD-02 AC4)', () => {
+  function withUsers(...users: User[]) {
+    return fakeUsersApi({
+      list: vi.fn(async () => ok<User[]>([{ ...me, active: true }, ...users])),
+    })
+  }
+
+  it('AC4: an admin links a kitchen user to a customer, and the link is shown', async () => {
+    const usersApi = withUsers(kitchenUser)
+    renderAdmin(usersApi)
+
+    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
+    expect(within(card).getByText('Ikke knyttet til et køkken')).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Vælg køkken' }))
+    await userEvent.selectOptions(within(card).getByLabelText('Køkken for kunden'), 'Restaurant B')
+    await userEvent.click(within(card).getByRole('button', { name: 'Gem køkken' }))
+
+    expect(usersApi.linkToCustomer).toHaveBeenCalledWith(kitchenUser.id, restaurantB.id)
+    expect(await within(card).findByText('Køkken for Restaurant B')).toBeInTheDocument()
+    expect(within(card).queryByText('Ikke knyttet til et køkken')).not.toBeInTheDocument()
+  })
+
+  it('AC4: only kitchen users can be linked to a customer', async () => {
+    renderAdmin(withUsers(colleague, kitchenUser))
+
+    const gardener = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    expect(within(gardener).queryByRole('button', { name: 'Vælg køkken' })).not.toBeInTheDocument()
+    expect(within(gardener).queryByText('Ikke knyttet til et køkken')).not.toBeInTheDocument()
+    const kitchen = screen.getByRole('listitem', { name: 'Test Kitchen' })
+    expect(within(kitchen).getByRole('button', { name: 'Vælg køkken' })).toBeInTheDocument()
+  })
+
+  it('a kitchen user without a customer is marked in the list', async () => {
+    renderAdmin(
+      withUsers(kitchenUser, {
+        ...kitchenUser,
+        id: 'linked',
+        name: 'Linked Kitchen',
+        customerId: restaurantA.id,
+      }),
+    )
+
+    const unlinked = await screen.findByRole('listitem', { name: 'Test Kitchen' })
+    expect(within(unlinked).getByText('Ikke knyttet til et køkken')).toBeInTheDocument()
+    const linked = screen.getByRole('listitem', { name: 'Linked Kitchen' })
+    expect(await within(linked).findByText('Køkken for Restaurant A')).toBeInTheDocument()
+  })
+
+  it('archived customers cannot be chosen', async () => {
+    const archived = { ...restaurantB, archived: true }
+    renderAdmin(
+      withUsers(kitchenUser),
+      fakeAuthApi(),
+      '/admin',
+      fakeCustomersApi([restaurantA, archived]),
+    )
+
+    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
+    await userEvent.click(await within(card).findByRole('button', { name: 'Vælg køkken' }))
+
+    const options = within(within(card).getByLabelText('Køkken for kunden')).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Ikke knyttet til et køkken',
+      'Restaurant A',
+    ])
+  })
+
+  it('the link can be removed', async () => {
+    const usersApi = withUsers({ ...kitchenUser, customerId: restaurantA.id })
+    renderAdmin(usersApi)
+
+    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
+    await userEvent.click(await within(card).findByRole('button', { name: 'Vælg køkken' }))
+    await userEvent.selectOptions(
+      within(card).getByLabelText('Køkken for kunden'),
+      'Ikke knyttet til et køkken',
+    )
+    await userEvent.click(within(card).getByRole('button', { name: 'Gem køkken' }))
+
+    expect(usersApi.linkToCustomer).toHaveBeenCalledWith(kitchenUser.id, null)
+    expect(await within(card).findByText('Ikke knyttet til et køkken')).toBeInTheDocument()
+  })
+
+  it('shows why a link was refused', async () => {
+    const usersApi = fakeUsersApi({
+      list: vi.fn(async () => ok<User[]>([kitchenUser])),
+      linkToCustomer: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'cannot-link-customer' as const,
+      })),
+    })
+    renderAdmin(usersApi)
+
+    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
+    await userEvent.click(await within(card).findByRole('button', { name: 'Vælg køkken' }))
+    await userEvent.selectOptions(within(card).getByLabelText('Køkken for kunden'), 'Restaurant A')
+    await userEvent.click(within(card).getByRole('button', { name: 'Gem køkken' }))
+
+    expect(await within(card).findByRole('alert')).toHaveTextContent(
+      'Kun brugere med rollen Køkken kan knyttes til en kunde',
+    )
   })
 })

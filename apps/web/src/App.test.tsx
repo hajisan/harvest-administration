@@ -7,6 +7,7 @@ import type { AuthApi, CurrentUser, LoginResult, Role } from './auth/authApi'
 import { pageAccess, type ProtectedPath } from './auth/pageAccess'
 import { paths, startPageFor } from './auth/startPage'
 import type { UsersApi } from './users/usersApi'
+import type { CustomersApi } from './customers/customersApi'
 
 function userWith(...roles: Role[]): CurrentUser {
   return {
@@ -173,6 +174,15 @@ const emptyUsersApi: UsersApi = {
   changeRoles: vi.fn(),
   changeActive: vi.fn(),
   resetPassword: vi.fn(),
+  linkToCustomer: vi.fn(),
+}
+
+const emptyCustomersApi: CustomersApi = {
+  list: vi.fn(async () => ({ ok: true as const, value: [] })),
+  create: vi.fn(),
+  change: vi.fn(),
+  archive: vi.fn(),
+  restore: vi.fn(),
 }
 
 function renderAs(user: CurrentUser, path: string) {
@@ -181,6 +191,7 @@ function renderAs(user: CurrentUser, path: string) {
       <App
         authApi={fakeAuthApi({ currentUser: vi.fn(async () => user) })}
         usersApi={emptyUsersApi}
+        customersApi={emptyCustomersApi}
       />
       <CurrentPath />
     </MemoryRouter>,
@@ -202,6 +213,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.kitchen]: 'Bestillinger',
   [paths.admin]: 'Brugere',
   [paths.containers]: 'Beholdere',
+  [paths.customers]: 'Kunder',
   [paths.crops]: 'Afgrøder',
   [paths.cropGroups]: 'Kategorier og plantefamilier',
   [paths.noRole]: 'Ingen adgang',
@@ -237,6 +249,7 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.kitchen]: ['KITCHEN'],
     [paths.admin]: ['ADMIN'],
     [paths.containers]: ['ADMIN'],
+    [paths.customers]: ['ADMIN'],
     [paths.crops]: ['ADMIN'],
     [paths.cropGroups]: ['ADMIN'],
     [paths.noRole]: ['no role'],
