@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02 and the season rules from US-MD-04. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04 and design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines). Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -10,10 +10,11 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 | D2 | One price for both kitchens | A default price per crop, with exceptions per customer. The customer price wins if it exists. |
 | D3 | Today's harvest | A status on the order line: harvested when and by whom. No separate table. |
 | D4 | Monthly statement | A snapshot when it is sent. A sent statement never changes. A correction creates a new version, so versions can be compared. |
-| D5 | Quantity | Containers are the only unit of quantity. Quantities in the harvest plan and orders are number × container. There is no separate unit such as kg, piece or bunch. A weighing is always net grams. A crop is linked to the containers relevant to it. A half crate is a container of its own with its own tare. |
+| D5 | Quantity | Containers are the only unit of quantity. Quantities in the harvest plan and orders are number × container. There is no separate unit such as kg, piece or bunch. A weighing is always net grams. A crop is linked to the containers relevant to it. A half crate is a container of its own with its own tare. A container can count as a fraction of another container (D9). |
 | D6 | Delivery | A customer and a date with at least one weighing for the customer. It is not stored. The admin ticks the delivery fee per day on the monthly statement, which stores a `delivery_fee` row. |
 | D7 | When are two crops the same? | Name and variety together are unique per organisation, regardless of letter case. A missing variety counts as empty. "Kale, Red Russian" is stored as name "Kale" and variety "Red Russian", so "Kale, Nero di Toscana" can exist next to it. Archived crops keep their name. |
 | D8 | What must a crop have? | A name and a category. Plant family is optional, and so are the expected weeks, but the weeks come in pairs: both or neither. A crop can be saved without containers. The spreadsheet data has neither plant families nor containers, so the import (US-IM-01) must be able to create crops without them. |
+| D9 | How is "left to order" counted across containers? | A container can point at another container with a fraction, e.g. "Half crate" counts as 0.5 "Crate". What is left is the plan's quantity minus the week's order lines converted to the plan's container. A line in a container that cannot be converted is not subtracted (US-BE-01). |
 
 ## Rules the diagram cannot show
 
@@ -28,11 +29,14 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Crop:** `UNIQUE (organisation_id, lower(name), lower(coalesce(variety, '')))` (D7). `category_id` is required, `plant_family_id` is nullable, and `expected_from_week` and `expected_to_week` are both null or both 1–53 (D8). `to_week` may be lower than `from_week` when the season spans the year boundary. A crop is never deleted: it is archived, disappears from choices and keeps its history.
 - **Category and plant family:** unique name per organisation, regardless of letter case. They are created and renamed, not deleted.
 - **Crop containers:** `crop_container` lists the containers that can be chosen for a crop in the harvest plan and orders. It may be empty (D8). A crop and its containers belong to the same organisation, which the API checks.
-- **Customer:** unique name per organisation, regardless of letter case. `invoiced` decides whether the customer gets a monthly statement (US-MO-01). A customer is never deleted: it is archived, disappears from choices and keeps its history and its name.
+- **Customer:** unique name per organisation, regardless of letter case. `invoiced` decides whether the customer gets a monthly statement (US-MO-01). `delivery_fee_applies` decides whether delivery days and fees are shown on the monthly statement (US-PR-07). It only has an effect for invoiced customers. A customer is never deleted: it is archived, disappears from choices and keeps its history and its name.
+- **Customer tag:** `customer.tag_colour` is a key from the fixed set of eight colours in the style guide's CustomerTag, like `container.icon`. The API rejects other keys. The tag shows the first letter of the customer's name in that colour, so only the colour is stored. The colour is `UNIQUE (organisation_id, tag_colour) WHERE NOT archived`. A new customer without a chosen colour gets the first free one, and a ninth active customer is rejected with 409 (US-MD-07). Existing customers get colours in a migration, in creation order.
 - **Kitchen user and customer:** `app_user.customer_id` is the customer a `KITCHEN` user orders for. Only a user with the `KITCHEN` role can be linked, and only to a customer in the same organisation that is not archived. The API checks this, because the roles are rows in `user_role`. Removing the `KITCHEN` role removes the link. Archiving a customer keeps the links to it.
 - **Season:** a season is a template in ISO weeks that repeats every year, which is why it stores `from_week` and `to_week` and not dates (ADR-0005 point 4 still holds: the dates are worked out for a given year, never stored). Both weeks are required and 1–53. `to_week` lower than `from_week` means the season spans the year boundary, e.g. winter from week 49 to week 12. A season across the year boundary belongs to the year it starts in, so winter 2026 runs from Monday of week 49 of 2026 to Sunday of week 12 of 2027 (awaiting confirmation with the farm, US-MD-04 AC2). Week 53 in a year with only 52 ISO weeks means the year's last week. The name is unique per organisation, regardless of letter case. Seasons may overlap, e.g. summer and autumn. Nothing points at a season yet, so it is deleted, not archived. A later story that links data to a season must reject deleting a season in use with 409.
 - **Container icon:** `container.icon` is one of the keys `CRATE`, `LOW_CRATE`, `BUCKET`, `TUB` and `BAG`. The API rejects other keys, and the web app draws each key. A container with its own name and tare, such as a half crate, reuses one of these icons (here `LOW_CRATE`).
+- **Container fraction:** `counts_as_container_id` and `counts_as_fraction` are both null or both set. The fraction is above 0. The container pointed at is in the same organisation and does not point at a third container, so there is one level, and a container cannot point at itself. An order line is converted to the plan's container as follows: same container (1), the line's container counts as the plan's (the fraction), the plan's container counts as the line's (1 / the fraction), or both count as the same container (the ratio of their fractions) (D9).
 - **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
+- **Manual statement line:** `statement_manual_line` belongs to a customer and a month and is part of the draft (US-MO-04). Removing it deletes the row. Sending copies it into `statement_line` with `line_type = MANUAL`, so a sent version does not change (D4). `quantity >= 1`, `unit_price >= 0`, and the amount is quantity × unit price. It counts in `total_amount`, not in `total_net_grams`.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
 - **Types:** money as `numeric(10,2)`, weights as `int` grams, dates as `date`, weeks are ISO 8601 and used for display and input only.
 
@@ -49,6 +53,7 @@ erDiagram
     category ||--o{ crop : groups
     plant_family ||--o{ crop : groups
     crop ||--o{ crop_container : allows
+    container |o--o{ container : "counts as"
     container ||--o{ crop_container : "allowed for"
     crop ||--o{ crop_price : "default price"
     crop ||--o{ customer_price : "price exception"
@@ -68,6 +73,7 @@ erDiagram
     delivery_fee_rate ||--o{ delivery_fee : "amount from"
     customer ||--o{ monthly_statement : gets
     monthly_statement ||--o{ statement_line : contains
+    customer ||--o{ statement_manual_line : "manual lines"
 
     organisation {
         uuid id PK
@@ -92,6 +98,8 @@ erDiagram
         uuid id PK
         text name "UK per organisation, any case"
         boolean invoiced
+        boolean delivery_fee_applies
+        text tag_colour "fixed set, UK per organisation among active"
         boolean archived
     }
     category {
@@ -117,6 +125,8 @@ erDiagram
         text name
         text icon "CRATE, LOW_CRATE, BUCKET, TUB, BAG"
         int tare_grams "> 0"
+        uuid counts_as_container_id FK "nullable, pair with fraction"
+        numeric counts_as_fraction "nullable, > 0"
         boolean active
     }
     crop_container {
@@ -226,12 +236,25 @@ erDiagram
     statement_line {
         uuid id PK
         uuid monthly_statement_id FK
-        text line_type "CROP, DELIVERY_FEE"
+        text line_type "CROP, DELIVERY_FEE, MANUAL"
         text description "crop name copied"
         int net_grams
         numeric price_per_kg
+        int quantity "nullable, MANUAL only"
+        numeric unit_price "nullable, MANUAL only"
         numeric amount
         text note
+    }
+    statement_manual_line {
+        uuid id PK
+        uuid customer_id FK
+        int year
+        int month
+        text description
+        int quantity ">= 1"
+        numeric unit_price ">= 0"
+        uuid created_by FK
+        timestamptz created_at
     }
 ```
 

@@ -12,7 +12,7 @@ A user can hold several roles, and the tabs add up.
 | `KITCHEN` | Bestilling |
 | `ADMIN` | Priser, Overblik |
 
-- **Bestilling** is the kitchen's one page: the crops that can be ordered with status and price per kg for the chosen day, the days of the week, and a summary of the week's order. It shows no total price, only "Leveret indtil nu" from the week's weighings (US-BE-01, US-PR-02).
+- **Bestilling** is the kitchen's one page: a week grid with the crops that can be ordered as rows and the days as columns. Each cell shows both kitchens' orders, each crop shows its containers and what is left to order, and each day shows the number of order lines (US-BE-01, US-BE-02). On a phone it shows one day at a time. It shows no total price, only "Leveret indtil nu" from the week's weighings (US-BE-01, US-PR-02).
 - **Priser** is the admin's price list (US-PR-01). Only `ADMIN` changes prices. `GARDENER` can read prices through the API but has no tab.
 - **Overblik** has Månedsopgørelse as a tab (US-OV-01, US-MO-01). Overview and monthly statement are for `ADMIN` only, both in the navigation and in the API.
 
@@ -22,8 +22,8 @@ Only `ADMIN` sees the gear. It opens one page with a menu on the left and the co
 
 | Menu | Content |
 | --- | --- |
-| Grunddata | Crops, customers, containers, seasons (US-MD-01 to US-MD-04) |
-| Organisation | Among other things the organic certification number (US-MD-05) and the delivery fee amount (US-PR-07) |
+| Grunddata | Crops, customers with their tag, containers, seasons (US-MD-01 to US-MD-04, US-MD-07) |
+| Organisation | Among other things the organic certification number (US-MD-05), the farm's logo (US-MD-06) and the delivery fee amount (US-PR-07) |
 | Brugere | Users and roles (US-AU-02, US-AU-03) |
 | Import | Import of the spreadsheet data (US-IM-01) |
 
