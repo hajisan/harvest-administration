@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Role } from '../auth/authApi'
+import type { Customer } from '../customers/customersApi'
 import { roleLabels } from '../auth/roleLabels'
 import { failureText } from './failureText'
 import { RoleCheckboxes } from './RoleCheckboxes'
@@ -10,19 +11,22 @@ interface Props {
   /** The logged-in administrator's own user. */
   isSelf: boolean
   api: UsersApi
+  /** Every customer, archived ones too, so a link to an archived customer still has a name. Null while loading or if loading failed. */
+  customers: Customer[] | null
   onChanged(user: User): void
   onSessionEnded(): void
   /** The API ends the sessions of a user whose roles change, also one's own. */
   onOwnRolesChanged(): void
 }
 
-type Mode = 'view' | 'edit-roles' | 'confirm-deactivate' | 'reset-password'
+type Mode = 'view' | 'edit-roles' | 'confirm-deactivate' | 'reset-password' | 'link-customer'
 
 /** One user with their roles and status, and the actions an administrator can take. */
 export function UserCard({
   user,
   isSelf,
   api,
+  customers,
   onChanged,
   onSessionEnded,
   onOwnRolesChanged,
@@ -33,6 +37,9 @@ export function UserCard({
   const [failure, setFailure] = useState<UsersFailure | 'no-role' | null>(null)
   const [passwordReset, setPasswordReset] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [customerId, setCustomerId] = useState('')
+  const isKitchen = user.roles.includes('KITCHEN')
+  const linkedCustomer = customers?.find((customer) => customer.id === user.customerId)
 
   /** Sends a change and shows the result. Resolves to whether it succeeded. */
   async function run(request: () => Promise<UsersResult<User>>, ownRoles = false) {
@@ -86,6 +93,11 @@ export function UserCard({
     }
   }
 
+  function startLinkingCustomer() {
+    setCustomerId(user.customerId ?? '')
+    changeMode('link-customer')
+  }
+
   function changeMode(next: Mode) {
     setFailure(null)
     setPasswordReset(false)
@@ -114,7 +126,48 @@ export function UserCard({
           )}
           {!user.active && <span className="tag tag-inactive">Deaktiveret</span>}
         </span>
+        {isKitchen && <KitchenLink customerId={user.customerId} linkedCustomer={linkedCustomer} />}
       </div>
+
+      {mode === 'link-customer' && (
+        <form
+          className="form"
+          aria-label={`Vælg køkken for ${user.name}`}
+          onSubmit={(event) => {
+            event.preventDefault()
+            run(() => api.linkToCustomer(user.id, customerId || null))
+          }}
+        >
+          <label className="field">
+            <span>Køkken for kunden</span>
+            <select
+              name="customerId"
+              value={customerId}
+              onChange={(event) => setCustomerId(event.target.value)}
+            >
+              <option value="">Ikke knyttet til et køkken</option>
+              {customers
+                ?.filter((customer) => !customer.archived || customer.id === user.customerId)
+                .map((customer) => (
+                  <option key={customer.id} value={customer.id} disabled={customer.archived}>
+                    {customer.archived ? `${customer.name} (arkiveret)` : customer.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {customers?.length === 0 && (
+            <p className="notice">Der er ingen kunder endnu. Opret dem under Kunder.</p>
+          )}
+          <div className="actions">
+            <button type="submit" className="button button-primary" disabled={busy}>
+              Gem køkken
+            </button>
+            <button type="button" className="button" onClick={() => changeMode('view')}>
+              Annuller
+            </button>
+          </div>
+        </form>
+      )}
 
       {mode === 'edit-roles' && (
         <div className="form">
@@ -204,6 +257,11 @@ export function UserCard({
               Ret roller
             </button>
           )}
+          {user.active && isKitchen && customers && (
+            <button type="button" className="button" onClick={startLinkingCustomer}>
+              Vælg køkken
+            </button>
+          )}
           {user.active && !isSelf && (
             <button type="button" className="button" onClick={startResettingPassword}>
               Nulstil adgangskode
@@ -243,5 +301,26 @@ export function UserCard({
         </p>
       )}
     </li>
+  )
+}
+
+interface KitchenLinkProps {
+  customerId?: string
+  linkedCustomer?: Customer
+}
+
+/**
+ * Which customer a kitchen user orders for. A kitchen user without one cannot order (US-BE-01), so
+ * that is shown as a warning the administrator sees in the list.
+ */
+function KitchenLink({ customerId, linkedCustomer }: KitchenLinkProps) {
+  if (!customerId) {
+    return <span className="kitchen-link kitchen-link-missing">Ikke knyttet til et køkken</span>
+  }
+  return (
+    <span className="kitchen-link">
+      Køkken for {linkedCustomer ? linkedCustomer.name : 'en kunde'}
+      {linkedCustomer?.archived && ' (arkiveret)'}
+    </span>
   )
 }

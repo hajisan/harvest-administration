@@ -7,6 +7,7 @@ export const paths = {
   kitchen: '/koekken',
   admin: '/admin',
   containers: '/admin/beholdere',
+  customers: '/admin/kunder',
   crops: '/admin/afgroeder',
   cropGroups: '/admin/kategorier',
   noRole: '/ingen-adgang',

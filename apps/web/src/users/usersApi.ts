@@ -8,7 +8,8 @@ export type NewUser = components['schemas']['CreateUserRequest']
 type Role = User['roles'][number]
 
 /** Why a user request failed. The 409s are named after what each request conflicts with. */
-export type UsersFailure = CommonFailure | 'email-taken' | 'own-admin-access' | 'own-password'
+export type UsersFailure =
+  CommonFailure | 'email-taken' | 'own-admin-access' | 'own-password' | 'cannot-link-customer'
 
 export type UsersResult<T> = ApiResult<T, UsersFailure>
 
@@ -39,6 +40,20 @@ export function createUsersApi(client: Client<paths>) {
         () =>
           client.PUT('/api/v1/users/{id}/active', { params: { path: { id } }, body: { active } }),
         'own-admin-access',
+      ),
+
+    /**
+     * Links a kitchen user to the customer they order for, or removes the link with `null`. A 409
+     * means the user is not a kitchen user or the customer is archived.
+     */
+    linkToCustomer: (id: string, customerId: string | null) =>
+      request(
+        () =>
+          client.PUT('/api/v1/users/{id}/customer', {
+            params: { path: { id } },
+            body: { customerId: customerId ?? undefined },
+          }),
+        'cannot-link-customer',
       ),
 
     /** Sets a new temporary password. The user is logged out and must choose their own. */

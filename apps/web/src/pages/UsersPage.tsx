@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
+import {
+  customersApi as defaultCustomersApi,
+  type Customer,
+  type CustomersApi,
+} from '../customers/customersApi'
 import { failureText } from '../users/failureText'
 import { NewUserForm } from '../users/NewUserForm'
 import { UserCard } from '../users/UserCard'
@@ -13,15 +18,20 @@ import {
 interface Props {
   /** Replaced in tests. */
   api?: UsersApi
+  customersApi?: CustomersApi
 }
 
-/** Administration: create users, change their roles and deactivate them (US-AU-02). */
-export function UsersPage({ api = defaultUsersApi }: Props) {
+/**
+ * Administration: create users, change their roles and deactivate them (US-AU-02), and link
+ * kitchen users to the customer they order for (US-MD-02).
+ */
+export function UsersPage({ api = defaultUsersApi, customersApi = defaultCustomersApi }: Props) {
   const { user: me, sessionEnded } = useAuth()
   const [users, setUsers] = useState<User[] | null>(null)
   const [loadFailure, setLoadFailure] = useState<UsersFailure | null>(null)
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<string | null>(null)
+  const [customers, setCustomers] = useState<Customer[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -35,6 +45,20 @@ export function UsersPage({ api = defaultUsersApi }: Props) {
       cancelled = true
     }
   }, [api, sessionEnded])
+
+  // Loaded on its own: the users are still shown if the customers cannot be fetched, only the
+  // kitchen link cannot be chosen then.
+  useEffect(() => {
+    let cancelled = false
+    customersApi.list(true).then((result) => {
+      if (cancelled) return
+      if (result.ok) setCustomers(result.value)
+      else if (result.reason === 'session-ended') sessionEnded('session-ended')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [customersApi, sessionEnded])
 
   function replace(changed: User) {
     setUsers((current) => current?.map((u) => (u.id === changed.id ? changed : u)) ?? null)
@@ -94,6 +118,7 @@ export function UsersPage({ api = defaultUsersApi }: Props) {
               user={user}
               isSelf={user.id === me?.id}
               api={api}
+              customers={customers}
               onChanged={replace}
               onSessionEnded={() => sessionEnded('session-ended')}
               onOwnRolesChanged={() => sessionEnded('own-roles-changed')}

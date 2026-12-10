@@ -14,12 +14,14 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { ContainersPage } from './pages/ContainersPage'
 import { CropGroupsPage } from './pages/CropGroupsPage'
 import { CropsPage } from './pages/CropsPage'
+import { CustomersPage } from './pages/CustomersPage'
 import { LoginPage } from './pages/LoginPage'
 import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
 import { UsersPage } from './pages/UsersPage'
 import type { UsersApi } from './users/usersApi'
 import type { ContainersApi } from './containers/containersApi'
 import type { CropsApi } from './crops/cropsApi'
+import type { CustomersApi } from './customers/customersApi'
 
 interface Props {
   /** Replaced in tests. */
@@ -27,9 +29,10 @@ interface Props {
   usersApi?: UsersApi
   containersApi?: ContainersApi
   cropsApi?: CropsApi
+  customersApi?: CustomersApi
 }
 
-export default function App({ authApi, usersApi, containersApi, cropsApi }: Props) {
+export default function App({ authApi, usersApi, containersApi, cropsApi, customersApi }: Props) {
   return (
     <AuthProvider api={authApi}>
       <Routes>
@@ -43,7 +46,7 @@ export default function App({ authApi, usersApi, containersApi, cropsApi }: Prop
               {page(
                 paths.admin,
                 <AdminLayout>
-                  <UsersPage api={usersApi} />
+                  <UsersPage api={usersApi} customersApi={customersApi} />
                 </AdminLayout>,
               )}
               {page(
@@ -56,6 +59,12 @@ export default function App({ authApi, usersApi, containersApi, cropsApi }: Prop
                 paths.cropGroups,
                 <AdminLayout>
                   <CropGroupsPage api={cropsApi} />
+                </AdminLayout>,
+              )}
+              {page(
+                paths.customers,
+                <AdminLayout>
+                  <CustomersPage api={customersApi} />
                 </AdminLayout>,
               )}
               {page(

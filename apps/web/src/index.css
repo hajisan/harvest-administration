@@ -455,3 +455,17 @@ main {
   border: 1px solid #dddddd;
   border-radius: 0.75rem;
 }
+
+.kitchen-link {
+  color: #2f5d3a;
+  font-weight: 600;
+}
+
+/* A kitchen user without a customer cannot order, so the administrator must notice it. */
+.kitchen-link-missing {
+  align-self: flex-start;
+  padding: 0.125rem 0.625rem;
+  border-radius: 0.375rem;
+  background: #fbf1d4;
+  color: #6b4a00;
+}
