@@ -258,6 +258,52 @@
         "required" : [ "email", "id", "mustChangePassword", "name", "roles" ],
         "type" : "object"
       },
+      "CustomerRequest" : {
+        "properties" : {
+          "invoiced" : {
+            "description" : "Gets a monthly statement to invoice from.",
+            "type" : "boolean"
+          },
+          "name" : {
+            "example" : "Restaurant A",
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "invoiced", "name" ],
+        "type" : "object"
+      },
+      "CustomerResponse" : {
+        "properties" : {
+          "archived" : {
+            "description" : "No longer delivered to. Hidden from choices.",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiced" : {
+            "description" : "Gets a monthly statement to invoice from.",
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "archived", "id", "invoiced", "name" ],
+        "type" : "object"
+      },
+      "LinkCustomerRequest" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "email" : {
@@ -338,6 +384,11 @@
         "properties" : {
           "active" : {
             "type" : "boolean"
+          },
+          "customerId" : {
+            "description" : "The customer a kitchen user orders for. Missing when not linked.",
+            "format" : "uuid",
+            "type" : "string"
           },
           "email" : {
             "type" : "string"
@@ -520,7 +571,7 @@
     },
     "/api/v1/categories" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -533,7 +584,7 @@
         "tags" : [ "Crops" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -663,7 +714,7 @@
     },
     "/api/v1/containers" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -676,7 +727,7 @@
         "tags" : [ "Containers" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -732,7 +783,7 @@
     "/api/v1/containers/{id}" : {
       "put" : {
         "description" : "Old weighings keep the tare they were weighed with.",
-        "operationId" : "change_1",
+        "operationId" : "change_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -806,7 +857,7 @@
     },
     "/api/v1/crops" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "description" : "Also archived crops. Without it, only crops that can be chosen.",
           "in" : "query",
@@ -829,7 +880,7 @@
         "tags" : [ "Crops" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -895,7 +946,7 @@
     "/api/v1/crops/{id}" : {
       "put" : {
         "description" : "Replaces every value, including the containers.",
-        "operationId" : "change",
+        "operationId" : "change_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -970,7 +1021,7 @@
     "/api/v1/crops/{id}/archive" : {
       "post" : {
         "description" : "It keeps its history.",
-        "operationId" : "archive",
+        "operationId" : "archive_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1014,7 +1065,7 @@
     },
     "/api/v1/crops/{id}/restore" : {
       "post" : {
-        "operationId" : "restore",
+        "operationId" : "restore_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1054,6 +1105,247 @@
         },
         "summary" : "Make an archived crop available again",
         "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/customers" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "description" : "Also archived customers. Without it, only customers that can be chosen.",
+          "in" : "query",
+          "name" : "includeArchived",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Customers in the user's organisation, sorted by name",
+        "tags" : [ "Customers" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A customer with this name already exists."
+          }
+        },
+        "summary" : "Create a customer",
+        "tags" : [ "Customers" ]
+      }
+    },
+    "/api/v1/customers/{id}" : {
+      "put" : {
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another customer has this name."
+          }
+        },
+        "summary" : "Change a customer's name and whether it is invoiced",
+        "tags" : [ "Customers" ]
+      }
+    },
+    "/api/v1/customers/{id}/archive" : {
+      "post" : {
+        "description" : "It keeps its history.",
+        "operationId" : "archive",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerResponse"
+                }
+              }
+            },
+            "description" : "Archived."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          }
+        },
+        "summary" : "Archive a customer the garden no longer delivers to",
+        "tags" : [ "Customers" ]
+      }
+    },
+    "/api/v1/customers/{id}/restore" : {
+      "post" : {
+        "operationId" : "restore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerResponse"
+                }
+              }
+            },
+            "description" : "Restored."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          }
+        },
+        "summary" : "Make an archived customer available again",
+        "tags" : [ "Customers" ]
       }
     },
     "/api/v1/plant-families" : {
@@ -1341,6 +1633,71 @@
           }
         },
         "summary" : "Deactivate or reactivate a user",
+        "tags" : [ "Users" ]
+      }
+    },
+    "/api/v1/users/{id}/customer" : {
+      "put" : {
+        "description" : "Only users with the KITCHEN role can be linked. A missing or null customerId removes the link.",
+        "operationId" : "linkToCustomer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinkCustomerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such user or customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The user does not have the KITCHEN role, or the customer is archived."
+          }
+        },
+        "summary" : "Link a kitchen user to the customer they order for",
         "tags" : [ "Users" ]
       }
     },

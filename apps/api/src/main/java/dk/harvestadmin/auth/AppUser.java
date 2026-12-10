@@ -1,5 +1,6 @@
 package dk.harvestadmin.auth;
 
+import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -34,6 +35,10 @@ public class AppUser extends OrganisationOwnedEntity {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    /** The customer a {@code KITCHEN} user orders for (US-MD-02). Only set while the user has that role. */
+    @Column(name = "customer_id")
+    private UUID customerId;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
@@ -93,9 +98,33 @@ public class AppUser extends OrganisationOwnedEntity {
         return Set.copyOf(roles);
     }
 
+    /** The customer the user orders for, or {@code null} when not linked. */
+    public UUID getCustomerId() {
+        return customerId;
+    }
+
+    /**
+     * Replaces the user's roles. A user who loses {@code KITCHEN} is no longer a kitchen, so the
+     * link to their customer goes with it.
+     */
     public void changeRoles(Set<Role> newRoles) {
         roles.clear();
         roles.addAll(newRoles);
+        if (!roles.contains(Role.KITCHEN)) {
+            customerId = null;
+        }
+    }
+
+    /**
+     * Links the user to the customer they order for, or removes the link with {@code null}. Only a
+     * {@code KITCHEN} user can be linked (US-MD-02). The caller checks that the customer belongs to
+     * the user's organisation.
+     */
+    public void linkToCustomer(UUID newCustomerId) {
+        if (newCustomerId != null && !roles.contains(Role.KITCHEN)) {
+            throw new ConflictException("Only a user with the KITCHEN role can be linked to a customer");
+        }
+        customerId = newCustomerId;
     }
 
     /** The user can no longer log in. The row is kept, so their history still points to them. */

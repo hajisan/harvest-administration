@@ -3,6 +3,7 @@ package dk.harvestadmin.users;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,9 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
 import dk.harvestadmin.auth.UserSessions;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.customers.CustomerService;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -23,7 +27,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Business rules of user administration (US-AU-02, US-AU-03), without Spring or a database. */
+/** Business rules of user administration (US-AU-02, US-AU-03, US-MD-02 AC4), without Spring or a database. */
 class UserServiceTests {
 
     private static final UUID ORGANISATION = UUID.randomUUID();
@@ -31,7 +35,8 @@ class UserServiceTests {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final UserSessions sessions = mock(UserSessions.class);
-    private final UserService administration = new UserService(users, passwordEncoder, sessions);
+    private final CustomerService customers = mock(CustomerService.class);
+    private final UserService administration = new UserService(users, passwordEncoder, sessions, customers);
 
     private AuthenticatedUser admin;
 
@@ -198,7 +203,69 @@ class UserServiceTests {
         assertThat(UserResponse.from(user).toString()).doesNotContain(user.getPasswordHash());
         assertThat(UserResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
-                .containsExactly("id", "name", "email", "roles", "active", "mustChangePassword");
+                .containsExactly("id", "name", "email", "roles", "active", "mustChangePassword", "customerId");
+    }
+
+    @Test
+    void kitchenUserIsLinkedToChosenCustomer() {
+        AppUser kitchen = existingUser(Role.KITCHEN);
+        UUID restaurantA = UUID.randomUUID();
+
+        AppUser linked = administration.linkToCustomer(admin, kitchen.getId(), restaurantA);
+
+        assertThat(linked.getCustomerId()).isEqualTo(restaurantA);
+        verify(customers).requireChoosable(admin, restaurantA);
+    }
+
+    @Test
+    void onlyKitchenUsersCanBeLinkedToCustomer() {
+        AppUser gardener = existingUser(Role.GARDENER, Role.ADMIN);
+
+        assertThatThrownBy(() -> administration.linkToCustomer(admin, gardener.getId(), UUID.randomUUID()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Only a user with the KITCHEN role can be linked to a customer");
+        assertThat(gardener.getCustomerId()).isNull();
+    }
+
+    @Test
+    void customerThatCannotBeChosenIsNotLinked() {
+        AppUser kitchen = existingUser(Role.KITCHEN);
+        UUID otherFarmsCustomer = UUID.randomUUID();
+        doThrow(new NotFoundException("Customer")).when(customers).requireChoosable(admin, otherFarmsCustomer);
+
+        assertThatThrownBy(() -> administration.linkToCustomer(admin, kitchen.getId(), otherFarmsCustomer))
+                .isInstanceOf(NotFoundException.class);
+        assertThat(kitchen.getCustomerId()).isNull();
+    }
+
+    @Test
+    void linkIsRemovedWithoutCustomer() {
+        AppUser kitchen = existingUser(Role.KITCHEN);
+        kitchen.linkToCustomer(UUID.randomUUID());
+
+        assertThat(administration.linkToCustomer(admin, kitchen.getId(), null).getCustomerId()).isNull();
+        verify(customers, never()).requireChoosable(any(), any());
+    }
+
+    @Test
+    void removingKitchenRoleClearsCustomerLink() {
+        AppUser kitchen = existingUser(Role.KITCHEN);
+        kitchen.linkToCustomer(UUID.randomUUID());
+
+        administration.changeRoles(admin, kitchen.getId(), Set.of(Role.GARDENER));
+
+        assertThat(kitchen.getCustomerId()).isNull();
+    }
+
+    @Test
+    void addingAnotherRoleKeepsCustomerLink() {
+        AppUser kitchen = existingUser(Role.KITCHEN);
+        UUID restaurantA = UUID.randomUUID();
+        kitchen.linkToCustomer(restaurantA);
+
+        administration.changeRoles(admin, kitchen.getId(), Set.of(Role.KITCHEN, Role.GARDENER));
+
+        assertThat(kitchen.getCustomerId()).isEqualTo(restaurantA);
     }
 
     private AppUser existingUser(Role... roles) {

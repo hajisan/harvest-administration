@@ -1,0 +1,18 @@
+package dk.harvestadmin.customers;
+
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+/** A customer as the administrator enters it, both when creating and when changing it. */
+public record CustomerRequest(
+        @Schema(requiredMode = REQUIRED, maxLength = Customer.MAX_NAME_LENGTH, example = "Restaurant A")
+                @NotBlank
+                @Size(max = Customer.MAX_NAME_LENGTH)
+                String name,
+        @Schema(requiredMode = REQUIRED, description = "Gets a monthly statement to invoice from.")
+                @NotNull
+                Boolean invoiced) {}
