@@ -666,7 +666,6 @@
         "operationId" : "list_3",
         "responses" : {
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
@@ -710,7 +709,6 @@
             "description" : "A field is missing or invalid."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
@@ -776,7 +774,6 @@
             "description" : "A field is missing or invalid."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
@@ -1220,11 +1217,9 @@
             "description" : "OK"
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
-            "content" : { },
             "description" : "Not an administrator, or the CSRF token is missing."
           }
         },
@@ -1265,11 +1260,9 @@
             "description" : "A field is missing or invalid."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
-            "content" : { },
             "description" : "Not an administrator, or the CSRF token is missing."
           },
           "409" : {
@@ -1321,11 +1314,9 @@
             "description" : "Changed."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
-            "content" : { },
             "description" : "Not an administrator, or the CSRF token is missing."
           },
           "404" : {
@@ -1398,11 +1389,9 @@
             "description" : "The temporary password is missing or has the wrong length."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
-            "content" : { },
             "description" : "Not an administrator, or the CSRF token is missing."
           },
           "404" : {
@@ -1464,11 +1453,9 @@
             "description" : "Changed."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
-            "content" : { },
             "description" : "Not an administrator, or the CSRF token is missing."
           },
           "404" : {

@@ -1,6 +1,9 @@
 package dk.harvestadmin.crops;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.containers.ContainerService;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -24,11 +27,17 @@ class CropService {
     private final CropRepository crops;
     private final CategoryRepository categories;
     private final PlantFamilyRepository plantFamilies;
+    private final ContainerService containers;
 
-    CropService(CropRepository crops, CategoryRepository categories, PlantFamilyRepository plantFamilies) {
+    CropService(
+            CropRepository crops,
+            CategoryRepository categories,
+            PlantFamilyRepository plantFamilies,
+            ContainerService containers) {
         this.crops = crops;
         this.categories = categories;
         this.plantFamilies = plantFamilies;
+        this.containers = containers;
     }
 
     /** The crops that can be chosen, or all of them including archived ones. */
@@ -76,7 +85,7 @@ class CropService {
 
     private Crop find(AuthenticatedUser admin, UUID id) {
         return crops.findInOrganisation(id, admin.organisationId())
-                .orElseThrow(() -> new MasterDataNotFoundException("Crop"));
+                .orElseThrow(() -> new NotFoundException("Crop"));
     }
 
     /**
@@ -89,19 +98,19 @@ class CropService {
                 && categories
                         .findByIdAndOrganisationId(details.categoryId(), organisationId)
                         .isEmpty()) {
-            throw new MasterDataNotFoundException("Category");
+            throw new NotFoundException("Category");
         }
         if (details.plantFamilyId() != null
                 && plantFamilies
                         .findByIdAndOrganisationId(details.plantFamilyId(), organisationId)
                         .isEmpty()) {
-            throw new MasterDataNotFoundException("Plant family");
+            throw new NotFoundException("Plant family");
         }
         Set<UUID> containerIds = details.containerIds() == null ? Set.of() : details.containerIds();
         if (!containerIds.isEmpty()
                 && containerIds.stream().noneMatch(Objects::isNull)
-                && crops.countContainersInOrganisation(organisationId, containerIds) != containerIds.size()) {
-            throw new MasterDataNotFoundException("Container");
+                && !containers.allInOrganisation(admin, containerIds)) {
+            throw new NotFoundException("Container");
         }
     }
 
@@ -109,7 +118,7 @@ class CropService {
         crops.findByNameAndVariety(admin.organisationId(), name, variety == null ? "" : variety)
                 .filter(existing -> !existing.getId().equals(allowedId))
                 .ifPresent(existing -> {
-                    throw new NameTakenException(NAME_TAKEN);
+                    throw new ConflictException(NAME_TAKEN);
                 });
     }
 
@@ -118,7 +127,7 @@ class CropService {
             return crops.saveAndFlush(crop);
         } catch (DataIntegrityViolationException e) {
             // Two administrators saved the same name at the same moment: the unique index decides.
-            throw new NameTakenException(NAME_TAKEN);
+            throw new ConflictException(NAME_TAKEN);
         }
     }
 }

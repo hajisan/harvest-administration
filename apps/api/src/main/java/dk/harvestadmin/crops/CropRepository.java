@@ -1,6 +1,5 @@
 package dk.harvestadmin.crops;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,8 +30,4 @@ interface CropRepository extends JpaRepository<Crop, UUID> {
             and lower(coalesce(c.variety, '')) = lower(:variety)
             """)
     Optional<Crop> findByNameAndVariety(UUID organisationId, String name, String variety);
-
-    /** How many of the given containers belong to the organisation, so others can be rejected. */
-    @Query("select count(c) from Container c where c.organisationId = :organisationId and c.id in :ids")
-    long countContainersInOrganisation(UUID organisationId, Collection<UUID> ids);
 }

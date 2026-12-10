@@ -1,6 +1,8 @@
 package dk.harvestadmin.crops;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,7 +44,7 @@ class PlantFamilyService {
     public PlantFamily rename(AuthenticatedUser admin, UUID id, String name) {
         PlantFamily plantFamily = plantFamilies
                 .findByIdAndOrganisationId(id, admin.organisationId())
-                .orElseThrow(() -> new MasterDataNotFoundException("Plant family"));
+                .orElseThrow(() -> new NotFoundException("Plant family"));
         // Checked before the change: the lookup would otherwise flush the changed name first.
         rejectTakenName(admin, PlantFamily.validName(name), id);
         plantFamily.rename(name);
@@ -54,7 +56,7 @@ class PlantFamilyService {
                 .findByName(admin.organisationId(), name)
                 .filter(existing -> !existing.getId().equals(allowedId))
                 .ifPresent(existing -> {
-                    throw new NameTakenException(NAME_TAKEN);
+                    throw new ConflictException(NAME_TAKEN);
                 });
     }
 
@@ -63,7 +65,7 @@ class PlantFamilyService {
             return plantFamilies.saveAndFlush(plantFamily);
         } catch (DataIntegrityViolationException e) {
             // Two administrators saved the same name at the same moment: the unique index decides.
-            throw new NameTakenException(NAME_TAKEN);
+            throw new ConflictException(NAME_TAKEN);
         }
     }
 }

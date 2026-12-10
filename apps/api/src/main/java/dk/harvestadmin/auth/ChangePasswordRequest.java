@@ -13,7 +13,8 @@ import jakarta.validation.constraints.Size;
  *
  * <p>The current password has no length rule: the first administrator's password comes from the
  * environment and is not limited like passwords chosen in the app. The new one follows the same
- * rules as in {@link CreateUserRequest}.
+ * rules as a temporary password set by an administrator (8 to 64 characters, see
+ * {@code dk.harvestadmin.users.CreateUserRequest}).
  */
 public record ChangePasswordRequest(
         @Schema(requiredMode = REQUIRED) @NotBlank String currentPassword,

@@ -32,7 +32,8 @@ class PasswordChange {
         });
         // The session belongs to a user who existed at login. If they have since been removed from
         // the database, there is nothing to change.
-        AppUser stored = users.findById(user.id()).orElseThrow(UserNotFoundException::new);
+        AppUser stored = users.findById(user.id())
+                .orElseThrow(() -> new IllegalStateException("The logged-in user no longer exists"));
         if (!passwordEncoder.matches(currentPassword, stored.getPasswordHash())) {
             loginAttemptLimiter.recordFailure(user.email());
             throw new WrongCurrentPasswordException();

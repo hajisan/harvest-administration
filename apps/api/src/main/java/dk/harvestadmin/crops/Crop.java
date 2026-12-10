@@ -1,12 +1,11 @@
 package dk.harvestadmin.crops;
 
+import dk.harvestadmin.common.InvalidValueException;
+import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import java.util.HashSet;
@@ -23,19 +22,12 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "crop")
-public class Crop {
+public class Crop extends OrganisationOwnedEntity {
 
     static final int MAX_NAME_LENGTH = 60;
     static final int MAX_VARIETY_LENGTH = 60;
     static final int FIRST_WEEK = 1;
     static final int LAST_WEEK = 53;
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(name = "organisation_id", nullable = false)
-    private UUID organisationId;
 
     @Column(name = "category_id", nullable = false)
     private UUID categoryId;
@@ -68,7 +60,7 @@ public class Crop {
     }
 
     Crop(UUID organisationId, CropDetails details) {
-        this.organisationId = Objects.requireNonNull(organisationId);
+        super(organisationId);
         change(details);
     }
 
@@ -84,7 +76,7 @@ public class Crop {
         setExpectedWeeks(details.expectedFromWeek(), details.expectedToWeek());
         Set<UUID> chosen = details.containerIds() == null ? Set.of() : details.containerIds();
         if (chosen.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("A container id is missing");
+            throw new InvalidValueException("A container id is missing");
         }
         // Changed in place, so Hibernate only writes the rows that differ.
         containerIds.retainAll(chosen);
@@ -104,7 +96,7 @@ public class Crop {
     static String validName(String name) {
         String stripped = name == null ? "" : name.strip();
         if (stripped.isEmpty() || stripped.length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException("A crop needs a name of 1 to " + MAX_NAME_LENGTH + " characters");
+            throw new InvalidValueException("A crop needs a name of 1 to " + MAX_NAME_LENGTH + " characters");
         }
         return stripped;
     }
@@ -113,7 +105,7 @@ public class Crop {
     static String validVariety(String variety) {
         String stripped = variety == null ? "" : variety.strip();
         if (stripped.length() > MAX_VARIETY_LENGTH) {
-            throw new IllegalArgumentException("A variety can have at most " + MAX_VARIETY_LENGTH + " characters");
+            throw new InvalidValueException("A variety can have at most " + MAX_VARIETY_LENGTH + " characters");
         }
         return stripped.isEmpty() ? null : stripped;
     }
@@ -124,10 +116,10 @@ public class Crop {
      */
     private void setExpectedWeeks(Integer fromWeek, Integer toWeek) {
         if ((fromWeek == null) != (toWeek == null)) {
-            throw new IllegalArgumentException("Expected weeks need both a first and a last week");
+            throw new InvalidValueException("Expected weeks need both a first and a last week");
         }
         if (fromWeek != null && (isNotAWeek(fromWeek) || isNotAWeek(toWeek))) {
-            throw new IllegalArgumentException("Weeks are between " + FIRST_WEEK + " and " + LAST_WEEK);
+            throw new InvalidValueException("Weeks are between " + FIRST_WEEK + " and " + LAST_WEEK);
         }
         expectedFromWeek = fromWeek;
         expectedToWeek = toWeek;
@@ -135,14 +127,6 @@ public class Crop {
 
     private static boolean isNotAWeek(int week) {
         return week < FIRST_WEEK || week > LAST_WEEK;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getOrganisationId() {
-        return organisationId;
     }
 
     public UUID getCategoryId() {

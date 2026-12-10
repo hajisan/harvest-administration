@@ -1,5 +1,6 @@
-package dk.harvestadmin.auth;
+package dk.harvestadmin.users;
 
+import dk.harvestadmin.auth.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -11,7 +12,6 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,18 +33,20 @@ import org.springframework.web.bind.annotation.RestController;
         responseCode = "403",
         description = "Not an administrator, or the CSRF token is missing.",
         content = @Content)
-class UserAdminController {
+class UserController {
 
-    private final UserAdministration administration;
+    private final UserService users;
 
-    UserAdminController(UserAdministration administration) {
-        this.administration = administration;
+    UserController(UserService users) {
+        this.users = users;
     }
 
     @GetMapping
     @Operation(summary = "Users in the administrator's organisation")
+    // Explicit: without a response of its own on the method, springdoc leaves out the 200 response.
+    @ApiResponse(responseCode = "200", description = "OK")
     List<UserResponse> list(@AuthenticationPrincipal AuthenticatedUser admin) {
-        return administration.list(admin).stream().map(UserResponse::from).toList();
+        return users.list(admin).stream().map(UserResponse::from).toList();
     }
 
     @PostMapping
@@ -60,7 +62,7 @@ class UserAdminController {
             description = "A user with this e-mail already exists.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     UserResponse create(@AuthenticationPrincipal AuthenticatedUser admin, @Valid @RequestBody CreateUserRequest request) {
-        return UserResponse.from(administration.create(
+        return UserResponse.from(users.create(
                 admin, request.name(), request.email(), request.temporaryPassword(), request.roles()));
     }
 
@@ -79,7 +81,7 @@ class UserAdminController {
             @AuthenticationPrincipal AuthenticatedUser admin,
             @PathVariable UUID id,
             @Valid @RequestBody ChangeRolesRequest request) {
-        return UserResponse.from(administration.changeRoles(admin, id, request.roles()));
+        return UserResponse.from(users.changeRoles(admin, id, request.roles()));
     }
 
     @PutMapping("/{id}/active")
@@ -97,7 +99,7 @@ class UserAdminController {
             @AuthenticationPrincipal AuthenticatedUser admin,
             @PathVariable UUID id,
             @Valid @RequestBody ChangeActiveRequest request) {
-        return UserResponse.from(administration.changeActive(admin, id, request.active()));
+        return UserResponse.from(users.changeActive(admin, id, request.active()));
     }
 
     @PutMapping("/{id}/password")
@@ -122,21 +124,6 @@ class UserAdminController {
             @AuthenticationPrincipal AuthenticatedUser admin,
             @PathVariable UUID id,
             @Valid @RequestBody ResetPasswordRequest request) {
-        return UserResponse.from(administration.resetPassword(admin, id, request.temporaryPassword()));
-    }
-
-    @ExceptionHandler
-    ProblemDetail emailAlreadyInUse(EmailAlreadyInUseException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-    }
-
-    @ExceptionHandler
-    ProblemDetail ownAdminAccess(OwnAdminAccessException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-    }
-
-    @ExceptionHandler
-    ProblemDetail userNotFound(UserNotFoundException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+        return UserResponse.from(users.resetPassword(admin, id, request.temporaryPassword()));
     }
 }

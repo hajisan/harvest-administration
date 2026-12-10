@@ -1,5 +1,10 @@
-package dk.harvestadmin.auth;
+package dk.harvestadmin.users;
 
+import dk.harvestadmin.auth.AppUser;
+import dk.harvestadmin.auth.AppUserRepository;
+import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.auth.Role;
+import dk.harvestadmin.auth.UserSessions;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -22,13 +27,13 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @PreAuthorize("hasRole('ADMIN')")
-class UserAdministration {
+class UserService {
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final UserSessions sessions;
 
-    UserAdministration(AppUserRepository users, PasswordEncoder passwordEncoder, UserSessions sessions) {
+    UserService(AppUserRepository users, PasswordEncoder passwordEncoder, UserSessions sessions) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;

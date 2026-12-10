@@ -1,4 +1,4 @@
-package dk.harvestadmin.auth;
+package dk.harvestadmin.users;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,6 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dk.harvestadmin.auth.AppUser;
+import dk.harvestadmin.auth.AppUserRepository;
+import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.auth.Role;
+import dk.harvestadmin.auth.TestUsers;
+import dk.harvestadmin.auth.UserSessions;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,20 +24,20 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Business rules of user administration (US-AU-02, US-AU-03), without Spring or a database. */
-class UserAdministrationTests {
+class UserServiceTests {
 
     private static final UUID ORGANISATION = UUID.randomUUID();
 
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final UserSessions sessions = mock(UserSessions.class);
-    private final UserAdministration administration = new UserAdministration(users, passwordEncoder, sessions);
+    private final UserService administration = new UserService(users, passwordEncoder, sessions);
 
     private AuthenticatedUser admin;
 
     @BeforeEach
     void setUp() {
-        admin = new AuthenticatedUser(userWithId(UUID.randomUUID(), "Test Admin", "admin@example.com", Role.ADMIN));
+        admin = TestUsers.authenticated(userWithId(UUID.randomUUID(), "Test Admin", "admin@example.com", Role.ADMIN));
         when(passwordEncoder.encode(any())).thenAnswer(call -> "{test}" + call.getArgument(0));
         when(users.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
     }

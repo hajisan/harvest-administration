@@ -1,5 +1,6 @@
 package dk.harvestadmin.containers;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,4 +18,8 @@ interface ContainerRepository extends JpaRepository<Container, UUID> {
     /** Matches the unique index on {@code (organisation_id, lower(name))}. */
     @Query("select c from Container c where c.organisationId = :organisationId and lower(c.name) = lower(:name)")
     Optional<Container> findByName(UUID organisationId, String name);
+
+    /** How many of the given containers belong to the organisation, so others can be rejected. */
+    @Query("select count(c) from Container c where c.organisationId = :organisationId and c.id in :ids")
+    long countInOrganisation(UUID organisationId, Collection<UUID> ids);
 }
