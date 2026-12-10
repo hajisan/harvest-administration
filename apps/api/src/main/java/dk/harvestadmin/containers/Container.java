@@ -1,12 +1,10 @@
 package dk.harvestadmin.containers;
 
+import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.Objects;
 import java.util.UUID;
@@ -19,19 +17,12 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "container")
-public class Container {
+public class Container extends OrganisationOwnedEntity {
 
     static final int MAX_NAME_LENGTH = 40;
 
     /** Heavier than any crate the garden uses, so a typo such as an extra zero is caught. */
     static final int MAX_TARE_GRAMS = 50_000;
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(name = "organisation_id", nullable = false)
-    private UUID organisationId;
 
     @Column(nullable = false)
     private String name;
@@ -51,7 +42,7 @@ public class Container {
     }
 
     Container(UUID organisationId, String name, ContainerIcon icon, int tareGrams) {
-        this.organisationId = Objects.requireNonNull(organisationId);
+        super(organisationId);
         change(name, icon, tareGrams);
     }
 
@@ -76,14 +67,6 @@ public class Container {
             throw new IllegalArgumentException("The tare must be between 1 and " + MAX_TARE_GRAMS + " grams");
         }
         return tareGrams;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getOrganisationId() {
-        return organisationId;
     }
 
     public String getName() {

@@ -1,12 +1,9 @@
 package dk.harvestadmin.crops;
 
+import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -15,14 +12,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "category")
-public class Category {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(name = "organisation_id", nullable = false)
-    private UUID organisationId;
+public class Category extends OrganisationOwnedEntity {
 
     @Column(nullable = false)
     private String name;
@@ -32,7 +22,7 @@ public class Category {
     }
 
     Category(UUID organisationId, String name) {
-        this.organisationId = Objects.requireNonNull(organisationId);
+        super(organisationId);
         rename(name);
     }
 
@@ -42,14 +32,6 @@ public class Category {
 
     static String validName(String name) {
         return MasterDataName.valid(name, "A category");
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getOrganisationId() {
-        return organisationId;
     }
 
     public String getName() {
