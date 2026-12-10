@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02 and the season rules from US-MD-04. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -30,6 +30,7 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Crop containers:** `crop_container` lists the containers that can be chosen for a crop in the harvest plan and orders. It may be empty (D8). A crop and its containers belong to the same organisation, which the API checks.
 - **Customer:** unique name per organisation, regardless of letter case. `invoiced` decides whether the customer gets a monthly statement (US-MO-01). A customer is never deleted: it is archived, disappears from choices and keeps its history and its name.
 - **Kitchen user and customer:** `app_user.customer_id` is the customer a `KITCHEN` user orders for. Only a user with the `KITCHEN` role can be linked, and only to a customer in the same organisation that is not archived. The API checks this, because the roles are rows in `user_role`. Removing the `KITCHEN` role removes the link. Archiving a customer keeps the links to it.
+- **Season:** a season is a template in ISO weeks that repeats every year, which is why it stores `from_week` and `to_week` and not dates (ADR-0005 point 4 still holds: the dates are worked out for a given year, never stored). Both weeks are required and 1–53. `to_week` lower than `from_week` means the season spans the year boundary, e.g. winter from week 49 to week 12. A season across the year boundary belongs to the year it starts in, so winter 2026 runs from Monday of week 49 of 2026 to Sunday of week 12 of 2027 (awaiting confirmation with the farm, US-MD-04 AC2). Week 53 in a year with only 52 ISO weeks means the year's last week. The name is unique per organisation, regardless of letter case. Seasons may overlap, e.g. summer and autumn. Nothing points at a season yet, so it is deleted, not archived. A later story that links data to a season must reject deleting a season in use with 409.
 - **Container icon:** `container.icon` is one of the keys `CRATE`, `LOW_CRATE`, `BUCKET`, `TUB` and `BAG`. The API rejects other keys, and the web app draws each key. A container with its own name and tare, such as a half crate, reuses one of these icons (here `LOW_CRATE`).
 - **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
@@ -124,8 +125,8 @@ erDiagram
     }
     season {
         uuid id PK
-        text name
-        int from_week
+        text name "UK per organisation, any case"
+        int from_week "ISO week 1-53"
         int to_week "may be lower than from_week"
     }
     crop_price {

@@ -55,6 +55,11 @@ public class BrowserSession {
                 .PUT(HttpRequest.BodyPublishers.ofString(json)));
     }
 
+    /** A DELETE with the CSRF token from the cookie in the header, as the web app sends it. */
+    public HttpResponse<String> delete(String path) throws Exception {
+        return send(request(path).header(CSRF_HEADER, cookie(CSRF_COOKIE)).DELETE());
+    }
+
     /** Fetches the CSRF cookie and logs in. */
     public HttpResponse<String> login(String email, String password) throws Exception {
         get("/api/v1/auth/me");

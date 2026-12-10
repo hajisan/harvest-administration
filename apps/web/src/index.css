@@ -469,3 +469,19 @@ main {
   background: #fbf1d4;
   color: #6b4a00;
 }
+
+.year-stepper {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.year-stepper .button {
+  min-width: 3rem;
+  font-size: 1.25rem;
+}
+
+.season-period {
+  color: #55554f;
+}

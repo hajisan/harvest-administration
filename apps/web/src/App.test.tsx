@@ -7,6 +7,7 @@ import type { AuthApi, CurrentUser, LoginResult, Role } from './auth/authApi'
 import { pageAccess, type ProtectedPath } from './auth/pageAccess'
 import { paths, startPageFor } from './auth/startPage'
 import type { UsersApi } from './users/usersApi'
+import type { SeasonsApi } from './seasons/seasonsApi'
 import type { CustomersApi } from './customers/customersApi'
 
 function userWith(...roles: Role[]): CurrentUser {
@@ -185,6 +186,13 @@ const emptyCustomersApi: CustomersApi = {
   restore: vi.fn(),
 }
 
+const emptySeasonsApi: SeasonsApi = {
+  list: vi.fn(async () => ({ ok: true as const, value: [] })),
+  create: vi.fn(),
+  change: vi.fn(),
+  remove: vi.fn(),
+}
+
 function renderAs(user: CurrentUser, path: string) {
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -192,6 +200,7 @@ function renderAs(user: CurrentUser, path: string) {
         authApi={fakeAuthApi({ currentUser: vi.fn(async () => user) })}
         usersApi={emptyUsersApi}
         customersApi={emptyCustomersApi}
+        seasonsApi={emptySeasonsApi}
       />
       <CurrentPath />
     </MemoryRouter>,
@@ -216,6 +225,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.customers]: 'Kunder',
   [paths.crops]: 'Afgrøder',
   [paths.cropGroups]: 'Kategorier og plantefamilier',
+  [paths.seasons]: 'Sæsoner',
   [paths.noRole]: 'Ingen adgang',
 }
 
@@ -252,6 +262,7 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.customers]: ['ADMIN'],
     [paths.crops]: ['ADMIN'],
     [paths.cropGroups]: ['ADMIN'],
+    [paths.seasons]: ['ADMIN'],
     [paths.noRole]: ['no role'],
   }
   const cases = (Object.keys(whoMayOpen) as (keyof typeof whoMayOpen)[]).flatMap((path) =>

@@ -10,6 +10,7 @@ export const paths = {
   customers: '/admin/kunder',
   crops: '/admin/afgroeder',
   cropGroups: '/admin/kategorier',
+  seasons: '/admin/saesoner',
   noRole: '/ingen-adgang',
 } as const
 
