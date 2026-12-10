@@ -76,6 +76,17 @@ Decided 2026-12-04. The reasoning is in `docs/adr/` (ADR-0002 to ADR-0008). Foll
 
 My background: Java and Spring Boot, HTML, CSS, JavaScript. Some Python, TypeScript and Astro. DevOps experience with Ansible, AWS and Docker. Limited experience with authentication: explain auth-related code before I approve it.
 
+## Backend architecture
+
+The backend is packaged by feature, as decided in [ADR-0009](docs/adr/0009-backend-architecture-package-by-feature.md). New stories follow it:
+
+- One package per feature (`auth`, `users`, `containers`, `crops` ...). Controller, service, repository, entity and request/response records of a feature live together, package-private where possible.
+- Controller → service → repository. Controllers never use repositories, and entities never leave the API: controllers return response records.
+- Access control is `@PreAuthorize` on the service. The organisation comes from the logged-in user, never from the request.
+- Another feature's data is reached through its service, never its repository or entity. The only exception is `users`, which works on `auth.AppUser` and `auth.AppUserRepository`.
+- `common` holds what every feature shares: `OrganisationOwnedEntity`, `NotFoundException`, `ConflictException`, `InvalidValueException` and the one `ApiExceptionHandler`. Throw these instead of adding local `@ExceptionHandler` methods.
+- `ArchitectureTests` checks the rules in `./mvnw verify`. Ask before changing a rule or adding an exception.
+
 ## Build, test and run
 
 Requires Java 21, Node.js 22 and a running Docker daemon (Testcontainers). Base package: `dk.harvestadmin`, with sub-packages per domain (`dk.harvestadmin.auth`, `dk.harvestadmin.weighing`, `dk.harvestadmin.prices` ...), not per layer.
