@@ -17,6 +17,7 @@ public class BrowserSession {
 
     public static final String CSRF_COOKIE = "XSRF-TOKEN";
     public static final String CSRF_HEADER = "X-XSRF-TOKEN";
+    public static final String SESSION_COOKIE = SecurityConfig.SESSION_COOKIE;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final Map<String, String> cookies = new LinkedHashMap<>();

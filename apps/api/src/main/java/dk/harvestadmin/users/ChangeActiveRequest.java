@@ -1,4 +1,4 @@
-package dk.harvestadmin.auth;
+package dk.harvestadmin.users;
 
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 

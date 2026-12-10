@@ -6,7 +6,11 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
-interface AppUserRepository extends JpaRepository<AppUser, UUID> {
+/**
+ * Users in the database. Public, because user administration ({@code dk.harvestadmin.users}) owns
+ * no entity of its own and works on {@link AppUser} directly (ADR-0009).
+ */
+public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
     /** Matches the case-insensitive unique index on {@code lower(email)}. */
     @Query("select u from AppUser u where lower(u.email) = lower(:email)")

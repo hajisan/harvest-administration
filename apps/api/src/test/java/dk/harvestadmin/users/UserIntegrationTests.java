@@ -1,8 +1,13 @@
-package dk.harvestadmin.auth;
+package dk.harvestadmin.users;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.TestcontainersConfiguration;
+import dk.harvestadmin.auth.AppUser;
+import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.auth.BrowserSession;
+import dk.harvestadmin.auth.Role;
+import dk.harvestadmin.auth.TestUsers;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +28,7 @@ import org.springframework.security.core.session.SessionRegistry;
  */
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class UserAdministrationIntegrationTests {
+class UserIntegrationTests {
 
     private static final String USERS = "/api/v1/users";
 
@@ -323,7 +328,7 @@ class UserAdministrationIntegrationTests {
             HttpResponse<String> me = browser.get("/api/v1/auth/me");
             assertThat(me.statusCode()).isEqualTo(401);
             assertThat(me.body()).isEmpty();
-            assertThat(browser.cookie(SecurityConfig.SESSION_COOKIE)).isNull();
+            assertThat(browser.cookie(BrowserSession.SESSION_COOKIE)).isNull();
         }
 
         private List<SessionInformation> sessionsOf(AppUser user) {
