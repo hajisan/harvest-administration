@@ -17,7 +17,7 @@ export function periodLabel(season: Pick<Season, 'startsOn' | 'endsOn'>): string
 }
 
 /** An ISO date as a local date, so the time zone cannot move it to the day before. */
-function formatDate(isoDate: string): string {
+export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-').map(Number)
   return dateFormat.format(new Date(year, month - 1, day))
 }

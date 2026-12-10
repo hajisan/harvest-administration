@@ -83,10 +83,10 @@ export interface paths {
             cookie?: never;
         };
         /** Categories in the user's organisation, sorted by name */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         /** Create a category */
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -121,10 +121,10 @@ export interface paths {
             cookie?: never;
         };
         /** Containers in the user's organisation, sorted by name */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         /** Create a container with its tare and icon */
-        post: operations["create_5"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -146,6 +146,52 @@ export interface paths {
         put: operations["change_3"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crop-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Default prices in the user's organisation, the oldest first per crop */
+        get: operations["list_5"];
+        put?: never;
+        /**
+         * Set a price from Monday of an ISO week
+         * @description The price is valid until the next price of the crop starts. The price valid on that Monday ends the day before.
+         */
+        post: operations["create_5"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crop-prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One default price */
+        get: operations["get"];
+        /**
+         * Correct the price of a period
+         * @description The period stays the same.
+         */
+        put: operations["changePrice"];
+        post?: never;
+        /**
+         * Delete a price
+         * @description The price before it, if it ended the day before, takes over the deleted period.
+         */
+        delete: operations["delete_1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -549,6 +595,68 @@ export interface components {
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
             temporaryPassword: string;
         };
+        CropPriceRequest: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the price starts in, on its Monday. Week 53 only in years that have it.
+             * @example 20
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week the price starts in.
+             * @example 2026
+             */
+            fromYear: number;
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 100
+             */
+            pricePerKg: number;
+        };
+        CropPriceResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validFrom.
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validFrom's week.
+             */
+            fromYear: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Kroner per kg.
+             * @example 100
+             */
+            pricePerKg: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validTo.
+             */
+            toWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validTo's week.
+             */
+            toYear?: number;
+            /**
+             * Format: date
+             * @description First day the price is valid.
+             */
+            validFrom: string;
+            /**
+             * Format: date
+             * @description Last day the price is valid. Missing when it is valid until a new price starts.
+             */
+            validTo?: string;
+        };
         CropRequest: {
             /** Format: uuid */
             categoryId: string;
@@ -641,6 +749,13 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        PriceChangeRequest: {
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 95.5
+             */
+            pricePerKg: number;
         };
         ProblemDetail: {
             detail?: string;
@@ -875,7 +990,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -900,7 +1015,7 @@ export interface operations {
             };
         };
     };
-    create_6: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -1023,7 +1138,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -1048,7 +1163,7 @@ export interface operations {
             };
         };
     };
-    create_5: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -1162,6 +1277,233 @@ export interface operations {
             };
             /** @description Another container has this name. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CropPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPriceResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The crop already has a price that starts the same day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changePrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPriceResponse"];
+                };
+            };
+            /** @description The price is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such price in the organisation. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

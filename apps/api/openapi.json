@@ -139,6 +139,87 @@
         "required" : [ "email", "name", "roles", "temporaryPassword" ],
         "type" : "object"
       },
+      "CropPriceRequest" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fromWeek" : {
+            "description" : "ISO 8601 week the price starts in, on its Monday. Week 53 only in years that have it.",
+            "example" : 20,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "fromYear" : {
+            "description" : "ISO 8601 year of the week the price starts in.",
+            "example" : 2026,
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          },
+          "pricePerKg" : {
+            "description" : "Kroner per kg, above 0, at most two decimals.",
+            "example" : 100.0,
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "cropId", "fromWeek", "fromYear", "pricePerKg" ],
+        "type" : "object"
+      },
+      "CropPriceResponse" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fromWeek" : {
+            "description" : "ISO 8601 week of validFrom.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "fromYear" : {
+            "description" : "ISO 8601 year of validFrom's week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "pricePerKg" : {
+            "description" : "Kroner per kg.",
+            "example" : 100.0,
+            "type" : "number"
+          },
+          "toWeek" : {
+            "description" : "ISO 8601 week of validTo.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "toYear" : {
+            "description" : "ISO 8601 year of validTo's week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "validFrom" : {
+            "description" : "First day the price is valid.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "validTo" : {
+            "description" : "Last day the price is valid. Missing when it is valid until a new price starts.",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "fromWeek", "fromYear", "id", "pricePerKg", "validFrom" ],
+        "type" : "object"
+      },
       "CropRequest" : {
         "properties" : {
           "categoryId" : {
@@ -366,6 +447,18 @@
           }
         },
         "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "PriceChangeRequest" : {
+        "properties" : {
+          "pricePerKg" : {
+            "description" : "Kroner per kg, above 0, at most two decimals.",
+            "example" : 95.5,
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "pricePerKg" ],
         "type" : "object"
       },
       "ProblemDetail" : {
@@ -667,7 +760,7 @@
     },
     "/api/v1/categories" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -680,7 +773,7 @@
         "tags" : [ "Crops" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -810,7 +903,7 @@
     },
     "/api/v1/containers" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -823,7 +916,7 @@
         "tags" : [ "Containers" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -949,6 +1042,218 @@
         },
         "summary" : "Change a container's name, icon and tare",
         "tags" : [ "Containers" ]
+      }
+    },
+    "/api/v1/crop-prices" : {
+      "get" : {
+        "operationId" : "list_5",
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Default prices in the user's organisation, the oldest first per crop",
+        "tags" : [ "Crop prices" ]
+      },
+      "post" : {
+        "description" : "The price is valid until the next price of the crop starts. The price valid on that Monday ends the day before.",
+        "operationId" : "create_5",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CropPriceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropPriceResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or the week does not exist in the year."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such crop in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The crop already has a price that starts the same day."
+          }
+        },
+        "summary" : "Set a price from Monday of an ISO week",
+        "tags" : [ "Crop prices" ]
+      }
+    },
+    "/api/v1/crop-prices/{id}" : {
+      "delete" : {
+        "description" : "The price before it, if it ended the day before, takes over the deleted period.",
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such price in the organisation."
+          }
+        },
+        "summary" : "Delete a price",
+        "tags" : [ "Crop prices" ]
+      },
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such price in the organisation."
+          }
+        },
+        "summary" : "One default price",
+        "tags" : [ "Crop prices" ]
+      },
+      "put" : {
+        "description" : "The period stays the same.",
+        "operationId" : "changePrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PriceChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropPriceResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The price is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such price in the organisation."
+          }
+        },
+        "summary" : "Correct the price of a period",
+        "tags" : [ "Crop prices" ]
       }
     },
     "/api/v1/crops" : {

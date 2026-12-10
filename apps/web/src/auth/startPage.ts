@@ -5,6 +5,7 @@ export const paths = {
   changePassword: '/skift-adgangskode',
   gardener: '/gartner',
   kitchen: '/koekken',
+  prices: '/priser',
   admin: '/admin',
   containers: '/admin/beholdere',
   customers: '/admin/kunder',

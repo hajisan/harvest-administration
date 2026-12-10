@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseWeeks } from './weeks'
+import { parseWeek, parseWeeks } from './weeks'
 
 describe('expected weeks (US-MD-01)', () => {
   it('reads weeks 30–48', () => {
@@ -29,5 +29,19 @@ describe('expected weeks (US-MD-01)', () => {
     ['uge', '10'],
   ])('rejects a week outside 1–53 (%s, %s)', (from, to) => {
     expect(parseWeeks(from, to)).toEqual({ ok: false, reason: 'weeks-range' })
+  })
+})
+
+describe('one ISO week (US-PR-01)', () => {
+  it.each([
+    ['20', 20],
+    [' 53 ', 53],
+    ['1', 1],
+  ])('reads %s as week %s', (text, week) => {
+    expect(parseWeek(text)).toBe(week)
+  })
+
+  it.each(['', '0', '54', '2.5', 'uge 20'])('rejects %s', (text) => {
+    expect(parseWeek(text)).toBeNull()
   })
 })

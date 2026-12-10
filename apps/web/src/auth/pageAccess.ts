@@ -5,10 +5,10 @@ import { paths } from './startPage'
 export type ProtectedPath = Exclude<(typeof paths)[keyof typeof paths], typeof paths.login>
 
 /**
- * The role that may open a page, `everyone` for every logged-in user, or `no-role` for users who
- * have no role yet.
+ * The role that may open a page, the roles of which any one may open it, `everyone` for every
+ * logged-in user, or `no-role` for users who have no role yet.
  */
-export type PageAccess = Role | 'everyone' | 'no-role'
+export type PageAccess = Role | readonly Role[] | 'everyone' | 'no-role'
 
 /**
  * Who may open each page behind login (US-AU-04). A path added to `paths` does not compile until
@@ -19,6 +19,8 @@ export const pageAccess: Record<ProtectedPath, PageAccess> = {
   [paths.changePassword]: 'everyone',
   [paths.gardener]: 'GARDENER',
   [paths.kitchen]: 'KITCHEN',
+  // Gardeners read the price list, only administrators change it (US-PR-01 AC6).
+  [paths.prices]: ['GARDENER', 'ADMIN'],
   [paths.admin]: 'ADMIN',
   [paths.containers]: 'ADMIN',
   [paths.customers]: 'ADMIN',
@@ -35,5 +37,6 @@ export function mayOpen(path: ProtectedPath, roles: readonly Role[]): boolean {
   const access = pageAccess[path]
   if (access === 'everyone') return true
   if (access === 'no-role') return roles.length === 0
-  return roles.includes(access)
+  if (typeof access === 'string') return roles.includes(access)
+  return access.some((role) => roles.includes(role))
 }

@@ -18,9 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
  * weighing use them. Only {@code ADMIN} creates, changes and archives them (US-AU-04). Every method
  * only sees the user's own organisation, also for the category, plant family and containers a
  * crop points at (ADR-0005).
+ *
+ * <p>Public, because prices check their crop through this service and never through the
+ * repository (ADR-0009).
  */
 @Service
-class CropService {
+public class CropService {
 
     private static final String NAME_TAKEN = "A crop with this name and variety already exists";
 
@@ -45,6 +48,13 @@ class CropService {
     @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
     public List<Crop> list(AuthenticatedUser user, boolean includeArchived) {
         return crops.findAllInOrganisation(user.organisationId(), includeArchived);
+    }
+
+    /** Whether the crop exists in the user's organisation. Archived crops count. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public boolean isInOrganisation(AuthenticatedUser user, UUID id) {
+        return crops.findInOrganisation(id, user.organisationId()).isPresent();
     }
 
     @Transactional

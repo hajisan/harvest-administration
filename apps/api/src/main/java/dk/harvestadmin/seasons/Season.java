@@ -1,6 +1,7 @@
 package dk.harvestadmin.seasons;
 
 import dk.harvestadmin.common.InvalidValueException;
+import dk.harvestadmin.common.IsoWeeks;
 import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
