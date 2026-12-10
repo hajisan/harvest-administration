@@ -1,0 +1,137 @@
+package dk.harvestadmin.prices;
+
+import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.crops.CropService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Default prices per kg with validity periods (US-PR-01). Every role reads them: gardeners see the
+ * price list, and kitchens will see prices on the order page (US-PR-02). Only {@code ADMIN} creates,
+ * changes and deletes them (US-AU-04). Every method only sees the user's own organisation
+ * (ADR-0005).
+ *
+ * <p>Public, because weighing will look up the price valid on a day through {@link #priceOn} and
+ * never through the repository (ADR-0009).
+ */
+@Service
+public class CropPriceService {
+
+    static final String OVERLAP = "The crop already has a price in this period";
+
+    /** The exclusion constraint in V7__crop_price.sql. */
+    private static final String NO_OVERLAP_CONSTRAINT = "crop_price_no_overlap";
+
+    private final CropPriceRepository prices;
+    private final CropService crops;
+
+    CropPriceService(CropPriceRepository prices, CropService crops) {
+        this.prices = prices;
+        this.crops = crops;
+    }
+
+    /** Every default price in the organisation, the oldest first per crop. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public List<CropPrice> list(AuthenticatedUser user) {
+        return prices.findAllInOrganisation(user.organisationId());
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public CropPrice get(AuthenticatedUser user, UUID id) {
+        return find(user, id);
+    }
+
+    /**
+     * The default price per kg valid for the crop on the day, or empty if the crop has none then.
+     * A price changed later does not change the answer for an earlier day (AC4).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public Optional<BigDecimal> priceOn(AuthenticatedUser user, UUID cropId, LocalDate day) {
+        return prices.findValidOn(user.organisationId(), cropId, day).map(CropPrice::getPricePerKg);
+    }
+
+    /**
+     * Sets a price from Monday of the ISO week, valid until the next price starts. The price that
+     * was valid on that Monday ends the day before (AC2).
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public CropPrice create(AuthenticatedUser admin, UUID cropId, int isoYear, int week, BigDecimal pricePerKg) {
+        if (!crops.isInOrganisation(admin, cropId)) {
+            throw new NotFoundException("Crop");
+        }
+        LocalDate firstDay = CropPrice.firstDayOfWeek(isoYear, week);
+        PriceChain chain = new PriceChain(prices.findByCrop(admin.organisationId(), cropId));
+        CropPrice created = new CropPrice(
+                admin.organisationId(),
+                cropId,
+                firstDay,
+                chain.lastDayOfNewPrice(firstDay).orElse(null),
+                pricePerKg);
+        // Flushed one at a time: Hibernate inserts before it updates, and the new price would
+        // overlap the old one until the old one is ended.
+        chain.endedBy(firstDay).ifPresent(previous -> {
+            previous.endOn(firstDay.minusDays(1));
+            saveAndFlush(previous);
+        });
+        return saveAndFlush(created);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public CropPrice changePrice(AuthenticatedUser admin, UUID id, BigDecimal pricePerKg) {
+        CropPrice price = find(admin, id);
+        price.changePrice(pricePerKg);
+        return price;
+    }
+
+    /**
+     * Deletes the price. The price before it takes over its period, so deleting undoes adding it
+     * and leaves no days without a price.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public void delete(AuthenticatedUser admin, UUID id) {
+        CropPrice price = find(admin, id);
+        Optional<CropPrice> previous =
+                new PriceChain(prices.findByCrop(admin.organisationId(), price.getCropId())).before(price);
+        // Deleted first: Hibernate updates before it deletes, and the longer period would overlap.
+        prices.delete(price);
+        prices.flush();
+        previous.ifPresent(earlier -> {
+            earlier.endOn(price.getValidTo());
+            saveAndFlush(earlier);
+        });
+    }
+
+    private CropPrice find(AuthenticatedUser user, UUID id) {
+        return prices.findByIdAndOrganisationId(id, user.organisationId())
+                .orElseThrow(() -> new NotFoundException("Price"));
+    }
+
+    /** Saves now, so an overlap is reported as a conflict here and not when the transaction ends. */
+    private CropPrice saveAndFlush(CropPrice price) {
+        try {
+            return prices.saveAndFlush(price);
+        } catch (DataIntegrityViolationException e) {
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains(NO_OVERLAP_CONSTRAINT)) {
+                // A price already starts on the same day, or another administrator saved at the
+                // same moment: the database decides (AC3).
+                throw new ConflictException(OVERLAP);
+            }
+            throw e;
+        }
+    }
+}

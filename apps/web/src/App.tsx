@@ -17,6 +17,7 @@ import { CropsPage } from './pages/CropsPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
+import { PricesPage } from './pages/PricesPage'
 import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
 import { SeasonsPage } from './pages/SeasonsPage'
 import { UsersPage } from './pages/UsersPage'
@@ -26,6 +27,7 @@ import type { CropsApi } from './crops/cropsApi'
 import type { CustomersApi } from './customers/customersApi'
 import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
+import type { PricesApi } from './prices/pricesApi'
 
 interface Props {
   /** Replaced in tests. */
@@ -36,8 +38,11 @@ interface Props {
   customersApi?: CustomersApi
   seasonsApi?: SeasonsApi
   organisationApi?: OrganisationApi
+  pricesApi?: PricesApi
   /** The year the seasons page shows first. */
   seasonsYear?: number
+  /** Today as an ISO date on the price list. */
+  pricesToday?: string
 }
 
 export default function App({
@@ -49,6 +54,8 @@ export default function App({
   seasonsApi,
   seasonsYear,
   organisationApi,
+  pricesApi,
+  pricesToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -60,6 +67,10 @@ export default function App({
             <Route element={<AppLayout />}>
               {page(paths.gardener, <GardenerStartPage />)}
               {page(paths.kitchen, <KitchenStartPage />)}
+              {page(
+                paths.prices,
+                <PricesPage api={pricesApi} cropsApi={cropsApi} today={pricesToday} />,
+              )}
               {page(
                 paths.admin,
                 <AdminLayout>

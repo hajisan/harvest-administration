@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dk.harvestadmin.common.InvalidValueException;
+import dk.harvestadmin.common.IsoWeeks;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Nested;

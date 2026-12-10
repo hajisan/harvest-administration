@@ -10,6 +10,8 @@ import type { UsersApi } from './users/usersApi'
 import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
 import type { CustomersApi } from './customers/customersApi'
+import type { CropsApi } from './crops/cropsApi'
+import type { PricesApi } from './prices/pricesApi'
 
 function userWith(...roles: Role[]): CurrentUser {
   return {
@@ -194,6 +196,27 @@ const emptySeasonsApi: SeasonsApi = {
   remove: vi.fn(),
 }
 
+const emptyCropsApi: CropsApi = {
+  listCrops: vi.fn(async () => ({ ok: true as const, value: [] })),
+  createCrop: vi.fn(),
+  changeCrop: vi.fn(),
+  archiveCrop: vi.fn(),
+  restoreCrop: vi.fn(),
+  listCategories: vi.fn(async () => ({ ok: true as const, value: [] })),
+  createCategory: vi.fn(),
+  renameCategory: vi.fn(),
+  listPlantFamilies: vi.fn(async () => ({ ok: true as const, value: [] })),
+  createPlantFamily: vi.fn(),
+  renamePlantFamily: vi.fn(),
+}
+
+const emptyPricesApi: PricesApi = {
+  list: vi.fn(async () => ({ ok: true as const, value: [] })),
+  create: vi.fn(),
+  changePrice: vi.fn(),
+  remove: vi.fn(),
+}
+
 const exampleOrganisationApi: OrganisationApi = {
   own: vi.fn(async () => ({ ok: true as const, value: { name: 'Example Farm' } })),
   changeOrganicCertNumber: vi.fn(),
@@ -208,6 +231,8 @@ function renderAs(user: CurrentUser, path: string) {
         customersApi={emptyCustomersApi}
         seasonsApi={emptySeasonsApi}
         organisationApi={exampleOrganisationApi}
+        cropsApi={emptyCropsApi}
+        pricesApi={emptyPricesApi}
       />
       <CurrentPath />
     </MemoryRouter>,
@@ -227,6 +252,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.changePassword]: 'Vælg din egen adgangskode',
   [paths.gardener]: 'Dagens høst',
   [paths.kitchen]: 'Bestillinger',
+  [paths.prices]: 'Priser',
   [paths.admin]: 'Brugere',
   [paths.containers]: 'Beholdere',
   [paths.customers]: 'Kunder',
@@ -265,6 +291,8 @@ describe('page access per role (US-AU-04, #84)', () => {
   const whoMayOpen: Record<Exclude<ProtectedPath, typeof paths.changePassword>, string[]> = {
     [paths.gardener]: ['GARDENER'],
     [paths.kitchen]: ['KITCHEN'],
+    // US-PR-01 AC6: gardeners read the price list, administrators also change it.
+    [paths.prices]: ['GARDENER', 'ADMIN'],
     [paths.admin]: ['ADMIN'],
     [paths.containers]: ['ADMIN'],
     [paths.customers]: ['ADMIN'],

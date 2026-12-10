@@ -356,11 +356,23 @@ describe('navigation between pages', () => {
     expect(await screen.findByRole('heading', { name: 'Brugere' })).toBeInTheDocument()
   })
 
-  it('a user with one role gets no navigation', async () => {
+  it('a user with only one page gets no navigation', async () => {
+    // A gardener also has the price list (US-PR-01 AC6), so a kitchen user is the one-page role.
+    renderAdmin(fakeUsersApi(), fakeAuthApi({ ...me, roles: ['KITCHEN'] }), '/koekken')
+
+    expect(await screen.findByRole('heading', { name: 'Bestillinger' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('a gardener without admin gets links to their harvest and the price list', async () => {
     renderAdmin(fakeUsersApi(), fakeAuthApi({ ...me, roles: ['GARDENER'] }), '/gartner')
 
-    expect(await screen.findByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    const nav = await screen.findByRole('navigation', { name: 'Sider' })
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Dagens høst', 'Priser'])
   })
 })
 

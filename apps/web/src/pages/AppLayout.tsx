@@ -8,6 +8,7 @@ import { paths } from '../auth/startPage'
 const sections: { path: ProtectedPath; label: string }[] = [
   { path: paths.gardener, label: 'Dagens høst' },
   { path: paths.kitchen, label: 'Bestillinger' },
+  { path: paths.prices, label: 'Priser' },
   { path: paths.admin, label: 'Administration' },
 ]
 

@@ -21,8 +21,10 @@ export function parseWeeks(from: string, to: string): WeeksResult {
   return { ok: true, fromWeek, toWeek }
 }
 
-function parseWeek(text: string): number | null {
-  if (!/^\d+$/.test(text)) return null
-  const week = Number(text)
+/** A whole ISO week from 1 to 53, or null. */
+export function parseWeek(text: string): number | null {
+  const trimmed = text.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  const week = Number(trimmed)
   return week >= FIRST_WEEK && week <= LAST_WEEK ? week : null
 }

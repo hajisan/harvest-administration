@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04 and design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines). Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -19,6 +19,7 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 ## Rules the diagram cannot show
 
 - **No overlapping prices:** exclusion constraints on `crop_price (organisation_id, crop_id, valid_period WITH &&)` and `customer_price (organisation_id, crop_id, customer_id, valid_period WITH &&)`. Requires the `btree_gist` extension.
+- **Price periods:** `crop_price` stores `valid_from` and `valid_to` as plain dates, both included, so JPA maps them without an extra library. `valid_period` is a generated column, `daterange(valid_from, valid_to, '[]')`, and the exclusion constraint works on it (ADR-0004). A missing `valid_to` means the price is valid until a new one starts. A default price is set from Monday of an ISO week and runs until the next price of the crop starts. The price valid on that Monday ends the day before (US-PR-01 AC2). A second price from the same day overlaps and is rejected by the constraint with 409 (AC3). Correcting a price changes only the amount. Deleting a price gives its period to the price that ended the day before, so deleting undoes adding. `customer_price` gets the same columns in US-PR-03.
 - **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or containers do not change old weighings. Exception: weighings with a missing price get the price when one is created for their date.
 - **Net weight:** `gross_grams - container_count * tare_grams_each`, with `CHECK (net_grams > 0)`.
 - **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
@@ -142,8 +143,10 @@ erDiagram
     crop_price {
         uuid id PK
         uuid crop_id FK
-        daterange valid_period "EXCLUDE overlap per crop"
-        numeric price_per_kg
+        date valid_from
+        date valid_to "nullable, until the next price"
+        daterange valid_period "generated, EXCLUDE overlap per crop"
+        numeric price_per_kg "> 0"
     }
     customer_price {
         uuid id PK
