@@ -8,6 +8,7 @@ const adminSections = [
   { path: paths.cropGroups, label: 'Kategorier og plantefamilier' },
   { path: paths.customers, label: 'Kunder' },
   { path: paths.containers, label: 'Beholdere' },
+  { path: paths.seasons, label: 'Sæsoner' },
 ]
 
 /**

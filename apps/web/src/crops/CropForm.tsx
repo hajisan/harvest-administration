@@ -4,7 +4,7 @@ import type { Container } from '../containers/containersApi'
 import { cropLabel } from './cropText'
 import type { Category, Crop, CropInput, CropsFailure, CropsResult, PlantFamily } from './cropsApi'
 import { cropFailureText } from './failureText'
-import { FIRST_WEEK, LAST_WEEK, parseWeeks } from './weeks'
+import { FIRST_WEEK, LAST_WEEK, parseWeeks } from '../weeks/weeks'
 
 /** Match the API's limits, so most mistakes are caught before the request. */
 const MAX_NAME_LENGTH = 60

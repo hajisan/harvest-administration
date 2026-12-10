@@ -380,6 +380,76 @@
         "required" : [ "temporaryPassword" ],
         "type" : "object"
       },
+      "SeasonRequest" : {
+        "properties" : {
+          "fromWeek" : {
+            "description" : "ISO 8601 week the season starts in.",
+            "example" : 49,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "name" : {
+            "example" : "Winter",
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "toWeek" : {
+            "description" : "ISO 8601 week the season ends in. Lower than fromWeek when the season spans the year boundary. Week 53 means the last week in a year with 52 weeks.",
+            "example" : 12,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fromWeek", "name", "toWeek" ],
+        "type" : "object"
+      },
+      "SeasonResponse" : {
+        "properties" : {
+          "endsOn" : {
+            "description" : "Sunday of the to-week, in the following year if the season spans the new year.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "fromWeek" : {
+            "description" : "ISO 8601 week the season starts in.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "spansNewYear" : {
+            "description" : "Ends in the year after the one it starts in.",
+            "type" : "boolean"
+          },
+          "startsOn" : {
+            "description" : "Monday of the from-week in the year.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "toWeek" : {
+            "description" : "ISO 8601 week the season ends in.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "year" : {
+            "description" : "Year the season starts in. The dates are for this season.",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "endsOn", "fromWeek", "id", "name", "spansNewYear", "startsOn", "toWeek", "year" ],
+        "type" : "object"
+      },
       "UserResponse" : {
         "properties" : {
           "active" : {
@@ -571,7 +641,7 @@
     },
     "/api/v1/categories" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -584,7 +654,7 @@
         "tags" : [ "Crops" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -714,7 +784,7 @@
     },
     "/api/v1/containers" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -727,7 +797,7 @@
         "tags" : [ "Containers" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -783,7 +853,7 @@
     "/api/v1/containers/{id}" : {
       "put" : {
         "description" : "Old weighings keep the tare they were weighed with.",
-        "operationId" : "change_2",
+        "operationId" : "change_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -857,7 +927,7 @@
     },
     "/api/v1/crops" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "description" : "Also archived crops. Without it, only crops that can be chosen.",
           "in" : "query",
@@ -880,7 +950,7 @@
         "tags" : [ "Crops" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -946,7 +1016,7 @@
     "/api/v1/crops/{id}" : {
       "put" : {
         "description" : "Replaces every value, including the containers.",
-        "operationId" : "change_1",
+        "operationId" : "change_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1109,7 +1179,7 @@
     },
     "/api/v1/customers" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "description" : "Also archived customers. Without it, only customers that can be chosen.",
           "in" : "query",
@@ -1132,7 +1202,7 @@
         "tags" : [ "Customers" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1187,7 +1257,7 @@
     },
     "/api/v1/customers/{id}" : {
       "put" : {
-        "operationId" : "change",
+        "operationId" : "change_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1350,7 +1420,7 @@
     },
     "/api/v1/plant-families" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "responses" : {
           "401" : {
             "description" : "Not logged in."
@@ -1363,7 +1433,7 @@
         "tags" : [ "Crops" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1489,6 +1559,224 @@
         },
         "summary" : "Rename a plant family",
         "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/seasons" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "description" : "The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.",
+          "example" : 2026,
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "400" : {
+            "description" : "The year is missing or outside 2000 to 2100."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Seasons in the user's organisation with their dates in a year, in the order they start",
+        "tags" : [ "Seasons" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "parameters" : [ {
+          "description" : "The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.",
+          "example" : 2026,
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SeasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeasonResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A season with this name already exists."
+          }
+        },
+        "summary" : "Create a season",
+        "tags" : [ "Seasons" ]
+      }
+    },
+    "/api/v1/seasons/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such season in the organisation."
+          }
+        },
+        "summary" : "Delete a season",
+        "tags" : [ "Seasons" ]
+      },
+      "put" : {
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.",
+          "example" : 2026,
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SeasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeasonResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such season in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another season has this name."
+          }
+        },
+        "summary" : "Change a season's name and weeks",
+        "tags" : [ "Seasons" ]
       }
     },
     "/api/v1/users" : {

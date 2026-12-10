@@ -24,6 +24,7 @@ export const pageAccess: Record<ProtectedPath, PageAccess> = {
   [paths.customers]: 'ADMIN',
   [paths.crops]: 'ADMIN',
   [paths.cropGroups]: 'ADMIN',
+  [paths.seasons]: 'ADMIN',
   // The page tells the user they have no role, which is wrong for anyone who has one.
   [paths.noRole]: 'no-role',
 }

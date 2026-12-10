@@ -83,10 +83,10 @@ export interface paths {
             cookie?: never;
         };
         /** Categories in the user's organisation, sorted by name */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         /** Create a category */
-        post: operations["create_5"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -121,10 +121,10 @@ export interface paths {
             cookie?: never;
         };
         /** Containers in the user's organisation, sorted by name */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         /** Create a container with its tare and icon */
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -143,7 +143,7 @@ export interface paths {
          * Change a container's name, icon and tare
          * @description Old weighings keep the tare they were weighed with.
          */
-        put: operations["change_2"];
+        put: operations["change_3"];
         post?: never;
         delete?: never;
         options?: never;
@@ -159,10 +159,10 @@ export interface paths {
             cookie?: never;
         };
         /** Crops in the user's organisation, sorted by name and variety */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         /** Create a crop */
-        post: operations["create_3"];
+        post: operations["create_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -181,7 +181,7 @@ export interface paths {
          * Change a crop
          * @description Replaces every value, including the containers.
          */
-        put: operations["change_1"];
+        put: operations["change_2"];
         post?: never;
         delete?: never;
         options?: never;
@@ -234,10 +234,10 @@ export interface paths {
             cookie?: never;
         };
         /** Customers in the user's organisation, sorted by name */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         /** Create a customer */
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -253,7 +253,7 @@ export interface paths {
         };
         get?: never;
         /** Change a customer's name and whether it is invoiced */
-        put: operations["change"];
+        put: operations["change_1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -306,10 +306,10 @@ export interface paths {
             cookie?: never;
         };
         /** Plant families in the user's organisation, sorted by name */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         /** Create a plant family */
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -331,6 +331,42 @@ export interface paths {
         put: operations["rename"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seasons in the user's organisation with their dates in a year, in the order they start */
+        get: operations["list_1"];
+        put?: never;
+        /** Create a season */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a season's name and weeks */
+        put: operations["change"];
+        post?: never;
+        /** Delete a season */
+        delete: operations["delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -575,6 +611,54 @@ export interface components {
         ResetPasswordRequest: {
             temporaryPassword: string;
         };
+        SeasonRequest: {
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season starts in.
+             * @example 49
+             */
+            fromWeek: number;
+            /** @example Winter */
+            name: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season ends in. Lower than fromWeek when the season spans the year boundary. Week 53 means the last week in a year with 52 weeks.
+             * @example 12
+             */
+            toWeek: number;
+        };
+        SeasonResponse: {
+            /**
+             * Format: date
+             * @description Sunday of the to-week, in the following year if the season spans the new year.
+             */
+            endsOn: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season starts in.
+             */
+            fromWeek: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Ends in the year after the one it starts in. */
+            spansNewYear: boolean;
+            /**
+             * Format: date
+             * @description Monday of the from-week in the year.
+             */
+            startsOn: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season ends in.
+             */
+            toWeek: number;
+            /**
+             * Format: int32
+             * @description Year the season starts in. The dates are for this season.
+             */
+            year: number;
+        };
         UserResponse: {
             active: boolean;
             /**
@@ -744,7 +828,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -769,7 +853,7 @@ export interface operations {
             };
         };
     };
-    create_5: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -892,7 +976,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -917,7 +1001,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -973,7 +1057,7 @@ export interface operations {
             };
         };
     };
-    change_2: {
+    change_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -1040,7 +1124,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 /** @description Also archived crops. Without it, only crops that can be chosen. */
@@ -1068,7 +1152,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -1133,7 +1217,7 @@ export interface operations {
             };
         };
     };
-    change_1: {
+    change_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1290,7 +1374,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: {
                 /** @description Also archived customers. Without it, only customers that can be chosen. */
@@ -1318,7 +1402,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -1374,7 +1458,7 @@ export interface operations {
             };
         };
     };
-    change: {
+    change_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1531,7 +1615,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1556,7 +1640,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1670,6 +1754,222 @@ export interface operations {
             };
             /** @description Another plant family has this name. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The year is missing or outside 2000 to 2100. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonResponse"];
+                };
+            };
+            /** @description A field is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A season with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonResponse"];
+                };
+            };
+            /** @description A field is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such season in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another season has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such season in the organisation. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

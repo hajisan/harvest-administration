@@ -17,11 +17,13 @@ import { CropsPage } from './pages/CropsPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { LoginPage } from './pages/LoginPage'
 import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
+import { SeasonsPage } from './pages/SeasonsPage'
 import { UsersPage } from './pages/UsersPage'
 import type { UsersApi } from './users/usersApi'
 import type { ContainersApi } from './containers/containersApi'
 import type { CropsApi } from './crops/cropsApi'
 import type { CustomersApi } from './customers/customersApi'
+import type { SeasonsApi } from './seasons/seasonsApi'
 
 interface Props {
   /** Replaced in tests. */
@@ -30,9 +32,20 @@ interface Props {
   containersApi?: ContainersApi
   cropsApi?: CropsApi
   customersApi?: CustomersApi
+  seasonsApi?: SeasonsApi
+  /** The year the seasons page shows first. */
+  seasonsYear?: number
 }
 
-export default function App({ authApi, usersApi, containersApi, cropsApi, customersApi }: Props) {
+export default function App({
+  authApi,
+  usersApi,
+  containersApi,
+  cropsApi,
+  customersApi,
+  seasonsApi,
+  seasonsYear,
+}: Props) {
   return (
     <AuthProvider api={authApi}>
       <Routes>
@@ -71,6 +84,12 @@ export default function App({ authApi, usersApi, containersApi, cropsApi, custom
                 paths.containers,
                 <AdminLayout>
                   <ContainersPage api={containersApi} />
+                </AdminLayout>,
+              )}
+              {page(
+                paths.seasons,
+                <AdminLayout>
+                  <SeasonsPage api={seasonsApi} initialYear={seasonsYear} />
                 </AdminLayout>,
               )}
               {page(paths.noRole, <NoRolePage />)}
