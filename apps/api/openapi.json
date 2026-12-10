@@ -666,7 +666,6 @@
         "operationId" : "list_3",
         "responses" : {
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
@@ -710,7 +709,6 @@
             "description" : "A field is missing or invalid."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {
@@ -776,7 +774,6 @@
             "description" : "A field is missing or invalid."
           },
           "401" : {
-            "content" : { },
             "description" : "Not logged in."
           },
           "403" : {

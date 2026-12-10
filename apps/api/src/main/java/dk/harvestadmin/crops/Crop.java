@@ -1,5 +1,6 @@
 package dk.harvestadmin.crops;
 
+import dk.harvestadmin.common.InvalidValueException;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -84,7 +85,7 @@ public class Crop {
         setExpectedWeeks(details.expectedFromWeek(), details.expectedToWeek());
         Set<UUID> chosen = details.containerIds() == null ? Set.of() : details.containerIds();
         if (chosen.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("A container id is missing");
+            throw new InvalidValueException("A container id is missing");
         }
         // Changed in place, so Hibernate only writes the rows that differ.
         containerIds.retainAll(chosen);
@@ -104,7 +105,7 @@ public class Crop {
     static String validName(String name) {
         String stripped = name == null ? "" : name.strip();
         if (stripped.isEmpty() || stripped.length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException("A crop needs a name of 1 to " + MAX_NAME_LENGTH + " characters");
+            throw new InvalidValueException("A crop needs a name of 1 to " + MAX_NAME_LENGTH + " characters");
         }
         return stripped;
     }
@@ -113,7 +114,7 @@ public class Crop {
     static String validVariety(String variety) {
         String stripped = variety == null ? "" : variety.strip();
         if (stripped.length() > MAX_VARIETY_LENGTH) {
-            throw new IllegalArgumentException("A variety can have at most " + MAX_VARIETY_LENGTH + " characters");
+            throw new InvalidValueException("A variety can have at most " + MAX_VARIETY_LENGTH + " characters");
         }
         return stripped.isEmpty() ? null : stripped;
     }
@@ -124,10 +125,10 @@ public class Crop {
      */
     private void setExpectedWeeks(Integer fromWeek, Integer toWeek) {
         if ((fromWeek == null) != (toWeek == null)) {
-            throw new IllegalArgumentException("Expected weeks need both a first and a last week");
+            throw new InvalidValueException("Expected weeks need both a first and a last week");
         }
         if (fromWeek != null && (isNotAWeek(fromWeek) || isNotAWeek(toWeek))) {
-            throw new IllegalArgumentException("Weeks are between " + FIRST_WEEK + " and " + LAST_WEEK);
+            throw new InvalidValueException("Weeks are between " + FIRST_WEEK + " and " + LAST_WEEK);
         }
         expectedFromWeek = fromWeek;
         expectedToWeek = toWeek;

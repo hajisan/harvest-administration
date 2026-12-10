@@ -1,6 +1,8 @@
 package dk.harvestadmin.crops;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,7 +44,7 @@ class CategoryService {
     public Category rename(AuthenticatedUser admin, UUID id, String name) {
         Category category = categories
                 .findByIdAndOrganisationId(id, admin.organisationId())
-                .orElseThrow(() -> new MasterDataNotFoundException("Category"));
+                .orElseThrow(() -> new NotFoundException("Category"));
         // Checked before the change: the lookup would otherwise flush the changed name first.
         rejectTakenName(admin, Category.validName(name), id);
         category.rename(name);
@@ -54,7 +56,7 @@ class CategoryService {
                 .findByName(admin.organisationId(), name)
                 .filter(existing -> !existing.getId().equals(allowedId))
                 .ifPresent(existing -> {
-                    throw new NameTakenException(NAME_TAKEN);
+                    throw new ConflictException(NAME_TAKEN);
                 });
     }
 
@@ -63,7 +65,7 @@ class CategoryService {
             return categories.saveAndFlush(category);
         } catch (DataIntegrityViolationException e) {
             // Two administrators saved the same name at the same moment: the unique index decides.
-            throw new NameTakenException(NAME_TAKEN);
+            throw new ConflictException(NAME_TAKEN);
         }
     }
 }

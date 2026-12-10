@@ -1,6 +1,8 @@
 package dk.harvestadmin.containers;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class ContainerService {
+
+    private static final String NAME_TAKEN = "A container with this name already exists";
 
     private final ContainerRepository containers;
 
@@ -41,7 +45,7 @@ class ContainerService {
     public Container change(AuthenticatedUser admin, UUID id, String name, ContainerIcon icon, int tareGrams) {
         Container container = containers
                 .findByIdAndOrganisationId(id, admin.organisationId())
-                .orElseThrow(ContainerNotFoundException::new);
+                .orElseThrow(() -> new NotFoundException("Container"));
         // Checked before the change: the lookup would otherwise flush the changed name first.
         rejectTakenName(admin, Container.validName(name), id);
         container.change(name, icon, tareGrams);
@@ -53,7 +57,7 @@ class ContainerService {
                 .findByName(admin.organisationId(), name)
                 .filter(existing -> !existing.getId().equals(allowedId))
                 .ifPresent(existing -> {
-                    throw new ContainerNameTakenException();
+                    throw new ConflictException(NAME_TAKEN);
                 });
     }
 
@@ -62,7 +66,7 @@ class ContainerService {
             return containers.saveAndFlush(container);
         } catch (DataIntegrityViolationException e) {
             // Two administrators saved the same name at the same moment: the unique index decides.
-            throw new ContainerNameTakenException();
+            throw new ConflictException(NAME_TAKEN);
         }
     }
 }

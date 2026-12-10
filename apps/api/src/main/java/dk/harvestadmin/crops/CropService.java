@@ -1,6 +1,8 @@
 package dk.harvestadmin.crops;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.NotFoundException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -76,7 +78,7 @@ class CropService {
 
     private Crop find(AuthenticatedUser admin, UUID id) {
         return crops.findInOrganisation(id, admin.organisationId())
-                .orElseThrow(() -> new MasterDataNotFoundException("Crop"));
+                .orElseThrow(() -> new NotFoundException("Crop"));
     }
 
     /**
@@ -89,19 +91,19 @@ class CropService {
                 && categories
                         .findByIdAndOrganisationId(details.categoryId(), organisationId)
                         .isEmpty()) {
-            throw new MasterDataNotFoundException("Category");
+            throw new NotFoundException("Category");
         }
         if (details.plantFamilyId() != null
                 && plantFamilies
                         .findByIdAndOrganisationId(details.plantFamilyId(), organisationId)
                         .isEmpty()) {
-            throw new MasterDataNotFoundException("Plant family");
+            throw new NotFoundException("Plant family");
         }
         Set<UUID> containerIds = details.containerIds() == null ? Set.of() : details.containerIds();
         if (!containerIds.isEmpty()
                 && containerIds.stream().noneMatch(Objects::isNull)
                 && crops.countContainersInOrganisation(organisationId, containerIds) != containerIds.size()) {
-            throw new MasterDataNotFoundException("Container");
+            throw new NotFoundException("Container");
         }
     }
 
@@ -109,7 +111,7 @@ class CropService {
         crops.findByNameAndVariety(admin.organisationId(), name, variety == null ? "" : variety)
                 .filter(existing -> !existing.getId().equals(allowedId))
                 .ifPresent(existing -> {
-                    throw new NameTakenException(NAME_TAKEN);
+                    throw new ConflictException(NAME_TAKEN);
                 });
     }
 
@@ -118,7 +120,7 @@ class CropService {
             return crops.saveAndFlush(crop);
         } catch (DataIntegrityViolationException e) {
             // Two administrators saved the same name at the same moment: the unique index decides.
-            throw new NameTakenException(NAME_TAKEN);
+            throw new ConflictException(NAME_TAKEN);
         }
     }
 }
