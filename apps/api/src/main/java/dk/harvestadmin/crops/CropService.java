@@ -3,6 +3,7 @@ package dk.harvestadmin.crops;
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.containers.ContainerService;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -26,11 +27,17 @@ class CropService {
     private final CropRepository crops;
     private final CategoryRepository categories;
     private final PlantFamilyRepository plantFamilies;
+    private final ContainerService containers;
 
-    CropService(CropRepository crops, CategoryRepository categories, PlantFamilyRepository plantFamilies) {
+    CropService(
+            CropRepository crops,
+            CategoryRepository categories,
+            PlantFamilyRepository plantFamilies,
+            ContainerService containers) {
         this.crops = crops;
         this.categories = categories;
         this.plantFamilies = plantFamilies;
+        this.containers = containers;
     }
 
     /** The crops that can be chosen, or all of them including archived ones. */
@@ -102,7 +109,7 @@ class CropService {
         Set<UUID> containerIds = details.containerIds() == null ? Set.of() : details.containerIds();
         if (!containerIds.isEmpty()
                 && containerIds.stream().noneMatch(Objects::isNull)
-                && crops.countContainersInOrganisation(organisationId, containerIds) != containerIds.size()) {
+                && !containers.allInOrganisation(admin, containerIds)) {
             throw new NotFoundException("Container");
         }
     }
