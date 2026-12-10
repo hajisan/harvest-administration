@@ -11,6 +11,7 @@ export const paths = {
   crops: '/admin/afgroeder',
   cropGroups: '/admin/kategorier',
   seasons: '/admin/saesoner',
+  organisation: '/admin/organisation',
   noRole: '/ingen-adgang',
 } as const
 

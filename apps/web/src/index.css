@@ -485,3 +485,8 @@ main {
 .season-period {
   color: #55554f;
 }
+
+.cert-number {
+  margin: 0;
+  font-weight: 600;
+}
