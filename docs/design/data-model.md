@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention). Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -11,7 +11,7 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 | D3 | Today's harvest | A status on the order line: harvested when and by whom. No separate table. |
 | D4 | Monthly statement | A snapshot when it is sent. A sent statement never changes. A correction creates a new version, so versions can be compared. |
 | D5 | Quantity | Containers are the only unit of quantity. Quantities in the harvest plan and orders are number × container. There is no separate unit such as kg, piece or bunch. A weighing is always net grams. A crop is linked to the containers relevant to it. A half crate is a container of its own with its own tare. A container can count as a fraction of another container (D9). |
-| D6 | Delivery | A customer and a date with at least one weighing for the customer. It is not stored. The admin ticks the delivery fee per day on the monthly statement, which stores a `delivery_fee` row. |
+| D6 | Delivery | A customer and a date with at least one weighing for the customer. It is not stored. The gardener sets the delivery fee for a customer and the day in Vejning, and the admin can tick or untick it per day on the monthly statement. Setting it stores a `delivery_fee` row, and removing it marks the row deleted. |
 | D7 | When are two crops the same? | Name and variety together are unique per organisation, regardless of letter case. A missing variety counts as empty. "Kale, Red Russian" is stored as name "Kale" and variety "Red Russian", so "Kale, Nero di Toscana" can exist next to it. Archived crops keep their name. |
 | D8 | What must a crop have? | A name and a category. Plant family is optional, and so are the expected weeks, but the weeks come in pairs: both or neither. A crop can be saved without containers. The spreadsheet data has neither plant families nor containers, so the import (US-IM-01) must be able to create crops without them. |
 | D9 | How is "left to order" counted across containers? | A container can point at another container with a fraction, e.g. "Half crate" counts as 0.5 "Crate". What is left is the plan's quantity minus the week's order lines converted to the plan's container. A line in a container that cannot be converted is not subtracted (US-BE-01). |
@@ -20,24 +20,25 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 
 - **No overlapping prices:** exclusion constraints on `crop_price (organisation_id, crop_id, valid_period WITH &&)` and `customer_price (organisation_id, crop_id, customer_id, valid_period WITH &&)`. Requires the `btree_gist` extension.
 - **Price periods:** `crop_price` stores `valid_from` and `valid_to` as plain dates, both included, so JPA maps them without an extra library. `valid_period` is a generated column, `daterange(valid_from, valid_to, '[]')`, and the exclusion constraint works on it (ADR-0004). A missing `valid_to` means the price is valid until a new one starts. A default price is set from Monday of an ISO week and runs until the next price of the crop starts. The price valid on that Monday ends the day before (US-PR-01 AC2). A second price from the same day overlaps and is rejected by the constraint with 409 (AC3). Correcting a price changes only the amount. Deleting a price gives its period to the price that ended the day before, so deleting undoes adding. `customer_price` gets the same columns in US-PR-03.
-- **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or containers do not change old weighings. Exception: weighings with a missing price get the price when one is created for their date.
+- **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or containers do not change old weighings (US-VE-01 AC10 and AC11). Exception: weighings with a missing price get the price when one is created for their date.
 - **Net weight:** `gross_grams - container_count * tare_grams_each`, with `CHECK (net_grams > 0)`.
 - **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
 - **History:** every change to a weighing writes a row to `weighing_revision` in the same transaction. Weighings are soft-deleted.
-- **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing in a sent month changes, a new version can be created and compared with the previous one.
+- **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing, a line without a weighing or a delivery fee in a sent month changes, a new version can be created and compared with the previous one.
 - **Harvest plan item status:** `NEW` (first week of a crop), `IN_SEASON`, `LAST_TIME` (last week it can be ordered), `PAUSE` and `FINISHED`. Kitchens can order items with `NEW`, `IN_SEASON` or `LAST_TIME`. `FINISHED` stays visible on the plan.
 - **Harvest plan confirmation:** confirming sets `confirmed`, `confirmed_at` and `confirmed_by`. Any change to the plan or its items clears `confirmed`. `confirmed_at` keeps the latest confirmation, which kitchens see.
 - **Crop:** `UNIQUE (organisation_id, lower(name), lower(coalesce(variety, '')))` (D7). `category_id` is required, `plant_family_id` is nullable, and `expected_from_week` and `expected_to_week` are both null or both 1–53 (D8). `to_week` may be lower than `from_week` when the season spans the year boundary. A crop is never deleted: it is archived, disappears from choices and keeps its history.
 - **Category and plant family:** unique name per organisation, regardless of letter case. They are created and renamed, not deleted.
 - **Crop containers:** `crop_container` lists the containers that can be chosen for a crop in the harvest plan and orders. It may be empty (D8). A crop and its containers belong to the same organisation, which the API checks.
-- **Customer:** unique name per organisation, regardless of letter case. `invoiced` decides whether the customer gets a monthly statement (US-MO-01). `delivery_fee_applies` decides whether delivery days and fees are shown on the monthly statement (US-PR-07). It only has an effect for invoiced customers. A customer is never deleted: it is archived, disappears from choices and keeps its history and its name.
+- **Customer:** unique name per organisation, regardless of letter case. `invoiced` decides whether the customer gets a monthly statement (US-MO-01). `delivery_fee_applies` decides whether Vejning shows the delivery fee switch for the customer and whether delivery days and fees are shown on the monthly statement (US-PR-07). It only has an effect for invoiced customers. A customer is never deleted: it is archived, disappears from choices and keeps its history and its name.
 - **Customer tag:** `customer.tag_colour` is a key from the fixed set of eight colours in the style guide's CustomerTag, like `container.icon`. The API rejects other keys. The tag shows the first letter of the customer's name in that colour, so only the colour is stored. The colour is `UNIQUE (organisation_id, tag_colour) WHERE NOT archived`. A new customer without a chosen colour gets the first free one, and a ninth active customer is rejected with 409 (US-MD-07). Existing customers get colours in a migration, in creation order.
 - **Kitchen user and customer:** `app_user.customer_id` is the customer a `KITCHEN` user orders for. Only a user with the `KITCHEN` role can be linked, and only to a customer in the same organisation that is not archived. The API checks this, because the roles are rows in `user_role`. Removing the `KITCHEN` role removes the link. Archiving a customer keeps the links to it.
-- **Season:** a season is a template in ISO weeks that repeats every year, which is why it stores `from_week` and `to_week` and not dates (ADR-0005 point 4 still holds: the dates are worked out for a given year, never stored). Both weeks are required and 1–53. `to_week` lower than `from_week` means the season spans the year boundary, e.g. winter from week 49 to week 12. A season across the year boundary belongs to the year it starts in, so winter 2026 runs from Monday of week 49 of 2026 to Sunday of week 12 of 2027 (awaiting confirmation with the farm, US-MD-04 AC2). Week 53 in a year with only 52 ISO weeks means the year's last week. The name is unique per organisation, regardless of letter case. Seasons may overlap, e.g. summer and autumn. Nothing points at a season yet, so it is deleted, not archived. A later story that links data to a season must reject deleting a season in use with 409.
+- **Season:** a season is a template in ISO weeks that repeats every year, which is why it stores `from_week` and `to_week` and not dates (ADR-0005 point 4 still holds: the dates are worked out for a given year, never stored). Both weeks are required and 1–53. `to_week` lower than `from_week` means the season spans the year boundary, e.g. winter from week 49 to week 12. A season across the year boundary belongs to the year it starts in, so winter 2026 runs from Monday of week 49 of 2026 to Sunday of week 12 of 2027, as the farm has confirmed. It is shown with both years, "Winter 2026/27", and only under the year it starts in (US-MD-08). Week 53 in a year with only 52 ISO weeks means the year's last week. The name is unique per organisation, regardless of letter case. Seasons may overlap, e.g. summer and autumn. Nothing points at a season yet, so it is deleted, not archived. A later story that links data to a season must reject deleting a season in use with 409.
 - **Container icon:** `container.icon` is one of the keys `CRATE`, `LOW_CRATE`, `BUCKET`, `TUB` and `BAG`. The API rejects other keys, and the web app draws each key. A container with its own name and tare, such as a half crate, reuses one of these icons (here `LOW_CRATE`).
 - **Container fraction:** `counts_as_container_id` and `counts_as_fraction` are both null or both set. The fraction is above 0. The container pointed at is in the same organisation and does not point at a third container, so there is one level, and a container cannot point at itself. An order line is converted to the plan's container as follows: same container (1), the line's container counts as the plan's (the fraction), the plan's container counts as the line's (1 / the fraction), or both count as the same container (the ratio of their fractions) (D9).
-- **Delivery fee:** a `delivery_fee` row exists only while the fee is ticked for a customer and a day, and its amount comes from the `delivery_fee_rate` valid on that day. A fee on a day without weighings (all deleted) does not count.
-- **Manual statement line:** `statement_manual_line` belongs to a customer and a month and is part of the draft (US-MO-04). Removing it deletes the row. Sending copies it into `statement_line` with `line_type = MANUAL`, so a sent version does not change (D4). `quantity >= 1`, `unit_price >= 0`, and the amount is quantity × unit price. It counts in `total_amount`, not in `total_net_grams`.
+- **Delivery fee:** a `delivery_fee` row counts while it is not marked deleted, and its amount comes from the `delivery_fee_rate` valid on that day. Removing the fee sets `deleted_at` and `deleted_by`, and setting it again creates a new row, so `UNIQUE (customer_id, delivered_on) WHERE deleted_at IS NULL`. A `GARDENER` without `ADMIN` sets or removes the fee in Vejning for today or yesterday, and `ADMIN` for any day on the monthly statement. The day of a change from Vejning is the day it was made on the device, also when it is sent later from the offline queue (US-PR-07, US-OF-02). The fee can be set before the first weighing of the day, but a fee on a day without weighings (none yet, or all deleted) does not count. It can only be set for a customer with `delivery_fee_applies`.
+- **Line without a weighing:** `unweighed_line` belongs to a customer and a date and is part of the draft for the month of its date (US-MO-04). The customer must be invoiced, which the API checks. `source` is `VEJNING` when a gardener registers it on the day in Vejning and `STATEMENT` when the admin adds it on the monthly statement, and the statement shows it. The date of a line from Vejning is the day it was registered on the device, also when it is sent later from the offline queue (US-OF-02). A `GARDENER` without `ADMIN` adds lines dated today or yesterday and changes or removes lines from Vejning dated today or yesterday. `ADMIN` can add, change and remove any line. Removing a line sets `deleted_at` and `deleted_by`. Sending copies it into `statement_line` with `line_type = UNWEIGHED`, so a sent version does not change (D4). `quantity >= 1`, `unit_price >= 0`, and the amount is quantity × unit price. It counts in `total_amount`, not in `total_net_grams`.
+- **Retention:** data is kept for at least five years, and registrations are never deleted (to be confirmed with the organic inspection). Registrations are weighings, sent statements, lines without a weighing, delivery fees, harvest plans and orders. They are marked deleted with `deleted_at` and `deleted_by` and no longer count, but stay in the database. Weighings also keep their history in `weighing_revision`. Prices and seasons are configuration and may be deleted, because a weighing copies the price it used.
 - **Organisation scope:** every business table has `organisation_id`, and every query filters on it. It is only drawn on `organisation` below to keep the diagram readable.
 - **Types:** money as `numeric(10,2)`, weights as `int` grams, dates as `date`, weeks are ISO 8601 and used for display and input only.
 
@@ -74,7 +75,7 @@ erDiagram
     delivery_fee_rate ||--o{ delivery_fee : "amount from"
     customer ||--o{ monthly_statement : gets
     monthly_statement ||--o{ statement_line : contains
-    customer ||--o{ statement_manual_line : "manual lines"
+    customer ||--o{ unweighed_line : "lines without a weighing"
 
     organisation {
         uuid id PK
@@ -220,9 +221,11 @@ erDiagram
     delivery_fee {
         uuid id PK
         uuid customer_id FK
-        date delivered_on "UK per customer"
+        date delivered_on "UK per customer among not deleted"
         numeric fee_amount "copied from rate"
         uuid created_by FK
+        timestamptz deleted_at "nullable, soft delete"
+        uuid deleted_by FK "nullable"
     }
     monthly_statement {
         uuid id PK
@@ -239,25 +242,27 @@ erDiagram
     statement_line {
         uuid id PK
         uuid monthly_statement_id FK
-        text line_type "CROP, DELIVERY_FEE, MANUAL"
+        text line_type "CROP, DELIVERY_FEE, UNWEIGHED"
         text description "crop name copied"
         int net_grams
         numeric price_per_kg
-        int quantity "nullable, MANUAL only"
-        numeric unit_price "nullable, MANUAL only"
+        int quantity "nullable, UNWEIGHED only"
+        numeric unit_price "nullable, UNWEIGHED only"
         numeric amount
         text note
     }
-    statement_manual_line {
+    unweighed_line {
         uuid id PK
-        uuid customer_id FK
-        int year
-        int month
+        uuid customer_id FK "invoiced customers only"
+        date line_date "day registered on the device"
+        text source "VEJNING, STATEMENT"
         text description
         int quantity ">= 1"
         numeric unit_price ">= 0"
         uuid created_by FK
         timestamptz created_at
+        timestamptz deleted_at "nullable, soft delete"
+        uuid deleted_by FK "nullable"
     }
 ```
 

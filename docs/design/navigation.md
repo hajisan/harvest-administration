@@ -1,6 +1,6 @@
 # Navigation
 
-Status: agreed 2026-12-09 from the design prototype, updated 2026-12-10: gardeners read the price list (US-PR-01 AC6). Screen names are the Danish UI texts. Roles are described in ADR-0006 and the user stories in `docs/krav/user-stories.md`.
+Status: agreed 2026-12-09 from the design prototype, updated 2026-12-10: gardeners read the price list (US-PR-01 AC6), and with the head gardener's answers (Priser on the gardener's phone, Vejning, things to harvest per day). Screen names are the Danish UI texts. Roles are described in ADR-0006 and the user stories in `docs/krav/user-stories.md`.
 
 ## Tabs per role
 
@@ -12,8 +12,9 @@ A user can hold several roles, and the tabs add up.
 | `KITCHEN` | Bestilling |
 | `ADMIN` | Priser, Overblik |
 
-- **Bestilling** is the kitchen's one page: a week grid with the crops that can be ordered as rows and the days as columns. Each cell shows both kitchens' orders, each crop shows its containers and what is left to order, and each day shows the number of order lines (US-BE-01, US-BE-02). On a phone it shows one day at a time. It shows no total price, only "Leveret indtil nu" from the week's weighings (US-BE-01, US-PR-02).
+- **Bestilling** is the kitchen's one page: a week grid with the crops that can be ordered as rows and the days as columns. Each cell shows both kitchens' orders, each crop shows its containers and what is left to order, and each day shows the number of things to harvest (US-BE-01, US-BE-02). On a phone it shows one day at a time. It shows no total price, only "Leveret indtil nu" from the week's weighings (US-BE-01, US-PR-02).
 - **Priser** is the price list (US-PR-01). `ADMIN` sets, corrects and deletes prices there. `GARDENER` without `ADMIN` sees the same list read only, without the form and without buttons to create, correct or delete, as the head gardener confirmed on 2026-12-10. `KITCHEN` has no tab and sees its own prices on the order page (US-PR-02).
+- **Vejning** has a switch "Leveret af gartner" in the page header for each customer with "Kan få leveringsgebyr" turned on (US-PR-07) and "Linje uden vejning" for things that are not weighed (US-MO-04).
 - **Overblik** has Månedsopgørelse as a tab (US-OV-01, US-MO-01). Overview and monthly statement are for `ADMIN` only, both in the navigation and in the API.
 
 ## Settings (gear icon)
@@ -37,5 +38,6 @@ All roles have a profile menu. It opens from the user's initials at the top and 
 
 - iPad is used in landscape (1180×820), phone in portrait (390×844).
 - On a phone the bottom navigation shows the tabs of the user's role. A user with both `ADMIN` and `GARDENER` sees only the gardener's tabs. `KITCHEN` sees Bestilling.
+- For `GARDENER` the bottom navigation has four tabs: Høstliste, Dagens høst, Vejning and Priser, because the farm shop manager looks up prices in the farm shop.
 - Admin functions on a phone are US-AU-07 (Could). Until it is built, a user with only `ADMIN` sees a message on a phone that the admin functions are used on an iPad or a computer.
 - The browser checks in `CLAUDE.md` and `README.md` still use iPad in portrait (820×1180). They are changed together with the Playwright setup in a separate chore.
