@@ -38,7 +38,8 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-MD-04 | [#22](https://github.com/hajisan/harvest-administration/issues/22) | Define seasons in weeks | Master data | Must | F-GD-06, BR-08 |
 | US-MD-05 | [#23](https://github.com/hajisan/harvest-administration/issues/23) | Show the organic certification number | Master data | Must | F-GD-07 |
 | US-MD-06 | [#24](https://github.com/hajisan/harvest-administration/issues/24) | Add photos of crops and containers and the farm's logo | Master data | Should | F-GD-03 |
-| US-MD-07 | [#104](https://github.com/hajisan/harvest-administration/issues/104) | Choose a customer's tag | Master data | Should | Design round 4 |
+| US-MD-07 | [#104](https://github.com/hajisan/harvest-administration/issues/104) | Choose a customer's tag | Master data | Should | F-GD-09 |
+| US-MD-08 | [#110](https://github.com/hajisan/harvest-administration/issues/110) | Show a season across the new year with both years | Master data | Should | F-GD-06, BR-08 |
 | US-PR-01 | [#25](https://github.com/hajisan/harvest-administration/issues/25) | Set a price per kg with a validity period | Prices | Must | F-PR-01, F-PR-02, BR-03 |
 | US-PR-02 | [#26](https://github.com/hajisan/harvest-administration/issues/26) | Kitchens see the price per kg when ordering | Prices | Must | F-PR-07 |
 | US-PR-03 | [#27](https://github.com/hajisan/harvest-administration/issues/27) | Set an individual price per customer | Prices | Should | F-PR-03 |
@@ -54,11 +55,11 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-OV-02 | [#37](https://github.com/hajisan/harvest-administration/issues/37) | Totals per crop with filter and search | Overview | Must | F-OV-02 |
 | US-OV-03 | [#38](https://github.com/hajisan/harvest-administration/issues/38) | Compare harvest plan with harvest record | Overview | Should | F-OV-03 |
 | US-OV-04 | [#39](https://github.com/hajisan/harvest-administration/issues/39) | Edit a weighing from the overview | Overview | Could | F-OV-04 |
-| US-OV-05 | [#105](https://github.com/hajisan/harvest-administration/issues/105) | Harvest record for the organic inspection | Overview | Must | F-GD-07, BR-10 |
+| US-OV-05 | [#105](https://github.com/hajisan/harvest-administration/issues/105) | Harvest record for the organic inspection | Overview | Must | F-OV-06, F-GD-07, BR-10 |
 | US-MO-01 | [#40](https://github.com/hajisan/harvest-administration/issues/40) | Monthly statement per customer | Monthly statement | Must | F-MO-01, F-MO-02, BR-06, BR-07 |
 | US-MO-02 | [#41](https://github.com/hajisan/harvest-administration/issues/41) | Export the monthly statement | Monthly statement | Should | F-MO-04 |
 | US-MO-03 | [#42](https://github.com/hajisan/harvest-administration/issues/42) | Send an invoice from the system | Monthly statement | Could | F-MO-05 |
-| US-MO-04 | [#106](https://github.com/hajisan/harvest-administration/issues/106) | Add manual lines to the monthly statement | Monthly statement | Should | Design round 4 |
+| US-MO-04 | [#106](https://github.com/hajisan/harvest-administration/issues/106) | Register lines without a weighing | Monthly statement | Should | F-MO-06 |
 | US-IM-01 | [#43](https://github.com/hajisan/harvest-administration/issues/43) | Import the 2026 spreadsheet data | Import | Must | F-IM-01, F-IM-02, F-IM-03 |
 | US-HL-01 | [#44](https://github.com/hajisan/harvest-administration/issues/44) | Create the week's harvest plan from last week | Harvest plan | Must | F-HL-01 |
 | US-HL-02 | [#45](https://github.com/hajisan/harvest-administration/issues/45) | Set status and quantity per crop | Harvest plan | Must | F-HL-02, F-HL-03 |
@@ -74,7 +75,7 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings and harvest marks offline | Offline | Should | NFR Reliability |
 | US-OF-03 | [#94](https://github.com/hajisan/harvest-administration/issues/94) | Edit the harvest plan offline on a phone | Offline | Could | NFR Reliability |
 
-Total: 28 Must, 15 Should, 5 Could.
+Total: 28 Must, 16 Should, 5 Could.
 
 ## Stories
 
@@ -135,7 +136,7 @@ so that **prices and harvest records cannot be changed by mistake**.
 **Acceptance criteria**
 
 1. *Given* I am `KITCHEN`, *when* I try to change a price, a harvest plan or a weighing through the API, *then* the request is rejected (403).
-2. *Given* I am `GARDENER` without `ADMIN`, *when* I try to change a price or the delivery fee, *then* the request is rejected (403).
+2. *Given* I am `GARDENER` without `ADMIN`, *when* I try to change a price or the delivery fee amount, *then* the request is rejected (403).
 3. *Given* I am `KITCHEN`, *when* I open the app, *then* I only see the order page, with prices and the delivered amount for my own customer, and the profile menu.
 4. *Given* two organisations in the database, *when* a user from one requests data, *then* data from the other organisation is never returned.
 5. Integration tests cover each rule above.
@@ -289,7 +290,7 @@ so that **new helpers and kitchens can recognise them, and the app shows the far
 
 ### US-MD-07 Choose a customer's tag
 
-**Area:** Master data · **Priority:** Should · **Requirements:** Design round 4 · **Depends on:** US-MD-02
+**Area:** Master data · **Priority:** Should · **Requirements:** F-GD-09 · **Depends on:** US-MD-02
 
 As the **head gardener (admin)**,
 I want to **choose a tag for each customer**,
@@ -302,6 +303,18 @@ so that **customers are easy to tell apart everywhere in the app**.
 3. *Given* a colour that another active customer in the organisation has, *when* I choose it, *then* it is rejected with a clear message.
 4. *Given* eight active customers in the organisation, *when* I create a ninth, *then* it is rejected (409) with a clear message.
 5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change a customer's tag through the API, *then* the request is rejected (403). *Given* a customer in another organisation, *when* I change its tag by id, *then* the request answers 404, and its colour does not count when colours are assigned in my organisation (US-AU-04).
+
+### US-MD-08 Show a season across the new year with both years
+
+**Area:** Master data · **Priority:** Should · **Requirements:** F-GD-06, BR-08 · **Depends on:** US-MD-04
+
+As the **head gardener (admin)**,
+I want **a season that spans the new year to be shown with both years**,
+so that **it is clear that winter is December one year and January and February the next**.
+
+**Acceptance criteria**
+
+1. *Given* "Winter" from week 49 to week 12, *when* I view the seasons for 2026, *then* it is shown as "Winter 2026/27" with its dates.
 
 ### US-PR-01 Set a price per kg with a validity period
 
@@ -391,21 +404,22 @@ so that **I only adjust the prices that change, as I do in the spreadsheet today
 
 ### US-PR-07 Manage the delivery fee
 
-**Area:** Prices · **Priority:** Should · **Requirements:** F-PR-08, F-PR-09, F-MO-03
+**Area:** Prices · **Priority:** Should · **Requirements:** F-PR-08, F-PR-09, F-MO-03 · **Depends on:** US-VE-01, US-MO-01
 
-As the **head gardener (admin)**,
-I want to **add a delivery fee when we drive produce to a customer, and change the fee amount**,
-so that **deliveries are invoiced correctly**.
+As the **head gardener**,
+I want to **mark the delivery fee on the day we drive produce to a customer, and change the fee amount**,
+so that **deliveries are invoiced correctly without having to remember them at the end of the month**.
 
 **Acceptance criteria**
 
-1. *Given* a delivery fee amount in the organisation settings, *when* I change it from a date, *then* deliveries from that date use the new amount, and earlier deliveries keep the old one, also when their fee is ticked later.
-2. *Given* I am `ADMIN` and open the monthly statement for a customer with "Kan få leveringsgebyr" turned on, *then* I see under the customer each day of the month with at least one weighing for the customer (a delivery), each with a checkbox for the delivery fee. *When* I tick a day, *then* the fee appears on that customer's monthly statement.
-3. *Given* a day with the delivery fee ticked, *when* I untick it, *then* the fee disappears from the statement.
-4. The fee is per delivery.
-5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount, or set or remove the fee for a day, through the API, *then* the request is rejected (403). *Given* a customer in another organisation, *when* I set or remove the fee for one of its days, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
-6. *Given* a day with the delivery fee ticked, *when* every weighing for the customer on that day is deleted, *then* the fee no longer counts on the statement.
-7. *Given* I am `ADMIN`, *when* I create or edit a customer, *then* I can turn on "Kan få leveringsgebyr". *Given* it is off, *then* the monthly statement shows no delivery days and no delivery fee for the customer. The amount stays in the organisation settings.
+1. *Given* a delivery fee amount in the organisation settings, *when* I change it from a date, *then* deliveries from that date use the new amount, and earlier deliveries keep the old one, also when their fee is set later.
+2. *Given* I am `GARDENER` in Vejning, *then* the page header has a switch "Leveret af gartner" for each customer with "Kan få leveringsgebyr" turned on, marked with the customer's name. *When* I turn it on, *then* the delivery fee for that customer and today is set, and it appears on the customer's monthly statement. The switch can be set before the first and after the last weighing of the day.
+3. *Given* I am `ADMIN` and open the monthly statement for a customer with "Kan få leveringsgebyr" turned on, *then* I see under the customer each day of the month with at least one weighing for the customer (a delivery), each with a checkbox for the delivery fee, ticked when the fee was set in Vejning. *When* I tick a day, *then* the fee appears on that customer's monthly statement, so a forgotten day can be fixed afterwards.
+4. *Given* a day with the delivery fee set, *when* I untick it on the statement or turn the switch off in Vejning, *then* the fee disappears from the statement.
+5. The fee is per delivery.
+6. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount through the API, *then* the request is rejected (403). *Given* I am `KITCHEN`, *when* I try to set or remove the fee for a day, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *when* I try to set or remove the fee for a day other than today or yesterday, *then* the request is rejected (403). `ADMIN` can set or remove the fee for any day. The day of a change made in Vejning is the day it was made on the device, also when it is sent later from the offline queue (US-OF-02). *Given* a customer in another organisation, *when* I set or remove the fee for one of its days, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
+7. *Given* a day with the delivery fee ticked, *when* every weighing for the customer on that day is deleted, *then* the fee no longer counts on the statement.
+8. *Given* I am `ADMIN`, *when* I create or edit a customer, *then* I can turn on "Kan få leveringsgebyr". *Given* it is off, *then* Vejning shows no switch for the customer, the monthly statement shows no delivery days and no delivery fee for the customer, and the API rejects setting the fee for it. The amount stays in the organisation settings.
 
 ### US-VE-01 Register a weighing with container tare
 
@@ -426,6 +440,8 @@ so that **the net weight per customer is recorded correctly without calculating 
 7. *Given* I am on a phone or an iPad, *when* I enter the weight, *then* a numeric keyboard opens, and the buttons are large enough to hit with gloves on.
 8. *Given* I am `KITCHEN`, *when* I try to register a weighing through the API, *then* the request is rejected (403).
 9. *Given* a crop, customer or container in another organisation, *when* I register a weighing with it, *then* the request answers 404. *Given* weighings in another organisation, *when* I list weighings, *then* they are never returned (US-AU-04).
+10. *Given* a weighing saved with 3 × "Deli tub" at 130 g each, *when* the tare of "Deli tub" is later changed to 150 g, *then* the weighing keeps the tare it used, and its net weight does not change (was US-MD-03 AC4).
+11. *Given* a weighing saved with the price per kg that was valid on its date, *when* the price is later changed, *then* the weighing keeps its price. Only a weighing marked "missing price" gets a price that is created later for its date (US-VE-03).
 
 ### US-VE-02 Edit or delete a weighing with history
 
@@ -536,7 +552,7 @@ so that **I can fix mistakes where I find them**.
 
 ### US-OV-05 Harvest record for the organic inspection
 
-**Area:** Overview · **Priority:** Must · **Requirements:** F-GD-07, BR-10 · **Depends on:** US-OV-02, US-VE-02
+**Area:** Overview · **Priority:** Must · **Requirements:** F-OV-06, F-GD-07, BR-10 · **Depends on:** US-OV-02, US-VE-02
 
 As the **head gardener (admin)**,
 I want **a harvest record for a chosen period that I can hand to the organic inspection**,
@@ -549,7 +565,7 @@ so that **the documentation is at least as good as the spreadsheet's**.
 3. The totals match US-OV-01 and US-OV-02 for the same period, and deleted weighings do not count.
 4. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request the harvest record through the API, *then* the request is rejected (403). Data from another organisation is never included (US-AU-04).
 
-**Note:** Content to be confirmed with the farm and the organic inspection.
+**Note:** Content to be confirmed with the farm and the organic inspection. Data is kept for at least five years (to be confirmed with the organic inspection).
 
 ### US-MO-01 Monthly statement per customer
 
@@ -567,7 +583,7 @@ so that **the bookkeeper gets a correct basis for the monthly invoice**.
 4. *Given* rounding, *then* amounts are rounded to øre as decided in BR-06, and the lines add up to the total.
 5. *Given* weighings with missing price in the month, *then* the statement shows a warning and the weighings with "Mangler pris", and I can set the price or mark them free there (US-VE-03).
 6. The organic certification number is shown on the statement (US-MD-05).
-7. Delivery fees are ticked per day with weighings on this page and shown as lines on the statement (US-PR-07).
+7. Delivery fees set in Vejning are shown as lines on the statement, and the admin can tick or untick the fee per day with weighings on this page (US-PR-07).
 8. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request a monthly statement through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-MO-02 Export the monthly statement
@@ -597,21 +613,24 @@ so that **the bookkeeper has less manual work**.
 1. Defined after the bookkeeper's format and accounting program are known.
 2. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to create or send an invoice through the API, *then* the request is rejected (403) (US-AU-04).
 
-### US-MO-04 Add manual lines to the monthly statement
+### US-MO-04 Register lines without a weighing
 
-**Area:** Monthly statement · **Priority:** Should · **Requirements:** Design round 4 · **Depends on:** US-MO-01
+**Area:** Monthly statement · **Priority:** Should · **Requirements:** F-MO-06 · **Depends on:** US-MO-01, US-VE-01
 
-As the **head gardener (admin)**,
-I want to **add lines for things that are not weighed to the monthly statement**,
-so that **everything the customer is invoiced for is on one statement**.
+As a **gardener**,
+I want to **note things that are not weighed, such as flowers, on the day in Vejning**,
+so that **everything the customer is invoiced for is on the monthly statement without having to remember it at the end of the month**.
 
 **Acceptance criteria**
 
-1. *Given* I am `ADMIN` and the March statement for "Restaurant B", *when* I add the line "Bucket of flowers" with quantity 3 and 200 kr. per piece, *then* it is shown with the amount 600 kr., and the statement's total includes it.
-2. *Given* a manual line, *when* I remove it, *then* it disappears, and the total no longer includes it.
-3. A manual line counts in kr. only, not in kg.
-4. *Given* a missing text, a quantity below 1 or a negative price per piece, *when* I save, *then* the line is rejected with a clear message.
-5. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to add or remove a manual line through the API, *then* the request is rejected (403). *Given* a customer or a manual line in another organisation, *when* I add a line for it or remove it by id, *then* the request answers 404, and manual lines from another organisation are never returned (US-AU-04).
+1. *Given* I am `GARDENER` in Vejning on 12 March, *when* I add a line without weighing for "Restaurant B" with the text "Bucket of flowers", quantity 3 and 200 kr. per piece, *then* it is saved with the date 12 March, it is shown on the March statement for "Restaurant B" with the amount 600 kr., and the statement's total includes it.
+2. *Given* I am `ADMIN` and the March statement for "Restaurant B", *when* I add a forgotten line with a date in March, *then* it is shown on the statement and counts in the total like a line from Vejning.
+3. *Given* lines without weighing on a statement, *then* each line shows whether it was registered in Vejning or added on the statement.
+4. *Given* a customer marked "not invoiced", *then* it cannot be chosen for a line without weighing, and the API rejects such a line.
+5. *Given* a line without weighing, *when* I change or remove it, *then* the statement shows the change, and a removed line no longer counts in the total.
+6. A line without weighing counts in kr. only, not in kg.
+7. *Given* a missing text, a quantity below 1 or a negative price per piece, *when* I save, *then* the line is rejected with a clear message.
+8. *Given* I am `KITCHEN`, *when* I try to add, change or remove a line without weighing through the API, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *then* I can add lines dated today or yesterday and change or remove lines from Vejning dated today or yesterday, and other requests are rejected (403). `ADMIN` can add, change and remove any line. The date of a line from Vejning is the day it was registered on the device, also when it is sent later from the offline queue (US-OF-02). *Given* a customer or a line in another organisation, *when* I add a line for it or change or remove it by id, *then* the request answers 404, and lines from another organisation are never returned (US-AU-04).
 
 ### US-IM-01 Import the 2026 spreadsheet data
 
@@ -752,7 +771,7 @@ so that **I can put my orders on days when the gardeners are not too busy**.
 
 1. *Given* orders from both restaurants, *when* I open the week, *then* the other kitchen's lines are clearly marked with its customer and cannot be edited.
 2. *Given* the other kitchen's order, *when* I try to change it, *then* it is not possible, and the API rejects it (403).
-3. At the top of each day, the number of order lines from both kitchens together is shown, so I can see how busy the day is without counting. A day with 10 order lines or more is marked as busy (the limit is preliminary and to be confirmed with the farm).
+3. At the top of each day, the number of things to harvest for both kitchens together is shown, e.g. "8 at høste", so I can see how busy the day is without counting. The number is the crops per kitchen that day: several containers of the same crop for the same kitchen count as one. *Given* "Restaurant A" orders 2 × "Crate" and 1 × "Half crate" of "Spinach" and "Restaurant B" orders 1 × "Crate" of "Spinach" on Tuesday, *then* "Spinach" counts as 2 on Tuesday. A day with 10 or more is marked as busy, and a bar shows the number and is full at 30.
 
 ### US-BE-03 Gardener registers an order for a kitchen
 
@@ -797,7 +816,7 @@ so that **nothing is lost when the mobile connection drops**.
 
 ### US-OF-02 Queue weighings and harvest marks offline
 
-**Area:** Offline · **Priority:** Should · **Requirements:** NFR Reliability · **Depends on:** US-OF-01, US-DH-01
+**Area:** Offline · **Priority:** Should · **Requirements:** NFR Reliability · **Depends on:** US-OF-01, US-DH-01, US-PR-07, US-MO-04
 
 As a **gardener** in the barn and the field,
 I want to **keep registering weighings and marking today's harvest without a connection**,
@@ -811,6 +830,8 @@ so that **I do not have to wait for the network**.
 4. *Given* my session expires while weighings are waiting, *when* I log in again, *then* they are still sent.
 5. *Given* no connection, *when* I mark an item in today's harvest as harvested or undo the mark, *then* it works, and the mark is shown as "waiting".
 6. *Given* the connection returns, *then* waiting marks are sent automatically, and each is applied once.
+7. *Given* no connection, *when* I add a line without weighing or turn the delivery fee switch on or off in Vejning, *then* it works, the entry is shown as "waiting", and it keeps the date it was registered on the device.
+8. *Given* the connection returns, *then* waiting lines and switch changes are sent automatically like weighings and harvest marks, each is applied once with the date it was registered on the device, also when it is sent the next day, and AC3 and AC4 apply to them as well.
 
 ### US-OF-03 Edit the harvest plan offline on a phone
 

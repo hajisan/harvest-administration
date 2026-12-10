@@ -58,6 +58,7 @@ Constraints from the field:
 | Bestillingslinje | Order line | A kitchen's order for one crop on one day. Also what is harvested and weighed against |
 | Dagens høst | Today's harvest | The day's order lines per customer, marked as harvested |
 | Levering | Delivery | A customer and a date with at least one weighing for the customer. Not registered separately |
+| Linje uden vejning | Unweighed line | A line for something that is not weighed, e.g. flowers: text, quantity and price per piece for a customer and a day. Registered in Vejning or added on the monthly statement |
 | Opgørelsesversion | Statement version | A sent, unchangeable snapshot of a monthly statement |
 
 Use these names consistently in code, UI and docs. The data model is in `docs/design/data-model.md`.
