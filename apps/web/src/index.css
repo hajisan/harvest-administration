@@ -81,6 +81,21 @@
   flex: 0 0 auto;
 }
 
+/*
+ * The phone header (PageHeader in the design system, "På telefon"): the title on line 1, never cut,
+ * and the context on line 2. The one-line rules above are for the wide header.
+ */
+.hv-pagehead-phone .hv-pagehead-title {
+  max-height: none;
+  overflow: visible;
+}
+
+.hv-pagehead-phone .hv-pagehead-title > h1,
+.hv-pagehead-phone .hv-pagehead-title > .hv-pagehead-context {
+  min-height: 0;
+  max-width: 100%;
+}
+
 .hv-period .app-period-year {
   min-width: 64px;
 }
@@ -676,4 +691,56 @@ button.hv-row {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-4);
   }
+}
+
+/* LineHeader on Høstliste and Priser: a neutral disc, never green (LineHeader in the design system). */
+.app-disc-neutral {
+  background: var(--surface-variant);
+  color: var(--on-surface);
+}
+
+/* Values shown as text, e.g. in a closed week: the label as on a Field, the value under it. */
+.app-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: 0;
+}
+
+.app-facts div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.app-facts dt {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.app-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Høstliste: the organic certification number under the page header (PageHeader in the design system). */
+.app-pagehead-cert {
+  margin: calc(-1 * var(--space-2)) var(--space-4) var(--space-3) var(--space-5);
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+}
+
+/* The empty state's one action, with the failure banner over it when creating failed. */
+.app-empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.hv-pagehead-phone + .app-pagehead-cert {
+  margin: var(--space-3) var(--space-4);
 }

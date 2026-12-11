@@ -86,3 +86,12 @@ function daysBetween(from: Day, to: Day): number {
 function utc(day: Day): Date {
   return new Date(Date.UTC(day.year, day.month - 1, day.day))
 }
+
+/** The ISO week a number of weeks before or after, also across the new year. */
+export function shiftWeek(
+  weekYear: number,
+  week: number,
+  weeks: number,
+): { weekYear: number; week: number } {
+  return isoWeekOf(addDays(daysOfWeek(weekYear, week).monday, weeks * 7))
+}

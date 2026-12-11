@@ -263,6 +263,7 @@ async function expectPage(path: string, heading: string) {
 const headingOf: Record<ProtectedPath, string> = {
   [paths.changePassword]: 'Vælg din egen adgangskode',
   [paths.gardener]: 'Dagens høst',
+  [paths.harvestPlan]: 'Høstliste',
   [paths.kitchen]: 'Bestilling',
   [paths.prices]: 'Priser',
   [paths.admin]: 'Brugere',
@@ -302,6 +303,7 @@ describe('page access per role (US-AU-04, #84)', () => {
    */
   const whoMayOpen: Record<Exclude<ProtectedPath, typeof paths.changePassword>, string[]> = {
     [paths.gardener]: ['GARDENER'],
+    [paths.harvestPlan]: ['GARDENER'],
     [paths.kitchen]: ['KITCHEN'],
     // US-PR-01 AC6: gardeners read the price list, administrators also change it.
     [paths.prices]: ['GARDENER', 'ADMIN'],

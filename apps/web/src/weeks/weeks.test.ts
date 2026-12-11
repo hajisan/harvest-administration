@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseWeek, parseWeeks } from './weeks'
+import { parseWeek, parseWeeks, shiftWeek } from './weeks'
 
 describe('expected weeks (US-MD-01)', () => {
   it('reads weeks 30–48', () => {
@@ -43,5 +43,18 @@ describe('one ISO week (US-PR-01)', () => {
 
   it.each(['', '0', '54', '2.5', 'uge 20'])('rejects %s', (text) => {
     expect(parseWeek(text)).toBeNull()
+  })
+})
+
+describe('neighbouring weeks (US-HL-01)', () => {
+  it('moves one week within a year', () => {
+    expect(shiftWeek(2026, 50, -1)).toEqual({ weekYear: 2026, week: 49 })
+    expect(shiftWeek(2026, 50, 1)).toEqual({ weekYear: 2026, week: 51 })
+  })
+
+  it('moves across the new year, also from a year with 53 weeks', () => {
+    expect(shiftWeek(2026, 53, 1)).toEqual({ weekYear: 2027, week: 1 })
+    expect(shiftWeek(2027, 1, -1)).toEqual({ weekYear: 2026, week: 53 })
+    expect(shiftWeek(2027, 52, 1)).toEqual({ weekYear: 2028, week: 1 })
   })
 })

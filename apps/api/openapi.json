@@ -108,6 +108,28 @@
         "required" : [ "icon", "id", "name", "tareGrams" ],
         "type" : "object"
       },
+      "CreateHarvestPlanRequest" : {
+        "properties" : {
+          "isoWeek" : {
+            "description" : "ISO 8601 week. Week 53 only in years that have it.",
+            "example" : 50,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "isoYear" : {
+            "description" : "ISO 8601 year of the week.",
+            "example" : 2026,
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "isoWeek", "isoYear" ],
+        "type" : "object"
+      },
       "CreateUserRequest" : {
         "properties" : {
           "email" : {
@@ -374,6 +396,113 @@
           }
         },
         "required" : [ "archived", "id", "invoiced", "name" ],
+        "type" : "object"
+      },
+      "HarvestPlanItemResponse" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers. Missing when the item has no quantity.",
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container of the quantity. Missing when the item has no quantity.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "id", "status" ],
+        "type" : "object"
+      },
+      "HarvestPlanResponse" : {
+        "properties" : {
+          "closed" : {
+            "description" : "The week is over, so the plan is read-only.",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isoWeek" : {
+            "description" : "ISO 8601 week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "isoYear" : {
+            "description" : "ISO 8601 year of the week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestPlanItemResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "closed", "id", "isoWeek", "isoYear", "items" ],
+        "type" : "object"
+      },
+      "HarvestPlanSummaryResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isoWeek" : {
+            "description" : "ISO 8601 week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "isoYear" : {
+            "description" : "ISO 8601 year of the week.",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "isoWeek", "isoYear" ],
+        "type" : "object"
+      },
+      "HarvestPlanWeekResponse" : {
+        "properties" : {
+          "closed" : {
+            "description" : "The week is over: no plan can be created or changed.",
+            "type" : "boolean"
+          },
+          "isoWeek" : {
+            "description" : "ISO 8601 week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "isoYear" : {
+            "description" : "ISO 8601 year of the week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "plan" : {
+            "$ref" : "#/components/schemas/HarvestPlanResponse",
+            "description" : "The week's plan. Missing when the week has none."
+          },
+          "previousWeekHasPlan" : {
+            "description" : "A new plan for the week would copy the week before.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "closed", "isoWeek", "isoYear", "previousWeekHasPlan" ],
         "type" : "object"
       },
       "LinkCustomerRequest" : {
@@ -1747,6 +1876,185 @@
         },
         "summary" : "Make an archived customer available again",
         "tags" : [ "Customers" ]
+      }
+    },
+    "/api/v1/harvest-plans" : {
+      "get" : {
+        "operationId" : "listHarvestPlans",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/HarvestPlanSummaryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "Harvest plans in the user's organisation, the newest week first",
+        "tags" : [ "Harvest plans" ]
+      },
+      "post" : {
+        "description" : "A copy of the week before: the same crops, statuses and quantities, without archived crops. Empty if the week before has no plan.",
+        "operationId" : "createHarvestPlan",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateHarvestPlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestPlanResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or the week does not exist in the year."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The week already has a plan, or the week is closed."
+          }
+        },
+        "summary" : "Create a week's harvest plan",
+        "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/harvest-plans/weeks/{isoYear}/{isoWeek}" : {
+      "get" : {
+        "description" : "Says whether the week is closed and whether a new plan would copy the week before.",
+        "operationId" : "getHarvestPlanWeek",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "isoYear",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "isoWeek",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestPlanWeekResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The week does not exist in the year."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          }
+        },
+        "summary" : "An ISO week with its harvest plan, if it has one",
+        "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/harvest-plans/{id}" : {
+      "get" : {
+        "operationId" : "getHarvestPlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestPlanResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "The user has no role yet."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan in the organisation."
+          }
+        },
+        "summary" : "One harvest plan with its items",
+        "tags" : [ "Harvest plans" ]
       }
     },
     "/api/v1/organisation" : {

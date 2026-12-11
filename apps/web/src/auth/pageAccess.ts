@@ -18,6 +18,8 @@ export type PageAccess = Role | readonly Role[] | 'everyone' | 'no-role'
 export const pageAccess: Record<ProtectedPath, PageAccess> = {
   [paths.changePassword]: 'everyone',
   [paths.gardener]: 'GARDENER',
+  // Only gardeners create harvest plans. Kitchens see the plan on the order page (US-BE-01).
+  [paths.harvestPlan]: 'GARDENER',
   [paths.kitchen]: 'KITCHEN',
   // Gardeners read the price list, only administrators change it (US-PR-01 AC6).
   [paths.prices]: ['GARDENER', 'ADMIN'],

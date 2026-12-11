@@ -74,7 +74,7 @@ describe('organisation settings (US-MD-05)', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Økologinummeret er gemt')
     expect(api.changeOrganicCertNumber).toHaveBeenCalledWith(FICTIONAL_NUMBER)
-    expect(within(form).getByText(`Økologinummer: ${FICTIONAL_NUMBER}`)).toBeInTheDocument()
+    expect(within(form).getByText(`Økologinummer ${FICTIONAL_NUMBER}`)).toBeInTheDocument()
   })
 
   it('AC1: the stored number is filled in when the page opens', async () => {
@@ -93,7 +93,7 @@ describe('organisation settings (US-MD-05)', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Gem økologinummer' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Økologinummeret er fjernet')
-    expect(within(form).queryByText(/^Økologinummer:/)).not.toBeInTheDocument()
+    expect(within(form).queryByText(/^Økologinummer .+/)).not.toBeInTheDocument()
   })
 
   it('a rejected number shows why and keeps what was typed', async () => {
