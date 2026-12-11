@@ -15,7 +15,7 @@ export function GardenerStartPage() {
 export function KitchenStartPage() {
   return (
     <main>
-      <h1>Bestillinger</h1>
+      <h1>Bestilling</h1>
       <p>Her kommer jeres bestillinger og prislisten.</p>
     </main>
   )

@@ -1,12 +1,7 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color: #1d1d1b;
-  background: #ffffff;
-}
-
-body {
-  margin: 0;
-}
+/*
+ * App-level layout, and the page styles that predate the design system until the pages use the
+ * hv- components in styles/components.css. Colours come from styles/tokens.css only.
+ */
 
 main {
   padding: 1.5rem;
@@ -44,12 +39,12 @@ main {
   font-weight: 400;
   min-height: 3rem;
   padding: 0 0.75rem;
-  border: 1px solid #8a8a85;
+  border: 1px solid var(--outline);
   border-radius: 0.5rem;
 }
 
 .field input:focus-visible {
-  outline: 3px solid #2f5d3a;
+  outline: 3px solid var(--primary);
   outline-offset: 1px;
 }
 
@@ -59,18 +54,18 @@ main {
   font-weight: 600;
   min-height: 3rem;
   padding: 0 1.25rem;
-  border: 1px solid #2f5d3a;
+  border: 1px solid var(--primary);
   border-radius: 0.5rem;
-  background: #ffffff;
-  color: #2f5d3a;
+  background: var(--surface);
+  color: var(--primary);
   cursor: pointer;
   flex-shrink: 0;
   white-space: nowrap;
 }
 
 .button-primary {
-  background: #2f5d3a;
-  color: #ffffff;
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .button:disabled {
@@ -82,70 +77,14 @@ main {
   margin: 0;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
-  background: #f6dada;
-}
-
-.app-header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid #dddddd;
-}
-
-.app-name {
-  font-weight: 700;
-}
-
-.user-name {
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* On phones the user's name matters more than the app name, which is on the login page anyway. */
-@media (max-width: 30rem) {
-  .app-name {
-    display: none;
-  }
-
-  .user-name {
-    margin-left: 0;
-    margin-right: auto;
-  }
-}
-
-/* Links between the pages of a user with several roles. Own row, and wraps on narrow phones. */
-.app-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  padding: 0.5rem 1.5rem;
-  border-bottom: 1px solid #dddddd;
-}
-
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 3rem;
-  padding: 0 1rem;
-  border-radius: 0.5rem;
-  color: #2f5d3a;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.nav-link.active {
-  background: #e3ede5;
+  background: var(--error-container);
 }
 
 .notice {
   margin: 0;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
-  background: #fbf1d4;
+  background: var(--warning-container);
 }
 
 .login .notice {
@@ -171,7 +110,7 @@ main {
 .panel {
   margin-bottom: 1.5rem;
   padding: 1.25rem;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--divider);
   border-radius: 0.75rem;
 }
 
@@ -181,7 +120,7 @@ main {
 
 .field small {
   font-weight: 400;
-  color: #55554f;
+  color: var(--on-surface-variant);
 }
 
 .choices {
@@ -205,7 +144,7 @@ main {
   gap: 0.625rem;
   min-height: 3rem;
   padding: 0 1rem;
-  border: 1px solid #8a8a85;
+  border: 1px solid var(--outline);
   border-radius: 0.5rem;
   cursor: pointer;
 }
@@ -214,12 +153,12 @@ main {
   width: 1.375rem;
   height: 1.375rem;
   margin: 0;
-  accent-color: #2f5d3a;
+  accent-color: var(--primary);
 }
 
 .choice:has(input:checked) {
-  border-color: #2f5d3a;
-  background: #e3ede5;
+  border-color: var(--primary);
+  background: var(--primary-container);
 }
 
 .choice:has(input:disabled) {
@@ -234,9 +173,9 @@ main {
 }
 
 .button-danger {
-  border-color: #9b2c2c;
-  background: #9b2c2c;
-  color: #ffffff;
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--on-primary);
 }
 
 .user-list {
@@ -253,12 +192,12 @@ main {
   flex-direction: column;
   gap: 0.875rem;
   padding: 1rem;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--divider);
   border-radius: 0.75rem;
 }
 
 .user-card-inactive {
-  background: #f4f4f2;
+  background: var(--surface-variant);
 }
 
 .user-summary {
@@ -269,7 +208,7 @@ main {
 
 .user-email {
   overflow-wrap: anywhere;
-  color: #55554f;
+  color: var(--on-surface-variant);
 }
 
 .tags {
@@ -282,23 +221,16 @@ main {
 .tag {
   padding: 0.125rem 0.625rem;
   border-radius: 999px;
-  background: #e3ede5;
+  background: var(--primary-container);
   font-size: 0.875rem;
 }
 
 .tag-temporary {
-  background: #fbf1d4;
+  background: var(--warning-container);
 }
 
 .tag-inactive {
-  background: #e4e4e0;
-}
-
-.sub-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  margin-bottom: 1.5rem;
+  background: var(--surface-variant);
 }
 
 .input-with-unit {
@@ -325,7 +257,7 @@ main {
   align-items: center;
   gap: 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--divider);
   border-radius: 0.75rem;
 }
 
@@ -344,9 +276,9 @@ main {
   justify-content: center;
   width: 4rem;
   height: 3rem;
-  border: 1px dashed #8a8a85;
+  border: 1px dashed var(--outline);
   border-radius: 0.5rem;
-  background: #f4f4f2;
+  background: var(--surface-variant);
   font-size: 0.75rem;
   font-weight: 600;
   text-align: center;
@@ -360,7 +292,7 @@ main {
 .field select {
   /* Safari ignores the height of native select boxes, so they would be smaller touch targets. */
   appearance: none;
-  background: #ffffff
+  background: var(--surface)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f1f1c' stroke-width='2'/%3E%3C/svg%3E")
     no-repeat right 0.875rem center;
   font: inherit;
@@ -368,12 +300,12 @@ main {
   font-weight: 400;
   min-height: 3rem;
   padding: 0 2.5rem 0 0.75rem;
-  border: 1px solid #8a8a85;
+  border: 1px solid var(--outline);
   border-radius: 0.5rem;
 }
 
 .field select:focus-visible {
-  outline: 3px solid #2f5d3a;
+  outline: 3px solid var(--primary);
   outline-offset: 1px;
 }
 
@@ -390,7 +322,7 @@ main {
 .choices small {
   flex-basis: 100%;
   font-weight: 400;
-  color: #55554f;
+  color: var(--on-surface-variant);
 }
 
 .crop-group h3 {
@@ -407,7 +339,7 @@ main {
 }
 
 .crop-card-archived {
-  background: #f4f4f2;
+  background: var(--surface-variant);
 }
 
 .archived-toggle {
@@ -452,12 +384,12 @@ main {
   gap: 1rem;
   min-height: 3rem;
   padding: 0.25rem 0.25rem 0.25rem 1rem;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--divider);
   border-radius: 0.75rem;
 }
 
 .kitchen-link {
-  color: #2f5d3a;
+  color: var(--primary);
   font-weight: 600;
 }
 
@@ -466,8 +398,8 @@ main {
   align-self: flex-start;
   padding: 0.125rem 0.625rem;
   border-radius: 0.375rem;
-  background: #fbf1d4;
-  color: #6b4a00;
+  background: var(--warning-container);
+  color: var(--warning);
 }
 
 .year-stepper {
@@ -483,7 +415,7 @@ main {
 }
 
 .season-period {
-  color: #55554f;
+  color: var(--on-surface-variant);
 }
 
 .cert-number {
@@ -531,9 +463,9 @@ main.prices-page {
   width: 100%;
   min-height: 3rem;
   padding: 0.5rem 1rem;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--divider);
   border-radius: 0.75rem;
-  background: #ffffff;
+  background: var(--surface);
   color: inherit;
   font: inherit;
   font-size: 1rem;
@@ -542,13 +474,13 @@ main.prices-page {
 }
 
 .price-crop span {
-  color: #55554f;
+  color: var(--on-surface-variant);
   white-space: nowrap;
 }
 
 .price-crop[aria-pressed='true'] {
-  border-color: #2f5d3a;
-  background: #e3ede5;
+  border-color: var(--primary);
+  background: var(--primary-container);
 }
 
 .price-detail h2 {
@@ -594,12 +526,12 @@ main.prices-page {
   align-items: center;
   gap: 0.75rem 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--divider);
   border-radius: 0.75rem;
 }
 
 .price-period-current {
-  border-color: #2f5d3a;
+  border-color: var(--primary);
 }
 
 /* On a phone the buttons move below the text instead of squeezing it. */
@@ -611,7 +543,7 @@ main.prices-page {
 }
 
 .price-period-summary small {
-  color: #55554f;
+  color: var(--on-surface-variant);
 }
 
 .price-period .name-form {
@@ -629,7 +561,7 @@ main.prices-page {
 }
 
 .price-hint {
-  color: #55554f;
+  color: var(--on-surface-variant);
 }
 
 /* On a phone the list and the chosen crop are shown one at a time. */
@@ -646,5 +578,124 @@ main.prices-page {
   .back-to-crops {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/* App shell (docs/design/navigation.md): top bar, bottom navigation on phones, settings layout. */
+
+.app-shell-with-bottomnav {
+  /* Room for the fixed bottom navigation, so it never covers the last content. */
+  padding-bottom: calc(60px + var(--space-4) + env(safe-area-inset-bottom));
+}
+
+.hv-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+
+/* A long farm name is shortened instead of pushing the tabs and the profile out of the bar. */
+.hv-brand {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone the tabs are at the bottom, so nothing in the middle pushes the end to the right. */
+.hv-topbar-end {
+  margin-left: auto;
+}
+
+/* The gear stands on the overlay while settings are open (TopBar in the design system). */
+.hv-topbar .hv-icon-btn-quiet[aria-current='page'] {
+  background: var(--on-primary-overlay);
+}
+
+.app-shell-banner {
+  padding: var(--space-4) var(--space-6) 0;
+}
+
+.app-bottomnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+}
+
+.app-profile {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.app-profile .hv-pmenu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
+  max-width: calc(100vw - 2 * var(--space-4));
+}
+
+.app-profile-who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-profile-who span {
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+
+/* Menu items are buttons when they act rather than navigate, e.g. "Log ud". Same look as links. */
+.hv-pmenu button[role='menuitem'] {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-surface);
+  font-weight: 600;
+  font-size: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hv-pmenu button[role='menuitem']:active {
+  background: var(--surface-variant);
+}
+
+.app-settings {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  padding: var(--space-5) var(--space-6);
+  max-width: var(--content-max);
+}
+
+.app-settings-content {
+  padding: 0;
+  max-width: 40rem;
+}
+
+.app-setmenu h1 {
+  margin: 6px 12px;
+}
+
+@media (max-width: 899px) {
+  .app-settings {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
   }
 }

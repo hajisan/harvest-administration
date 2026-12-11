@@ -64,7 +64,7 @@ export default function App({
         <Route element={<RequireLogin />}>
           {page(paths.changePassword, <ChangePasswordPage />)}
           <Route element={<RequireOwnPassword />}>
-            <Route element={<AppLayout />}>
+            <Route element={<AppLayout organisationApi={organisationApi} />}>
               {page(paths.gardener, <GardenerStartPage />)}
               {page(paths.kitchen, <KitchenStartPage />)}
               {page(

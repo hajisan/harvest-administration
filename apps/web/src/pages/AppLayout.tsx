@@ -1,25 +1,45 @@
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { WifiOff } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Outlet } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { mayOpen, type ProtectedPath } from '../auth/pageAccess'
-import { paths } from '../auth/startPage'
+import {
+  organisationApi as defaultOrganisationApi,
+  type OrganisationApi,
+} from '../organisation/organisationApi'
+import { BottomNav } from '../shell/BottomNav'
+import { phoneTabsFor, tabsFor } from '../shell/tabs'
+import { TopBar } from '../shell/TopBar'
+import { useIsPhone } from '../shell/useIsPhone'
+import { Banner } from '../ui/Banner'
 
-/** The pages in the menu, in the order they are shown. Who sees each one follows `pageAccess`. */
-const sections: { path: ProtectedPath; label: string }[] = [
-  { path: paths.gardener, label: 'Dagens høst' },
-  { path: paths.kitchen, label: 'Bestillinger' },
-  { path: paths.prices, label: 'Priser' },
-  { path: paths.admin, label: 'Administration' },
-]
+interface Props {
+  /** Replaced in tests. */
+  organisationApi?: OrganisationApi
+}
 
 /**
- * Header with the user's name and a logout button around every page behind login. Users with
- * more than one role (e.g. gardener and administrator) get links between their pages.
+ * The app shell around every page behind login (docs/design/navigation.md): the top bar with the
+ * farm's name, the tabs of the user's roles on an iPad, and the bottom navigation on a phone.
  */
-export function AppLayout() {
+export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
   const { user, logOut } = useAuth()
+  const isPhone = useIsPhone()
+  const [organisationName, setOrganisationName] = useState('')
   const [logoutFailed, setLogoutFailed] = useState(false)
-  const mySections = sections.filter((section) => user && mayOpen(section.path, user.roles))
+
+  useEffect(() => {
+    let current = true
+    organisationApi.own().then((result) => {
+      // The name only labels the top bar. Without it every page still works, so a failed read
+      // leaves the space empty instead of covering the page with an error.
+      if (current && result.ok) setOrganisationName(result.value.name)
+    })
+    return () => {
+      current = false
+    }
+  }, [organisationApi])
+
+  if (!user) return null
 
   async function handleLogout() {
     setLogoutFailed(false)
@@ -31,30 +51,28 @@ export function AppLayout() {
     }
   }
 
+  const phoneTabs = phoneTabsFor(user.roles)
   return (
-    <>
-      <header className="app-header">
-        <span className="app-name">Høstadministration</span>
-        <span className="user-name">{user?.name}</span>
-        <button type="button" className="button" onClick={handleLogout}>
-          Log ud
-        </button>
-      </header>
-      {mySections.length > 1 && (
-        <nav className="app-nav" aria-label="Sider">
-          {mySections.map((section) => (
-            <NavLink key={section.path} to={section.path} className="nav-link">
-              {section.label}
-            </NavLink>
-          ))}
-        </nav>
-      )}
+    <div
+      className={
+        isPhone && phoneTabs.length > 0 ? 'app-shell app-shell-with-bottomnav' : 'app-shell'
+      }
+    >
+      <TopBar
+        user={user}
+        organisationName={organisationName}
+        tabs={isPhone ? [] : tabsFor(user.roles)}
+        onLogOut={handleLogout}
+      />
       {logoutFailed && (
-        <p role="alert" className="alert">
-          Du blev ikke logget ud, fordi der ikke er forbindelse til serveren. Prøv igen.
-        </p>
+        <div className="app-shell-banner">
+          <Banner tone="danger" icon={WifiOff}>
+            Du blev ikke logget ud, fordi der ikke er forbindelse til serveren. Prøv igen.
+          </Banner>
+        </div>
       )}
       <Outlet />
-    </>
+      {isPhone && phoneTabs.length > 0 && <BottomNav tabs={phoneTabs} />}
+    </div>
   )
 }

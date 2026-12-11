@@ -135,7 +135,7 @@ describe('crops (US-MD-01)', () => {
     })
     const group = screen.getByRole('region', { name: 'Kål' })
     const card = within(group).getByRole('listitem', { name: 'Grønkål, Red Russian' })
-    expect(within(card).getByText('Korsblomstfamilien · Uge 30–48')).toBeInTheDocument()
+    expect(within(card).getByText('Korsblomstfamilien, Uge 30–48')).toBeInTheDocument()
   })
 
   it('AC1: the week fields open the numeric keyboard', async () => {

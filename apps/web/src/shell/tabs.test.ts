@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import type { Role } from '../auth/authApi'
+import { phoneTabsFor, tabsFor } from './tabs'
+
+function labels(tabs: { label: string }[]) {
+  return tabs.map((tab) => tab.label)
+}
+
+describe('tabs on an iPad', () => {
+  it.each<[Role[], string[]]>([
+    [['GARDENER'], ['Dagens høst', 'Priser']],
+    [['KITCHEN'], ['Bestilling']],
+    [['ADMIN'], ['Priser']],
+    [
+      ['GARDENER', 'ADMIN'],
+      ['Dagens høst', 'Priser'],
+    ],
+    [
+      ['KITCHEN', 'ADMIN'],
+      ['Bestilling', 'Priser'],
+    ],
+    [[], []],
+  ])('%j sees %j', (roles, expected) => {
+    expect(labels(tabsFor(roles))).toEqual(expected)
+  })
+})
+
+describe('tabs on a phone', () => {
+  it.each<[Role[], string[]]>([
+    [['GARDENER'], ['Dagens høst', 'Priser']],
+    [
+      ['GARDENER', 'ADMIN'],
+      ['Dagens høst', 'Priser'],
+    ],
+    [
+      ['GARDENER', 'KITCHEN', 'ADMIN'],
+      ['Dagens høst', 'Priser'],
+    ],
+    [['KITCHEN'], ['Bestilling']],
+    [['KITCHEN', 'ADMIN'], ['Bestilling']],
+    [['ADMIN'], ['Priser']],
+    [[], []],
+  ])('%j sees only one role’s tabs: %j', (roles, expected) => {
+    expect(labels(phoneTabsFor(roles))).toEqual(expected)
+  })
+})

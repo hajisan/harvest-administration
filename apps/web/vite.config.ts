@@ -11,12 +11,15 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // The fonts are part of the app, so the app reads the same offline (design system, Typography).
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,woff2}'] },
       manifest: {
         name: 'Harvest administration',
         short_name: 'Harvest',
         lang: 'da',
         display: 'standalone',
-        theme_color: '#2f5d3a',
+        // The manifest cannot read CSS variables: this is --primary (skov 700) from styles/tokens.css.
+        theme_color: '#345f3d',
         background_color: '#ffffff',
         icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
       },

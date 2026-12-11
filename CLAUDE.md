@@ -88,6 +88,24 @@ The backend is packaged by feature, as decided in [ADR-0009](docs/adr/0009-backe
 - `common` holds what every feature shares: `OrganisationOwnedEntity`, `NotFoundException`, `ConflictException`, `InvalidValueException` and the one `ApiExceptionHandler`. Throw these instead of adding local `@ExceptionHandler` methods.
 - `ArchitectureTests` checks the rules in `./mvnw verify`. Ask before changing a rule or adding an exception.
 
+## Design system (web)
+
+The look of the web app comes from the project's design system. Its source (styleguide, component previews) lives outside this repository. What the app uses is copied in:
+
+- `apps/web/src/styles/tokens.css`: every colour role, palette step, spacing, radius, size and font. The customer palette is `--customer-<key>` (`blaabaer`, `kobber`, `hindbaer` ...), with `-soft`, `-ink` and `--on-customer-<key>`.
+- `apps/web/src/styles/components.css`: the design system's component classes with the prefix `hv-` (`hv-btn`, `hv-topbar`, `hv-banner` ...). Keep it a copy: app-specific layout and additions go in `apps/web/src/index.css`.
+- `apps/web/src/styles/fonts/`: Atkinson Hyperlegible Next and Bitter as woff2 with their OFL licences, self-hosted so the app works offline.
+- `apps/web/src/ui/`: small React components that wrap the `hv-` classes (`Icon`, `Banner` ...). `apps/web/src/shell/`: the top bar, bottom navigation, profile menu and settings menu.
+- Icons are Lucide via `lucide-react`, drawn with `Icon` (1.75 stroke, `icon-md`). Use the icon the design system assigns to a meaning. Never characters such as ‹ › ⋯ as icons.
+- Tabs live in `apps/web/src/shell/tabs.ts` and settings pages in `apps/web/src/shell/settings.ts`: a story adds its page there with one line. Who sees it follows `pageAccess`.
+- Texts and dates follow `docs/design/ui-text.md`. Dates and weeks are written with `apps/web/src/weeks/dateText.ts`.
+
+Rules:
+
+- **Tokens only.** Components, pages and `index.css` use the role variables (`var(--primary)`, `var(--on-surface)`), never hex values, `rgb()` or palette steps where a role exists. `apps/web/src/designRules.test.ts` fails on a colour value outside `tokens.css` and on the middle dot.
+- **Ask before inventing.** Anything visual that the design system does not describe (a new colour, icon, component or layout) needs my answer before it is built. Do not make it up.
+- Build a component only when a page uses it.
+
 ## Build, test and run
 
 Requires Java 21, Node.js 22 and a running Docker daemon (Testcontainers). Base package: `dk.harvestadmin`, with sub-packages per domain (`dk.harvestadmin.auth`, `dk.harvestadmin.weighing`, `dk.harvestadmin.prices` ...), not per layer.

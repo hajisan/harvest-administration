@@ -194,7 +194,7 @@ describe('user administration (US-AU-02)', () => {
     const usersApi = fakeUsersApi()
     renderAdmin(usersApi, fakeAuthApi({ ...me, roles: ['KITCHEN'] }))
 
-    expect(await screen.findByRole('heading', { name: 'Bestillinger' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bestilling' })).toBeInTheDocument()
     expect(usersApi.list).not.toHaveBeenCalled()
   })
 
@@ -347,32 +347,40 @@ describe('password reset (US-AU-03)', () => {
 })
 
 describe('navigation between pages', () => {
-  it('a gardener who is also admin gets a link to administration', async () => {
+  it('a gardener who is also admin reaches the users from the gear and the settings menu', async () => {
     renderAdmin(fakeUsersApi(), fakeAuthApi(), '/gartner')
 
-    const nav = await screen.findByRole('navigation', { name: 'Sider' })
-    fireEvent.click(within(nav).getByRole('link', { name: 'Administration' }))
-
-    expect(await screen.findByRole('heading', { name: 'Brugere' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Indstillinger' })).toHaveAttribute(
+      'href',
+      '/admin/afgroeder',
+    )
+    const tabs = screen.getByRole('navigation', { name: 'Skærme' })
+    expect(within(tabs).queryByRole('link', { name: 'Brugere' })).not.toBeInTheDocument()
   })
 
-  it('a user with only one page gets no navigation', async () => {
-    // A gardener also has the price list (US-PR-01 AC6), so a kitchen user is the one-page role.
+  it('a kitchen user gets only the order tab and no gear', async () => {
     renderAdmin(fakeUsersApi(), fakeAuthApi({ ...me, roles: ['KITCHEN'] }), '/koekken')
 
-    expect(await screen.findByRole('heading', { name: 'Bestillinger' })).toBeInTheDocument()
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bestilling' })).toBeInTheDocument()
+    const tabs = screen.getByRole('navigation', { name: 'Skærme' })
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Bestilling'])
+    expect(screen.queryByRole('link', { name: 'Indstillinger' })).not.toBeInTheDocument()
   })
 
-  it('a gardener without admin gets links to their harvest and the price list', async () => {
+  it('a gardener without admin gets tabs for their harvest and the price list, and no gear', async () => {
     renderAdmin(fakeUsersApi(), fakeAuthApi({ ...me, roles: ['GARDENER'] }), '/gartner')
 
-    const nav = await screen.findByRole('navigation', { name: 'Sider' })
+    const tabs = await screen.findByRole('navigation', { name: 'Skærme' })
     expect(
-      within(nav)
+      within(tabs)
         .getAllByRole('link')
         .map((link) => link.textContent),
     ).toEqual(['Dagens høst', 'Priser'])
+    expect(screen.queryByRole('link', { name: 'Indstillinger' })).not.toBeInTheDocument()
   })
 })
 
