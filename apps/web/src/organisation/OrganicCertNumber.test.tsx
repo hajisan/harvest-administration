@@ -6,7 +6,7 @@ describe('organic certification number on documents (US-MD-05)', () => {
   it('AC1: shows the number the administrator entered', () => {
     render(<OrganicCertNumber number="DK-ØKO-000" />)
 
-    expect(screen.getByText('Økologinummer: DK-ØKO-000')).toBeInTheDocument()
+    expect(screen.getByText('Økologinummer DK-ØKO-000')).toBeInTheDocument()
   })
 
   it('AC1: shows nothing while the farm has no number', () => {

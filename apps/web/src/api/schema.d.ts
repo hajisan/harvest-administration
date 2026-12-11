@@ -344,6 +344,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/harvest-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Harvest plans in the user's organisation, the newest week first */
+        get: operations["listHarvestPlans"];
+        put?: never;
+        /**
+         * Create a week's harvest plan
+         * @description A copy of the week before: the same crops, statuses and quantities, without archived crops. Empty if the week before has no plan.
+         */
+        post: operations["createHarvestPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/weeks/{isoYear}/{isoWeek}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An ISO week with its harvest plan, if it has one
+         * @description Says whether the week is closed and whether a new plan would copy the week before.
+         */
+        get: operations["getHarvestPlanWeek"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One harvest plan with its items */
+        get: operations["getHarvestPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organisation": {
         parameters: {
             query?: never;
@@ -588,6 +646,20 @@ export interface components {
              */
             tareGrams: number;
         };
+        CreateHarvestPlanRequest: {
+            /**
+             * Format: int32
+             * @description ISO 8601 week. Week 53 only in years that have it.
+             * @example 50
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             * @example 2026
+             */
+            isoYear: number;
+        };
         CreateUserRequest: {
             /** Format: email */
             email: string;
@@ -720,6 +792,74 @@ export interface components {
             /** @description Gets a monthly statement to invoice from. */
             invoiced: boolean;
             name: string;
+        };
+        HarvestPlanItemResponse: {
+            /**
+             * Format: int32
+             * @description Number of containers. Missing when the item has no quantity.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container of the quantity. Missing when the item has no quantity.
+             */
+            containerId?: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        HarvestPlanResponse: {
+            /** @description The week is over, so the plan is read-only. */
+            closed: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+            items: components["schemas"]["HarvestPlanItemResponse"][];
+        };
+        HarvestPlanSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+        };
+        HarvestPlanWeekResponse: {
+            /** @description The week is over: no plan can be created or changed. */
+            closed: boolean;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+            /** @description The week's plan. Missing when the week has none. */
+            plan?: components["schemas"]["HarvestPlanResponse"];
+            /** @description A new plan for the week would copy the week before. */
+            previousWeekHasPlan: boolean;
         };
         LinkCustomerRequest: {
             /** Format: uuid */
@@ -1994,6 +2134,187 @@ export interface operations {
                 content?: never;
             };
             /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listHarvestPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanSummaryResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createHarvestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHarvestPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The week already has a plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getHarvestPlanWeek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                isoYear: number;
+                isoWeek: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanWeekResponse"];
+                };
+            };
+            /** @description The week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getHarvestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan in the organisation. */
             404: {
                 headers: {
                     [name: string]: unknown;

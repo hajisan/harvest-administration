@@ -10,16 +10,21 @@ interface Props {
   context?: ReactNode
   /** At most two actions, so the header keeps its height. */
   actions?: ReactNode
+  /**
+   * The phone header: title on line 1, context on line 2, at most two icon buttons
+   * (PageHeader in the design system, "På telefon").
+   */
+  phone?: boolean
 }
 
 /** The header at the top of every screen: stalks, the screen's name, its context and actions. */
-export function PageHeader({ title, level = 1, id, context, actions }: Props) {
+export function PageHeader({ title, level = 1, id, context, actions, phone = false }: Props) {
   const Heading = level === 1 ? 'h1' : 'h2'
   const heading = useRef<HTMLHeadingElement>(null)
   const cut = useIsCut(heading)
   return (
     // A div, not a header: the top bar is the page's only banner landmark.
-    <div className="hv-pagehead">
+    <div className={phone ? 'hv-pagehead hv-pagehead-phone' : 'hv-pagehead'}>
       <Stalks />
       <div className="hv-pagehead-title">
         <Heading id={id} ref={heading} title={cut ? title : undefined}>

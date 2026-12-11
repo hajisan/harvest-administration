@@ -396,7 +396,7 @@ describe('navigation between pages', () => {
       within(tabs)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Dagens høst', 'Priser'])
+    ).toEqual(['Høstliste', 'Dagens høst', 'Priser'])
     expect(screen.queryByRole('link', { name: 'Indstillinger' })).not.toBeInTheDocument()
   })
 })

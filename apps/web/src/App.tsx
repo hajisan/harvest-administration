@@ -15,6 +15,7 @@ import { ContainersPage } from './pages/ContainersPage'
 import { CropGroupsPage } from './pages/CropGroupsPage'
 import { CropsPage } from './pages/CropsPage'
 import { CustomersPage } from './pages/CustomersPage'
+import { HarvestPlanPage } from './pages/HarvestPlanPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
 import { PricesPage } from './pages/PricesPage'
@@ -28,6 +29,7 @@ import type { CustomersApi } from './customers/customersApi'
 import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
 import type { PricesApi } from './prices/pricesApi'
+import type { HarvestPlansApi } from './harvestplans/harvestPlansApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -44,6 +46,9 @@ interface Props {
   seasonsYear?: number
   /** Today as an ISO date on the price list. */
   pricesToday?: string
+  harvestPlansApi?: HarvestPlansApi
+  /** Today as an ISO date on the harvest plan. */
+  harvestPlanToday?: string
 }
 
 export default function App({
@@ -57,6 +62,8 @@ export default function App({
   organisationApi,
   pricesApi,
   pricesToday,
+  harvestPlansApi,
+  harvestPlanToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -66,6 +73,16 @@ export default function App({
           {page(paths.changePassword, <ChangePasswordPage />)}
           <Route element={<RequireOwnPassword />}>
             <Route element={<AppLayout organisationApi={organisationApi} />}>
+              {page(
+                paths.harvestPlan,
+                <HarvestPlanPage
+                  api={harvestPlansApi}
+                  cropsApi={cropsApi}
+                  containersApi={containersApi}
+                  organisationApi={organisationApi}
+                  today={harvestPlanToday}
+                />,
+              )}
               {page(paths.gardener, <GardenerStartPage />)}
               {page(paths.kitchen, <KitchenStartPage />)}
               {page(

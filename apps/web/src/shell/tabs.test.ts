@@ -8,12 +8,12 @@ function labels(tabs: { label: string }[]) {
 
 describe('tabs on an iPad', () => {
   it.each<[Role[], string[]]>([
-    [['GARDENER'], ['Dagens høst', 'Priser']],
+    [['GARDENER'], ['Høstliste', 'Dagens høst', 'Priser']],
     [['KITCHEN'], ['Bestilling']],
     [['ADMIN'], ['Priser']],
     [
       ['GARDENER', 'ADMIN'],
-      ['Dagens høst', 'Priser'],
+      ['Høstliste', 'Dagens høst', 'Priser'],
     ],
     [
       ['KITCHEN', 'ADMIN'],
@@ -27,14 +27,14 @@ describe('tabs on an iPad', () => {
 
 describe('tabs on a phone', () => {
   it.each<[Role[], string[]]>([
-    [['GARDENER'], ['Dagens høst', 'Priser']],
+    [['GARDENER'], ['Høstliste', 'Dagens høst', 'Priser']],
     [
       ['GARDENER', 'ADMIN'],
-      ['Dagens høst', 'Priser'],
+      ['Høstliste', 'Dagens høst', 'Priser'],
     ],
     [
       ['GARDENER', 'KITCHEN', 'ADMIN'],
-      ['Dagens høst', 'Priser'],
+      ['Høstliste', 'Dagens høst', 'Priser'],
     ],
     [['KITCHEN'], ['Bestilling']],
     [['KITCHEN', 'ADMIN'], ['Bestilling']],
