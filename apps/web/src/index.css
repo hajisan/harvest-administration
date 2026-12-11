@@ -35,23 +35,12 @@
 }
 
 /*
- * The page header has one height everywhere. The title comes first: a date or week that does not
- * fit whole moves to a second line, which is cut off, rather than being shortened to something
- * misleading. Only a title that cannot fit alone is shortened with "…" (PageHeader then sets the
+ * On an iPad the header is one line, so it has one height everywhere. The date and the controls
+ * always stay whole. Only a title that cannot fit is shortened with "…" (PageHeader then sets the
  * full title as its title attribute).
  */
 .hv-pagehead .hv-pagehead-title {
-  flex-wrap: wrap;
-  align-content: flex-start;
-  max-height: 34px;
-  overflow: hidden;
-}
-
-.hv-pagehead-title > h1,
-.hv-pagehead-title > h2,
-.hv-pagehead-title > .hv-pagehead-context,
-.hv-pagehead-title > .hv-week {
-  min-height: 34px;
+  flex-wrap: nowrap;
 }
 
 .hv-pagehead-title > h1,
@@ -63,37 +52,39 @@
   text-overflow: ellipsis;
 }
 
-.hv-pagehead-title > .hv-pagehead-context {
+.hv-pagehead-title > .hv-pagehead-context,
+.hv-pagehead-title > .hv-week,
+.hv-pagehead-title > .hv-period {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
-.hv-pagehead-title > .hv-week {
-  align-self: center;
-  min-height: 0;
-}
-
-/* A period picker is a control, so it always stays, and the title gives way to it. */
-.hv-pagehead .hv-pagehead-title:has(> .hv-period) {
-  flex-wrap: nowrap;
-}
-
-.hv-pagehead-title > .hv-period {
-  flex: 0 0 auto;
-}
-
 /*
- * The phone header (PageHeader in the design system, "På telefon"): the title on line 1, never cut,
- * and the context on line 2. The one-line rules above are for the wide header.
+ * The phone header (PageHeader in the design system, "På telefon"): the title on line 1 and the
+ * context on line 2. The settings pages' h2 looks like the h1. PageHeader makes the title fit with
+ * a smaller font, so it is never cut off.
  */
-.hv-pagehead-phone .hv-pagehead-title {
-  max-height: none;
-  overflow: visible;
+.hv-pagehead-phone h2 {
+  font-size: 26px;
+  line-height: 32px;
+  white-space: nowrap;
 }
 
 .hv-pagehead-phone .hv-pagehead-title > h1,
-.hv-pagehead-phone .hv-pagehead-title > .hv-pagehead-context {
-  min-height: 0;
+.hv-pagehead-phone .hv-pagehead-title > h2 {
   max-width: 100%;
+  text-overflow: clip;
+}
+
+/* Choices, filters and moved actions on a phone: the row right under the header (PageHeader preview). */
+.app-pagehead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 12px 16px;
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--divider);
 }
 
 .hv-period .app-period-year {
@@ -106,24 +97,13 @@
   right: 0;
 }
 
-.hv-menu [role='menuitem'] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* The add menu's items are buttons: the design system's menuitem look without the button's own. */
+.hv-menu button[role='menuitem'] {
   width: 100%;
-  min-height: var(--tap);
-  /* The same measures as the menu's options in components.css. */
-  padding: 0 10px 0 12px;
   border: 0;
-  border-radius: 8px;
   background: none;
-  color: var(--on-surface);
-  font: inherit;
-  font-size: 17px;
-  font-weight: 600;
+  font-family: inherit;
   text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
 .hv-menu [role='menuitem']:active {
@@ -427,6 +407,19 @@ button.hv-row {
 
 .app-settings-page .hv-pagehead {
   margin: 0;
+}
+
+/*
+ * On a phone the header and the row under it reach the screen's edges, as in the PageHeader
+ * preview, so a long title such as "Kategorier og plantefamilier" stands whole in 17 px at 320 px.
+ */
+.app-settings-page .hv-pagehead-phone,
+.app-settings-page .app-pagehead-row {
+  margin: 0 calc(-1 * var(--space-4));
+}
+
+.app-settings-page .hv-pagehead-phone + .app-pagehead-row {
+  margin-top: calc(-1 * var(--space-4));
 }
 
 .app-settings-form {
@@ -733,14 +726,16 @@ button.hv-row {
   color: var(--on-surface-variant);
 }
 
+/* The phone header has no margin, so the number gets its own space under it, or under its row. */
+.hv-pagehead-phone + .app-pagehead-cert,
+.hv-pagehead-phone + .app-pagehead-row + .app-pagehead-cert {
+  margin: var(--space-3) var(--space-4);
+}
+
 /* The empty state's one action, with the failure banner over it when creating failed. */
 .app-empty-action {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-}
-
-.hv-pagehead-phone + .app-pagehead-cert {
-  margin: var(--space-3) var(--space-4);
 }

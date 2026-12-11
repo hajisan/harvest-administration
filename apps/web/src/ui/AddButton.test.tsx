@@ -25,7 +25,7 @@ describe('AddButton', () => {
     render(<AddButton label="Ny sæson" onClick={vi.fn()} />)
 
     const button = screen.getByRole('button', { name: 'Ny sæson' })
-    expect(button).toHaveClass('hv-icon-btn')
+    expect(button).toHaveClass('hv-icon-btn', 'hv-icon-btn-quiet')
     expect(button).toHaveTextContent('')
   })
 })

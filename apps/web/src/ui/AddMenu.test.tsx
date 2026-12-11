@@ -38,6 +38,8 @@ describe('AddMenu', () => {
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('menuitem', { name: 'Ny kategori' })).toHaveFocus()
+    // The items are text only (PageHeader in the design system).
+    expect(screen.getByRole('menu').querySelector('svg')).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Ny plantefamilie' }))
 
     expect(onFamily).toHaveBeenCalled()
@@ -64,7 +66,8 @@ describe('AddMenu', () => {
     renderMenu()
 
     const button = screen.getByRole('button', { name: 'Ny' })
-    expect(button).toHaveClass('hv-icon-btn')
+    expect(button).toHaveClass('hv-icon-btn', 'hv-icon-btn-quiet')
+    expect(button).toHaveAttribute('aria-haspopup', 'menu')
     expect(button).not.toHaveTextContent('Ny')
   })
 })

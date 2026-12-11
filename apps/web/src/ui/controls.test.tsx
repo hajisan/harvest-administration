@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Checkbox } from './Checkbox'
-import { PageHeader } from './PageHeader'
+import { DayContext, PageHeader } from './PageHeader'
+import { fitTitle, FULL_TITLE } from './titleFit'
 import { SelectButton } from './SelectButton'
 import { Switch } from './Switch'
 
@@ -115,4 +116,119 @@ describe('PageHeader', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Kunder' })).toBeInTheDocument()
   })
+
+  it('has the controls in the title part on an iPad', () => {
+    const { container } = render(<PageHeader title="Sæsoner" controls={<button>2026</button>} />)
+
+    expect(container.querySelector('.hv-pagehead-title')).toContainElement(
+      screen.getByRole('button', { name: '2026' }),
+    )
+    expect(container.querySelector('.app-pagehead-row')).toBeNull()
+  })
 })
+
+describe('PageHeader on a phone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('has an empty context line when the page has no context, so its height is the same', () => {
+    onPhone()
+    const { container } = render(<PageHeader title="Organisation" />)
+
+    expect(container.querySelector('.hv-pagehead')).toHaveClass('hv-pagehead-phone')
+    const context = container.querySelector('.hv-pagehead-title > .hv-pagehead-context')
+    expect(context).toBeEmptyDOMElement()
+  })
+
+  it('has the day and the week tag on the one context line', () => {
+    onPhone()
+    const { container } = render(
+      <PageHeader title="Dagens høst" context={<DayContext day="Tir. 8. dec." week="Uge 50" />} />,
+    )
+
+    const lines = container.querySelectorAll('.hv-pagehead-title > *')
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toHaveTextContent('Tir. 8. dec.Uge 50')
+  })
+
+  it('has the controls in the row under the header and the actions in it', () => {
+    onPhone()
+    const { container } = render(
+      <PageHeader
+        title="Sæsoner"
+        controls={<button>2026</button>}
+        actions={<button aria-label="Ny sæson" />}
+      />,
+    )
+
+    expect(container.querySelector('.app-pagehead-row')).toContainElement(
+      screen.getByRole('button', { name: '2026' }),
+    )
+    expect(container.querySelector('.hv-pagehead-actions')).toContainElement(
+      screen.getByRole('button', { name: 'Ny sæson' }),
+    )
+  })
+})
+
+describe('fitTitle', () => {
+  const room = { room: 200, contextWidth: 150, headerWidth: 360, hasActions: true }
+
+  it('keeps 26 px when the title fits', () => {
+    expect(fitTitle(FULL_TITLE, { ...room, textWidth: 120, size: 26 }).size).toBe(26)
+  })
+
+  it('gives the largest whole size from 26 px at which the title fits', () => {
+    // 260 px at 26 px is 10 px per px of font size, so 199 px of room holds 19 px.
+    expect(fitTitle(FULL_TITLE, { ...room, textWidth: 260, size: 26 })).toEqual({
+      ...FULL_TITLE,
+      size: 19,
+    })
+  })
+
+  it('grows again when there is room, but never above 26 px', () => {
+    expect(fitTitle({ ...FULL_TITLE, size: 17 }, { ...room, textWidth: 85, size: 17 }).size).toBe(
+      26,
+    )
+  })
+
+  it('moves the actions under the header when even 17 px is too wide', () => {
+    expect(fitTitle(FULL_TITLE, { ...room, textWidth: 400, size: 26 })).toEqual({
+      size: 17,
+      actionsBelow: true,
+      movedAtWidth: 360,
+    })
+  })
+
+  it('moves the actions under the header when the context line does not fit whole', () => {
+    expect(fitTitle(FULL_TITLE, { ...room, contextWidth: 230, textWidth: 120, size: 26 })).toEqual({
+      size: 26,
+      actionsBelow: true,
+      movedAtWidth: 360,
+    })
+  })
+
+  it('stays at 17 px without actions to move', () => {
+    expect(fitTitle(FULL_TITLE, { ...room, hasActions: false, textWidth: 400, size: 26 })).toEqual({
+      ...FULL_TITLE,
+      size: 17,
+    })
+  })
+
+  it('brings the actions back when the header is wider than when they moved', () => {
+    const moved = { size: 17, actionsBelow: true, movedAtWidth: 360 }
+
+    expect(fitTitle(moved, { ...room, textWidth: 150, size: 17 }).actionsBelow).toBe(true)
+    expect(fitTitle(moved, { ...room, headerWidth: 700, textWidth: 150, size: 17 })).toEqual(
+      FULL_TITLE,
+    )
+  })
+})
+
+/** Makes the components believe they run on a phone (below 900px). */
+function onPhone() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  )
+}
