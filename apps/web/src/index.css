@@ -1,421 +1,471 @@
 /*
- * App-level layout, and the page styles that predate the design system until the pages use the
- * hv- components in styles/components.css. Colours come from styles/tokens.css only.
+ * App-level layout and the few additions the design system does not cover. The components
+ * themselves are the hv- classes in styles/components.css. Colours come from styles/tokens.css only.
  */
 
-main {
-  padding: 1.5rem;
-  max-width: 40rem;
+/* Pages: the page header with the content under it (Layout in the design system). */
+
+.app-page {
+  display: block;
+  min-width: 0;
 }
 
-/* Touch first (ADR-0007): targets at least 48 px high, 16 px text so iOS does not zoom on focus. */
-
-.loading {
-  padding: 1.5rem;
-}
-
-.login {
-  margin: 0 auto;
-  padding-top: 3rem;
-  max-width: 26rem;
-}
-
-.form {
+.app-page-body {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-4);
+  margin: 0 var(--space-4) var(--space-4);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  font-weight: 600;
+.app-page-body:empty {
+  display: none;
 }
 
-.field input {
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 400;
-  min-height: 3rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--outline);
-  border-radius: 0.5rem;
+.app-page > .hv-empty,
+.app-page .app-split {
+  margin: 0 var(--space-4) var(--space-4);
 }
 
-.field input:focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: 1px;
+.hv-pagehead h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
 }
 
-.button {
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 600;
-  min-height: 3rem;
-  padding: 0 1.25rem;
-  border: 1px solid var(--primary);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  color: var(--primary);
-  cursor: pointer;
-  flex-shrink: 0;
+/*
+ * The page header has one height everywhere. The title comes first: a date or week that does not
+ * fit whole moves to a second line, which is cut off, rather than being shortened to something
+ * misleading. Only a title that cannot fit alone is shortened with "…" (PageHeader then sets the
+ * full title as its title attribute).
+ */
+.hv-pagehead .hv-pagehead-title {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: 34px;
+  overflow: hidden;
+}
+
+.hv-pagehead-title > h1,
+.hv-pagehead-title > h2,
+.hv-pagehead-title > .hv-pagehead-context,
+.hv-pagehead-title > .hv-week {
+  min-height: 34px;
+}
+
+.hv-pagehead-title > h1,
+.hv-pagehead-title > h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hv-pagehead-title > .hv-pagehead-context {
   white-space: nowrap;
 }
 
-.button-primary {
-  background: var(--primary);
-  color: var(--on-primary);
+.hv-pagehead-title > .hv-week {
+  align-self: center;
+  min-height: 0;
 }
 
-.button:disabled {
-  opacity: 0.6;
-  cursor: default;
+/* A period picker is a control, so it always stays, and the title gives way to it. */
+.hv-pagehead .hv-pagehead-title:has(> .hv-period) {
+  flex-wrap: nowrap;
 }
 
-.alert {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  background: var(--error-container);
+.hv-pagehead-title > .hv-period {
+  flex: 0 0 auto;
 }
 
-.notice {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  background: var(--warning-container);
+.hv-period .app-period-year {
+  min-width: 64px;
 }
 
-.login .notice {
-  margin-bottom: 1.25rem;
+/* The add menu sits at the right edge of the header, so it opens to the left. */
+.app-menu-end .hv-menu {
+  left: auto;
+  right: 0;
 }
 
-.user-card .field small {
-  margin-top: 0.25rem;
-}
-
-.section-heading {
+.hv-menu [role='menuitem'] {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.section-heading h2 {
-  margin: 0;
-}
-
-.panel {
-  margin-bottom: 1.5rem;
-  padding: 1.25rem;
-  border: 1px solid var(--divider);
-  border-radius: 0.75rem;
-}
-
-.panel h2 {
-  margin: 0;
-}
-
-.field small {
-  font-weight: 400;
-  color: var(--on-surface-variant);
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  /* The same measures as the menu's options in components.css. */
+  padding: 0 10px 0 12px;
   border: 0;
-}
-
-.choices legend {
-  margin-bottom: 0.375rem;
-  padding: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 17px;
   font-weight: 600;
-}
-
-.choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-height: 3rem;
-  padding: 0 1rem;
-  border: 1px solid var(--outline);
-  border-radius: 0.5rem;
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.choice input {
-  width: 1.375rem;
-  height: 1.375rem;
-  margin: 0;
-  accent-color: var(--primary);
-}
-
-.choice:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--primary-container);
-}
-
-.choice:has(input:disabled) {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.button-danger {
-  border-color: var(--error);
-  background: var(--error);
-  color: var(--on-primary);
-}
-
-.user-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.user-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-  padding: 1rem;
-  border: 1px solid var(--divider);
-  border-radius: 0.75rem;
-}
-
-.user-card-inactive {
+.hv-menu [role='menuitem']:active {
   background: var(--surface-variant);
 }
 
-.user-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.app-pagehead-week {
+  font-size: 17px;
+  color: var(--on-surface);
 }
 
-.user-email {
-  overflow-wrap: anywhere;
+.app-muted {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
   color: var(--on-surface-variant);
 }
 
-.tags {
+/* Login and the first own password: a card in the middle, where one finds one's way. */
+
+.app-login {
+  min-height: 100dvh;
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  margin-top: 0.25rem;
-}
-
-.tag {
-  padding: 0.125rem 0.625rem;
-  border-radius: 999px;
-  background: var(--primary-container);
-  font-size: 0.875rem;
-}
-
-.tag-temporary {
-  background: var(--warning-container);
-}
-
-.tag-inactive {
-  background: var(--surface-variant);
-}
-
-.input-with-unit {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.input-with-unit input {
-  width: 8rem;
-}
-
-.container-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.container-card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--divider);
-  border-radius: 0.75rem;
-}
-
-.container-summary {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-/* Placeholder until the design system brings the real container drawings. */
-.container-icon {
-  display: inline-flex;
-  flex: none;
   align-items: center;
   justify-content: center;
-  width: 4rem;
-  height: 3rem;
-  border: 1px dashed var(--outline);
-  border-radius: 0.5rem;
-  background: var(--surface-variant);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-align: center;
-  line-height: 1.1;
+  padding: var(--space-5) var(--space-4);
+  background: var(--background);
 }
 
-.icon-choice {
-  padding: 0.5rem 0.75rem;
-}
-
-.field select {
-  /* Safari ignores the height of native select boxes, so they would be smaller touch targets. */
-  appearance: none;
-  background: var(--surface)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f1f1c' stroke-width='2'/%3E%3C/svg%3E")
-    no-repeat right 0.875rem center;
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 400;
-  min-height: 3rem;
-  padding: 0 2.5rem 0 0.75rem;
-  border: 1px solid var(--outline);
-  border-radius: 0.5rem;
-}
-
-.field select:focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: 1px;
-}
-
-.field-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 1rem;
-}
-
-.week-range .field input {
-  width: 6rem;
-}
-
-.choices small {
-  flex-basis: 100%;
-  font-weight: 400;
-  color: var(--on-surface-variant);
-}
-
-.crop-group h3 {
-  margin: 1.5rem 0 0.75rem;
-}
-
-.crop-card {
-  flex-wrap: wrap;
-}
-
-/* On a phone the buttons move below the text instead of squeezing it. */
-.crop-card .container-summary {
-  min-width: 14rem;
-}
-
-.crop-card-archived {
-  background: var(--surface-variant);
-}
-
-.archived-toggle {
-  margin-bottom: 1rem;
-}
-
-.name-lists {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-  gap: 1.5rem;
-}
-
-.name-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-
-.name-form .field {
-  flex: 1 1 12rem;
-}
-
-.name-form .alert {
-  flex-basis: 100%;
-}
-
-.name-list {
+.app-login-card {
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
 }
 
-.name-row {
+.app-login-card h1 {
+  margin: 0;
+}
+
+/* Forms: fields with space-5 between them, actions at the end. */
+
+.app-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: 0;
+}
+
+.app-form h3 {
+  margin: 0;
+}
+
+.app-card {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-4);
+}
+
+.app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.app-input-unit {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: 3rem;
-  padding: 0.25rem 0.25rem 0.25rem 1rem;
-  border: 1px solid var(--divider);
-  border-radius: 0.75rem;
-}
-
-.kitchen-link {
-  color: var(--primary);
+  gap: var(--space-2);
   font-weight: 600;
 }
 
-/* A kitchen user without a customer cannot order, so the administrator must notice it. */
-.kitchen-link-missing {
-  align-self: flex-start;
-  padding: 0.125rem 0.625rem;
-  border-radius: 0.375rem;
-  background: var(--warning-container);
-  color: var(--warning);
+.hv-select,
+.hv-input {
+  font-family: inherit;
 }
 
-.year-stepper {
+.app-group-label {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.app-choices {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.app-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-check-label {
+  display: inline-flex;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
+  gap: var(--space-2);
 }
 
-.year-stepper .button {
-  min-width: 3rem;
-  font-size: 1.25rem;
+.app-check-label .hv-cicon {
+  width: var(--icon-md);
+  height: var(--icon-md);
 }
 
-.season-period {
+.hv-check:disabled,
+.hv-btn:disabled {
+  cursor: default;
+}
+
+.hv-check:disabled .hv-check-box {
+  opacity: 0.6;
+}
+
+/* A dropdown keeps the phone's own picker: the select lies invisibly over the menu button (decided in issue 112). */
+.app-select {
+  display: block;
+}
+
+.app-select .hv-menu-btn {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.app-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.app-select:focus-within .hv-menu-btn {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-select select[aria-invalid='true'] + .hv-menu-btn,
+.app-select:has(select[aria-invalid='true']) .hv-menu-btn {
+  border-color: var(--error);
+}
+
+/* Confirmations of a delete stay on the page, next to what is deleted. */
+.app-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-variant);
+}
+
+.app-confirm p {
+  margin: 0;
+}
+
+/* List and detail (Layout in the design system): list-pane on the left, the rest on the right. */
+
+.app-split {
+  display: grid;
+  grid-template-columns: var(--list-pane) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.app-split-list {
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.app-list-top {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+}
+
+.app-split-detail,
+.app-split-hint {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-split-hint {
   color: var(--on-surface-variant);
+}
+
+.app-split-back {
+  display: none;
+}
+
+.app-list-empty {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  color: var(--on-surface-muted);
+  font-size: 15px;
+}
+
+/* The row is a button that opens the thing in the detail panel. */
+button.hv-row {
+  width: 100%;
+  font: inherit;
+  color: var(--on-surface);
+  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+}
+
+.hv-row[aria-current='true'] {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 2px var(--on-surface);
+  border-radius: var(--radius-md);
+  border-bottom-color: transparent;
+}
+
+.hv-row-main > .hv-badge {
+  max-width: 100%;
+}
+
+.app-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.app-detail h2,
+.app-detail h3 {
+  margin: 0;
+}
+
+.app-detail-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.app-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.app-detail-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+@media (max-width: 899px) {
+  .app-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-split[data-chosen='true'] .app-split-list,
+  .app-split[data-chosen='false'] .app-split-hint {
+    display: none;
+  }
+
+  .app-split-back {
+    display: inline-flex;
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* Settings pages: the page header and the content in the column right of the settings menu. */
+
+.app-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.app-settings-page .hv-pagehead {
+  margin: 0;
+}
+
+.app-settings-form {
+  max-width: 560px;
+}
+
+/* Container icons: the drawings on their plate in lists, and in the icon tiles. */
+
+.app-container-icon {
+  display: inline-flex;
+}
+
+.hv-cplate .hv-cicon,
+.hv-tile .hv-cicon {
+  width: 28px;
+  height: 28px;
+}
+
+/* Price periods in the price list (US-PR-01). */
+
+.app-periods {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.app-period {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-period-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.app-period-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-period-text .figure {
+  font-variant-numeric: tabular-nums;
 }
 
 .cert-number {
@@ -423,161 +473,89 @@ main {
   font-weight: 600;
 }
 
-/* The price list (US-PR-01): crops on the left and the chosen crop on the right on an iPad. */
-main.prices-page {
-  max-width: 64rem;
-}
+/* Loading: a line about what is fetched and grey rows in the shape of the list (Loading). */
 
-.prices-page > .notice,
-.prices-page > .alert {
-  margin-bottom: 1rem;
-}
-
-.prices-layout {
-  display: grid;
-  grid-template-columns: minmax(14rem, 1fr) 2fr;
-  gap: 1.5rem;
-  align-items: start;
-}
-
-.price-crops {
+.app-loading {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-2);
+  padding: var(--space-4);
 }
 
-.price-crop-list {
+.app-skel-row {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.price-crop {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
+  min-height: 64px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.app-skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app-skel-title {
+  width: 62%;
+  height: 14px;
+}
+
+.app-skel-sub {
+  width: 30%;
+  height: 10px;
+}
+
+.app-skel-end {
+  width: 64px;
+  height: 14px;
+}
+
+/* Empty state: the icon in a round surface (EmptyState in the design system). */
+
+.app-empty-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-empty-icon .hv-icon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+
+/* Toast: hv-toast-dock places it at the bottom left over the list. Here it is fixed to the screen. */
+
+.app-toast-dock {
+  position: fixed;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: max(28px, env(safe-area-inset-bottom));
+  z-index: 30;
+  pointer-events: none;
+}
+
+.app-toast-dock .hv-toast {
+  pointer-events: auto;
   width: 100%;
-  min-height: 3rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--divider);
-  border-radius: 0.75rem;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
-  font-size: 1rem;
-  text-align: left;
-  cursor: pointer;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
 }
 
-.price-crop span {
-  color: var(--on-surface-variant);
-  white-space: nowrap;
-}
-
-.price-crop[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: var(--primary-container);
-}
-
-.price-detail h2 {
-  margin: 0 0 1rem;
-}
-
-.price-detail .notice {
-  margin-bottom: 1rem;
-}
-
-.price-form {
-  margin-bottom: 1.5rem;
-  gap: 0.75rem;
-}
-
-.price-form h3 {
-  margin: 0;
-}
-
-.price-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.price-fields .field > input,
-.price-fields .input-with-unit input {
-  width: 6rem;
-}
-
-.price-periods {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.price-period {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--divider);
-  border-radius: 0.75rem;
-}
-
-.price-period-current {
-  border-color: var(--primary);
-}
-
-/* On a phone the buttons move below the text instead of squeezing it. */
-.price-period-summary {
-  display: flex;
-  flex: 1 1 12rem;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.price-period-summary small {
-  color: var(--on-surface-variant);
-}
-
-.price-period .name-form {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.price-period .alert {
-  flex-basis: 100%;
-}
-
-.back-to-crops {
-  display: none;
-  margin-bottom: 1rem;
-}
-
-.price-hint {
-  color: var(--on-surface-variant);
-}
-
-/* On a phone the list and the chosen crop are shown one at a time. */
-@media (max-width: 48rem) {
-  .prices-layout {
-    grid-template-columns: 1fr;
+@media (max-width: 899px) {
+  .app-toast-dock {
+    left: var(--space-4);
+    right: var(--space-4);
+    width: auto;
   }
 
-  .prices-page[data-crop-chosen='true'] .price-crops,
-  .prices-page[data-crop-chosen='false'] .price-hint {
-    display: none;
-  }
-
-  .back-to-crops {
-    display: inline-flex;
-    align-items: center;
+  .app-shell-with-bottomnav .app-toast-dock {
+    bottom: calc(60px + var(--space-4) + env(safe-area-inset-bottom));
   }
 }
 
@@ -686,7 +664,7 @@ main.prices-page {
 
 .app-settings-content {
   padding: 0;
-  max-width: 40rem;
+  min-width: 0;
 }
 
 .app-setmenu h1 {

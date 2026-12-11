@@ -54,7 +54,10 @@ function fakeCropsApi(crops: Crop[]): CropsApi {
     changeCrop: vi.fn(),
     archiveCrop: vi.fn(),
     restoreCrop: vi.fn(),
-    listCategories: vi.fn(),
+    listCategories: vi.fn(async () => ({
+      ok: true as const,
+      value: [{ id: 'category', name: 'Bladgrønt' }],
+    })),
     createCategory: vi.fn(),
     renameCategory: vi.fn(),
     listPlantFamilies: vi.fn(),
@@ -131,7 +134,7 @@ async function setPrice(detail: HTMLElement, price: string, week: string) {
 }
 
 describe('price list for the administrator (US-PR-01)', () => {
-  it('AC1: sets 100 kr./kg from week 20 for every customer', async () => {
+  it('AC1: sets 100 kr. pr. kg from week 20 for every customer', async () => {
     const api = fakePricesApi()
     renderPrices(userWith('ADMIN'), api)
     expect(await screen.findByRole('button', { name: /Spinat\s*Ingen pris/ })).toBeInTheDocument()
@@ -145,13 +148,15 @@ describe('price list for the administrator (US-PR-01)', () => {
       fromWeek: 20,
       pricePerKg: 100,
     })
-    expect(await within(detail).findByRole('status')).toHaveTextContent(
-      'Spinat: 100,00 kr./kg fra uge 20, 2026.',
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Prisen for spinat er gemt: 100 kr. pr. kg fra uge 20',
     )
     const period = within(detail).getByRole('listitem')
-    expect(period).toHaveTextContent('Fra uge 20, 2026')
+    expect(period).toHaveTextContent('Fra uge 20')
     expect(period).toHaveTextContent('Gælder i dag')
-    expect(screen.getByRole('button', { name: /Spinat\s*100,00 kr\.\/kg/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Spinat\s*Fra uge 20\s*100 kr\. pr\. kg/ }),
+    ).toBeInTheDocument()
   })
 
   it('AC2: a new price from week 30 shows the first price ending in week 29', async () => {
@@ -163,9 +168,9 @@ describe('price list for the administrator (US-PR-01)', () => {
 
     const periods = await within(detail).findAllByRole('listitem')
     expect(periods).toHaveLength(2)
-    expect(periods[0]).toHaveTextContent('Fra uge 30, 2026')
-    expect(periods[1]).toHaveTextContent('Uge 20, 2026 – uge 29, 2026')
-    expect(periods[1]).toHaveTextContent('11. maj 2026 – 19. jul. 2026')
+    expect(periods[0]).toHaveTextContent('Fra uge 30')
+    expect(periods[1]).toHaveTextContent('Uge 20–29')
+    expect(periods[1]).toHaveTextContent('11. maj – 19. jul.')
   })
 
   it('AC3: a second price from the same week shows a clear message', async () => {
@@ -187,10 +192,8 @@ describe('price list for the administrator (US-PR-01)', () => {
     expect(within(form).getByLabelText('Fra uge')).toHaveAttribute('inputmode', 'numeric')
     expect(within(form).getByLabelText('År')).toHaveAttribute('inputmode', 'numeric')
 
-    await userEvent.click(
-      within(detail).getByRole('button', { name: 'Ret prisen fra uge 20, 2026' }),
-    )
-    const edit = within(detail).getByRole('form', { name: 'Ret prisen fra uge 20, 2026' })
+    await userEvent.click(within(detail).getByRole('button', { name: 'Ret prisen fra uge 20' }))
+    const edit = within(detail).getByRole('form', { name: 'Ret prisen fra uge 20' })
     expect(within(edit).getByLabelText('Pris pr. kg')).toHaveAttribute('inputmode', 'decimal')
   })
 
@@ -224,17 +227,17 @@ describe('price list for the administrator (US-PR-01)', () => {
     renderPrices(userWith('ADMIN'), api)
     const detail = await chooseCrop('Spinat')
 
-    await userEvent.click(
-      within(detail).getByRole('button', { name: 'Ret prisen fra uge 20, 2026' }),
-    )
-    const edit = within(detail).getByRole('form', { name: 'Ret prisen fra uge 20, 2026' })
+    await userEvent.click(within(detail).getByRole('button', { name: 'Ret prisen fra uge 20' }))
+    const edit = within(detail).getByRole('form', { name: 'Ret prisen fra uge 20' })
     const field = within(edit).getByLabelText('Pris pr. kg')
     await userEvent.clear(field)
     await userEvent.type(field, '95,5')
-    await userEvent.click(within(edit).getByRole('button', { name: 'Gem' }))
+    await userEvent.click(within(edit).getByRole('button', { name: 'Gem pris' }))
 
     expect(api.changePrice).toHaveBeenCalledWith(spinachFromWeek20.id, 95.5)
-    expect(await within(detail).findByRole('status')).toHaveTextContent('rettet til 95,50 kr./kg')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Prisen for spinat fra uge 20 er rettet til 95,50 kr. pr. kg',
+    )
   })
 
   it('deletes a period after confirmation', async () => {
@@ -242,10 +245,8 @@ describe('price list for the administrator (US-PR-01)', () => {
     renderPrices(userWith('ADMIN'), api)
     const detail = await chooseCrop('Spinat')
 
-    await userEvent.click(
-      within(detail).getByRole('button', { name: 'Slet prisen fra uge 20, 2026' }),
-    )
-    await userEvent.click(within(detail).getByRole('button', { name: 'Ja, slet' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Slet prisen fra uge 20' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Slet prisen' }))
 
     expect(api.remove).toHaveBeenCalledWith(spinachFromWeek20.id)
     expect(await within(detail).findByText(/Afgrøden har ingen pris endnu/)).toBeInTheDocument()
@@ -272,7 +273,7 @@ describe('price list for the gardener (US-PR-01 AC6)', () => {
     ).toBeInTheDocument()
     const detail = await chooseCrop('Spinat')
 
-    expect(within(detail).getByRole('listitem')).toHaveTextContent('100,00 kr./kg')
+    expect(within(detail).getByRole('listitem')).toHaveTextContent('100 kr. pr. kg')
     expect(within(detail).queryByRole('form')).not.toBeInTheDocument()
     expect(within(detail).queryByRole('button', { name: /Ret|Slet|Gem/ })).not.toBeInTheDocument()
   })

@@ -28,6 +28,7 @@ import type { CustomersApi } from './customers/customersApi'
 import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
 import type { PricesApi } from './prices/pricesApi'
+import { Loading } from './ui/Loading'
 
 interface Props {
   /** Replaced in tests. */
@@ -135,6 +136,6 @@ function page(path: ProtectedPath, element: ReactNode) {
 /** `/` and unknown paths: where the user belongs when logged in, otherwise login. */
 function Home() {
   const { user } = useAuth()
-  if (user === undefined) return <p className="loading">Indlæser …</p>
+  if (user === undefined) return <Loading text="Tjekker, om du er logget ind …" rows={0} />
   return <Navigate to={user ? landingPageFor(user) : paths.login} replace />
 }

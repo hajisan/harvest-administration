@@ -1,4 +1,7 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Field, FieldError } from '../ui/Field'
 import { FIRST_WEEK, LAST_WEEK, parseWeeks } from '../weeks/weeks'
 import type { Season, SeasonInput, SeasonsFailure, SeasonsResult } from './seasonsApi'
 import { failureText } from './failureText'
@@ -8,8 +11,7 @@ const MAX_NAME_LENGTH = 40
 
 type FormProblem = 'name-missing' | 'weeks-missing' | 'weeks-range'
 
-const messages: Record<SeasonsFailure | FormProblem, string> = {
-  ...failureText,
+const problemText: Record<FormProblem, string> = {
   'name-missing': 'Skriv sæsonens navn.',
   'weeks-missing': 'Udfyld både fra uge og til uge.',
   'weeks-range': `Ugerne skal være hele tal fra ${FIRST_WEEK} til ${LAST_WEEK}.`,
@@ -26,14 +28,12 @@ interface Props {
 
 /** Creates or changes a season: its name and the ISO weeks it runs from and to. */
 export function SeasonForm({ season, save, onSaved, onCancel, onSessionEnded }: Props) {
-  const idPrefix = useId()
   const [name, setName] = useState(season?.name ?? '')
   const [fromWeek, setFromWeek] = useState(season?.fromWeek.toString() ?? '')
   const [toWeek, setToWeek] = useState(season?.toWeek.toString() ?? '')
   const [failure, setFailure] = useState<SeasonsFailure | FormProblem | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const title = season ? `Ret ${season.name}` : 'Ny sæson'
-  const weeksInvalid = failure === 'weeks-missing' || failure === 'weeks-range'
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -64,67 +64,67 @@ export function SeasonForm({ season, save, onSaved, onCancel, onSessionEnded }: 
     else setFailure(result.reason)
   }
 
+  const nameError =
+    failure === 'name-missing'
+      ? problemText['name-missing']
+      : failure === 'name-taken'
+        ? failureText['name-taken']
+        : null
+  const weeksError = failure === 'weeks-missing' || failure === 'weeks-range'
+
   return (
-    <form onSubmit={handleSubmit} className="form panel" aria-label={title} noValidate>
-      <h3>{title}</h3>
-      <label className="field">
-        <span>Navn</span>
-        <input
-          name="name"
+    <form onSubmit={handleSubmit} className="app-form" aria-label={title} noValidate>
+      <h3 className="title-2">{title}</h3>
+      <Field
+        label="Navn"
+        name="name"
+        autoComplete="off"
+        required
+        maxLength={MAX_NAME_LENGTH}
+        error={nameError}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <div className="app-field-row">
+        <Field
+          label="Fra uge"
+          name="fromWeek"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
           autoComplete="off"
-          required
-          maxLength={MAX_NAME_LENGTH}
-          aria-invalid={failure === 'name-missing' || failure === 'name-taken'}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          aria-invalid={weeksError || undefined}
+          value={fromWeek}
+          onChange={(event) => setFromWeek(event.target.value)}
         />
-      </label>
-      <fieldset className="choices week-range" aria-describedby={`${idPrefix}-weeks-hint`}>
-        <legend>Uger</legend>
-        <label className="field">
-          <span>Fra uge</span>
-          <input
-            name="fromWeek"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            aria-invalid={weeksInvalid}
-            value={fromWeek}
-            onChange={(event) => setFromWeek(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Til uge</span>
-          <input
-            name="toWeek"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            aria-invalid={weeksInvalid}
-            value={toWeek}
-            onChange={(event) => setToWeek(event.target.value)}
-          />
-        </label>
-        <small id={`${idPrefix}-weeks-hint`}>
-          Ugenumre efter ISO 8601. Er til uge lavere end fra uge, går sæsonen over nytår og hører
-          til det år, den starter i. Uge 53 betyder årets sidste uge.
-        </small>
-      </fieldset>
-      {failure && (
-        <p role="alert" className="alert">
-          {messages[failure]}
-        </p>
-      )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={submitting}>
-          {submitting ? 'Gemmer …' : 'Gem'}
-        </button>
-        <button type="button" className="button" onClick={onCancel}>
-          Annuller
-        </button>
+        <Field
+          label="Til uge"
+          name="toWeek"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          aria-invalid={weeksError || undefined}
+          value={toWeek}
+          onChange={(event) => setToWeek(event.target.value)}
+        />
       </div>
+      {weeksError && <FieldError>{problemText[failure]}</FieldError>}
+      <p className="app-muted">
+        Ugenumre efter ISO 8601. Er til uge lavere end fra uge, går sæsonen over nytår og hører til
+        det år, den starter i. Uge 53 betyder årets sidste uge.
+      </p>
+      {failure && !(failure in problemText) && failure !== 'name-taken' && (
+        <FailureBanner offline={failure === 'unavailable'}>
+          {failureText[failure as SeasonsFailure]}
+        </FailureBanner>
+      )}
+      <span className="app-actions">
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? 'Gemmer …' : 'Gem sæson'}
+        </Button>
+        <Button onClick={onCancel}>Annuller</Button>
+      </span>
     </form>
   )
 }

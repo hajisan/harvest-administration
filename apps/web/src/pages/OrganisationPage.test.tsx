@@ -70,9 +70,9 @@ describe('organisation settings (US-MD-05)', () => {
     expect(within(form).getByRole('heading', { name: 'Example Farm' })).toBeInTheDocument()
     expect(input).toHaveValue('')
     fireEvent.change(input, { target: { value: FICTIONAL_NUMBER } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem økologinummer' }))
 
-    expect(await within(form).findByRole('status')).toHaveTextContent('Økologinummeret er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Økologinummeret er gemt')
     expect(api.changeOrganicCertNumber).toHaveBeenCalledWith(FICTIONAL_NUMBER)
     expect(within(form).getByText(`Økologinummer: ${FICTIONAL_NUMBER}`)).toBeInTheDocument()
   })
@@ -90,9 +90,9 @@ describe('organisation settings (US-MD-05)', () => {
 
     const { form, input } = await certNumberField()
     fireEvent.change(input, { target: { value: '' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem økologinummer' }))
 
-    expect(await within(form).findByRole('status')).toHaveTextContent('Økologinummeret er fjernet.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Økologinummeret er fjernet')
     expect(within(form).queryByText(/^Økologinummer:/)).not.toBeInTheDocument()
   })
 
@@ -110,7 +110,7 @@ describe('organisation settings (US-MD-05)', () => {
 
     const { form, input } = await certNumberField()
     fireEvent.change(input, { target: { value: FICTIONAL_NUMBER } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem økologinummer' }))
 
     expect(await within(form).findByRole('alert')).toHaveTextContent('kan højst være 50 tegn')
     expect(input).toHaveValue(FICTIONAL_NUMBER)

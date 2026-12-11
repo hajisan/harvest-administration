@@ -109,6 +109,19 @@ function fill(form: HTMLElement, label: string, value: string) {
   fireEvent.change(within(form).getByLabelText(label), { target: { value } })
 }
 
+/** Opens the crop in the detail panel by tapping its row. */
+async function chooseCrop(name: string) {
+  const row = await screen.findByRole('listitem', { name })
+  fireEvent.click(within(row).getByRole('button'))
+}
+
+/** The category heading a row stands under in the list. */
+function groupOf(row: HTMLElement): string | null {
+  let item = row.previousElementSibling
+  while (item && !item.classList.contains('hv-list-group')) item = item.previousElementSibling
+  return item?.firstChild?.textContent?.trim() ?? null
+}
+
 describe('crops (US-MD-01)', () => {
   it('AC1: an admin creates "Grønkål, Red Russian" in Kål and Korsblomstfamilien, weeks 30–48', async () => {
     const api = fakeCropsApi()
@@ -121,9 +134,9 @@ describe('crops (US-MD-01)', () => {
     fill(form, 'Plantefamilie (valgfri)', brassicaceae.id)
     fill(form, 'Fra uge', '30')
     fill(form, 'Til uge', '48')
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Grønkål, Red Russian er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Grønkål, Red Russian er gemt')
     expect(api.createCrop).toHaveBeenCalledWith({
       name: 'Grønkål',
       variety: 'Red Russian',
@@ -133,9 +146,9 @@ describe('crops (US-MD-01)', () => {
       expectedToWeek: 48,
       containerIds: [],
     })
-    const group = screen.getByRole('region', { name: 'Kål' })
-    const card = within(group).getByRole('listitem', { name: 'Grønkål, Red Russian' })
-    expect(within(card).getByText('Korsblomstfamilien, Uge 30–48')).toBeInTheDocument()
+    const card = screen.getByRole('listitem', { name: 'Grønkål, Red Russian' })
+    expect(groupOf(card)).toBe('Kål')
+    expect(within(card).getByText('Korsblomstfamilien, uge 30–48')).toBeInTheDocument()
   })
 
   it('AC1: the week fields open the numeric keyboard', async () => {
@@ -158,7 +171,7 @@ describe('crops (US-MD-01)', () => {
     await user.type(within(form).getByLabelText('Fra uge'), '16')
     await user.type(within(form).getByLabelText('Til uge'), '26{Enter}')
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Rabarber er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Rabarber er gemt')
   })
 
   it('AC1: plant family, variety and weeks are optional', async () => {
@@ -168,9 +181,9 @@ describe('crops (US-MD-01)', () => {
     const form = await openNewCrop()
     fill(form, 'Navn', 'Rabarber')
     fill(form, 'Kategori', roots.id)
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Rabarber er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Rabarber er gemt')
     expect(api.createCrop).toHaveBeenCalledWith({
       name: 'Rabarber',
       categoryId: roots.id,
@@ -189,7 +202,7 @@ describe('crops (US-MD-01)', () => {
     fill(form, 'Navn', 'grønkål')
     fill(form, 'Sort (valgfri)', 'Red Russian')
     fill(form, 'Kategori', cabbages.id)
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
 
     expect(await within(form).findByRole('alert')).toHaveTextContent(
       'Der findes allerede en afgrøde med det navn og den sort.',
@@ -202,11 +215,11 @@ describe('crops (US-MD-01)', () => {
     renderCrops(api)
 
     const form = await openNewCrop()
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
     expect(await within(form).findByRole('alert')).toHaveTextContent('Skriv afgrødens navn.')
 
     fill(form, 'Navn', 'Grønkål')
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
     expect(await within(form).findByRole('alert')).toHaveTextContent('Vælg en kategori.')
     expect(api.createCrop).not.toHaveBeenCalled()
   })
@@ -219,7 +232,7 @@ describe('crops (US-MD-01)', () => {
     fill(form, 'Navn', 'Grønkål')
     fill(form, 'Kategori', cabbages.id)
     fill(form, 'Fra uge', '30')
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
 
     expect(await within(form).findByRole('alert')).toHaveTextContent(
       'Udfyld både fra uge og til uge',
@@ -231,27 +244,27 @@ describe('crops (US-MD-01)', () => {
     const api = fakeCropsApi([kale])
     renderCrops(api)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Arkivér Grønkål, Red Russian' }))
+    await chooseCrop('Grønkål, Red Russian')
+    fireEvent.click(screen.getByRole('button', { name: 'Arkivér Grønkål, Red Russian' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Grønkål, Red Russian er arkiveret.',
-    )
+    expect(await screen.findByRole('status')).toHaveTextContent('Grønkål, Red Russian er arkiveret')
     expect(api.archiveCrop).toHaveBeenCalledWith(kale.id)
     expect(screen.queryByRole('listitem', { name: 'Grønkål, Red Russian' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Vis arkiverede (1)' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Vis arkiverede (1)' }))
     const card = screen.getByRole('listitem', { name: 'Grønkål, Red Russian' })
-    expect(within(card).getByText('Arkiveret')).toBeInTheDocument()
+    expect(within(card).getByText(/^Arkiveret, /)).toBeInTheDocument()
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Genskab Grønkål, Red Russian' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('Grønkål, Red Russian er genskabt.')
+    await chooseCrop('Grønkål, Red Russian')
+    fireEvent.click(screen.getByRole('button', { name: 'Genskab Grønkål, Red Russian' }))
+    expect(await screen.findByText('Grønkål, Red Russian er genskabt')).toBeInTheDocument()
     expect(api.restoreCrop).toHaveBeenCalledWith(kale.id)
   })
 
   it('AC3: archived crops are hidden until asked for', async () => {
     renderCrops(fakeCropsApi([{ ...kale, archived: true }]))
 
-    expect(await screen.findByRole('checkbox', { name: 'Vis arkiverede (1)' })).not.toBeChecked()
+    expect(await screen.findByRole('switch', { name: 'Vis arkiverede (1)' })).not.toBeChecked()
     expect(screen.queryByRole('listitem', { name: 'Grønkål, Red Russian' })).not.toBeInTheDocument()
   })
 
@@ -259,27 +272,28 @@ describe('crops (US-MD-01)', () => {
     const api = fakeCropsApi([kale])
     renderCrops(api)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ret Grønkål, Red Russian' }))
+    await chooseCrop('Grønkål, Red Russian')
     const form = screen.getByRole('form', { name: 'Ret Grønkål, Red Russian' })
     expect(within(form).getByRole('checkbox', { name: 'Kasse' })).toBeChecked()
     fireEvent.click(within(form).getByRole('checkbox', { name: 'Halv kasse' }))
     expect(within(form).getByRole('checkbox', { name: 'Spand' })).not.toBeChecked()
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem afgrøde' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Grønkål, Red Russian er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Grønkål, Red Russian er gemt')
     expect(api.changeCrop).toHaveBeenCalledWith(
       kale.id,
       expect.objectContaining({ containerIds: [crate.id, halfCrate.id] }),
     )
-    const card = screen.getByRole('listitem', { name: 'Grønkål, Red Russian' })
-    expect(within(card).getByText('Beholdere: Kasse, Halv kasse')).toBeInTheDocument()
+    const saved = screen.getByRole('form', { name: 'Ret Grønkål, Red Russian' })
+    expect(within(saved).getByRole('checkbox', { name: 'Halv kasse' })).toBeChecked()
   })
 
-  it('AC5: a crop without containers says so', async () => {
+  it('AC5: a crop without containers has none ticked', async () => {
     renderCrops(fakeCropsApi([{ ...kale, containerIds: [] }]))
 
-    const card = await screen.findByRole('listitem', { name: 'Grønkål, Red Russian' })
-    expect(within(card).getByText('Ingen beholdere valgt')).toBeInTheDocument()
+    await chooseCrop('Grønkål, Red Russian')
+    const form = screen.getByRole('form', { name: 'Ret Grønkål, Red Russian' })
+    for (const box of within(form).getAllByRole('checkbox')) expect(box).not.toBeChecked()
   })
 
   it('crops are grouped by category', async () => {
@@ -292,18 +306,15 @@ describe('crops (US-MD-01)', () => {
     }
     renderCrops(fakeCropsApi([kale, beetroot]))
 
-    const rootGroup = await screen.findByRole('region', { name: 'Rodfrugter' })
-    expect(within(rootGroup).getByRole('listitem', { name: 'Rødbede' })).toBeInTheDocument()
-    expect(
-      within(rootGroup).queryByRole('listitem', { name: 'Grønkål, Red Russian' }),
-    ).not.toBeInTheDocument()
+    expect(groupOf(await screen.findByRole('listitem', { name: 'Rødbede' }))).toBe('Rodfrugter')
+    expect(groupOf(screen.getByRole('listitem', { name: 'Grønkål, Red Russian' }))).toBe('Kål')
   })
 
   it('points to categories first when there are none', async () => {
     renderCrops(fakeCropsApi([], { listCategories: vi.fn(async () => ok([])) }))
 
     expect(
-      await screen.findByRole('link', { name: 'Kategorier og plantefamilier' }),
+      await screen.findByRole('link', { name: 'Gå til Kategorier og plantefamilier' }),
     ).toHaveAttribute('href', '/admin/kategorier')
     expect(screen.queryByRole('button', { name: 'Ny afgrøde' })).not.toBeInTheDocument()
   })
@@ -315,7 +326,8 @@ describe('crops (US-MD-01)', () => {
       }),
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Arkivér Grønkål, Red Russian' }))
+    await chooseCrop('Grønkål, Red Russian')
+    fireEvent.click(screen.getByRole('button', { name: 'Arkivér Grønkål, Red Russian' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Kun administratorer kan oprette og rette afgrøder.',

@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
+import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Field, FieldError } from '../ui/Field'
 import { ContainerIcon } from './ContainerIcon'
-import { containerIconKeys, type ContainerIconKey } from './containerIcons'
+import { containerIconKeys, containerIconLabels, type ContainerIconKey } from './containerIcons'
 import type {
   Container,
   ContainerInput,
@@ -38,7 +41,7 @@ export function ContainerForm({ container, save, onSaved, onCancel, onSessionEnd
   const [failure, setFailure] = useState<ContainersFailure | FormProblem | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const title = container ? `Ret ${container.name}` : 'Ny beholder'
-  const idPrefix = container ? `container-${container.id}` : 'new-container'
+  const iconLabelId = useId()
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -63,75 +66,73 @@ export function ContainerForm({ container, save, onSaved, onCancel, onSessionEnd
     else setFailure(result.reason)
   }
 
+  const nameError =
+    failure === 'name-missing'
+      ? problemText['name-missing']
+      : failure === 'name-taken'
+        ? failureText['name-taken']
+        : null
+
   return (
-    <form onSubmit={handleSubmit} className="form panel" aria-label={title} noValidate>
-      <h3>{title}</h3>
-      <label className="field">
-        <span>Navn</span>
-        <input
-          name="name"
-          autoComplete="off"
-          required
-          maxLength={MAX_NAME_LENGTH}
-          aria-invalid={failure === 'name-missing' || failure === 'name-taken'}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      <div className="field">
-        <label htmlFor={`${idPrefix}-tare`}>Tara (egenvægt)</label>
-        <div className="input-with-unit">
-          <input
-            id={`${idPrefix}-tare`}
-            name="tareGrams"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            required
-            aria-invalid={failure === 'tare-invalid'}
-            aria-describedby={`${idPrefix}-tare-hint`}
-            value={tare}
-            onChange={(event) => setTare(event.target.value)}
-          />
-          <span aria-hidden="true">g</span>
-        </div>
-        <small id={`${idPrefix}-tare-hint`}>
-          I gram. Trækkes fra, når der vejes. Gamle vejninger beholder den tara, de blev vejet med.
-        </small>
-      </div>
-      <fieldset className="choices icon-choices">
-        <legend>Ikon</legend>
-        {containerIconKeys.map((key) => (
-          <label key={key} className="choice icon-choice">
-            <input
-              type="radio"
-              name={`${idPrefix}-icon`}
+    <form onSubmit={handleSubmit} className="app-form" aria-label={title} noValidate>
+      <h3 className="title-2">{title}</h3>
+      <Field
+        label="Navn"
+        name="name"
+        autoComplete="off"
+        required
+        maxLength={MAX_NAME_LENGTH}
+        error={nameError}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Field
+        label="Tara (egenvægt)"
+        unit="g"
+        hint="I gram. Trækkes fra, når der vejes. Gamle vejninger beholder den tara, de blev vejet med."
+        name="tareGrams"
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        required
+        error={failure === 'tare-invalid' ? problemText['tare-invalid'] : null}
+        value={tare}
+        onChange={(event) => setTare(event.target.value)}
+      />
+      <div className="hv-field">
+        <span className="app-group-label" id={iconLabelId}>
+          Ikon
+        </span>
+        <div className="hv-tiles" role="radiogroup" aria-labelledby={iconLabelId}>
+          {containerIconKeys.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="hv-tile"
+              role="radio"
               value={key}
-              checked={icon === key}
-              onChange={() => setIcon(key)}
-            />
-            <ContainerIcon icon={key} />
-          </label>
-        ))}
-      </fieldset>
-      {failure && (
-        <p role="alert" className="alert">
-          {isFormProblem(failure) ? problemText[failure] : failureText[failure]}
-        </p>
-      )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={submitting}>
-          {submitting ? 'Gemmer …' : 'Gem'}
-        </button>
-        <button type="button" className="button" onClick={onCancel}>
-          Annuller
-        </button>
+              aria-checked={icon === key}
+              aria-label={containerIconLabels[key]}
+              onClick={() => setIcon(key)}
+            >
+              <ContainerIcon icon={key} />
+            </button>
+          ))}
+        </div>
+        {failure === 'icon-missing' && <FieldError>{problemText['icon-missing']}</FieldError>}
       </div>
+      {failure && !(failure in problemText) && failure !== 'name-taken' && (
+        <FailureBanner offline={failure === 'unavailable'}>
+          {failureText[failure as ContainersFailure]}
+        </FailureBanner>
+      )}
+      <span className="app-actions">
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? 'Gemmer …' : 'Gem beholder'}
+        </Button>
+        <Button onClick={onCancel}>Annuller</Button>
+      </span>
     </form>
   )
-}
-
-function isFormProblem(failure: ContainersFailure | FormProblem): failure is FormProblem {
-  return failure in problemText
 }

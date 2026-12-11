@@ -118,8 +118,15 @@ async function fillNewUser(name: string, email: string, password: string, roles:
   fireEvent.change(within(form).getByLabelText('Midlertidig adgangskode'), {
     target: { value: password },
   })
-  roles.forEach((role) => fireEvent.click(within(form).getByLabelText(role)))
+  roles.forEach((role) => fireEvent.click(within(form).getByRole('checkbox', { name: role })))
   fireEvent.click(within(form).getByRole('button', { name: 'Opret bruger' }))
+}
+
+/** Opens the user in the detail panel by tapping the row, and returns the panel. */
+async function openUser(name: string) {
+  const row = await screen.findByRole('listitem', { name })
+  fireEvent.click(within(row).getByRole('button'))
+  return screen.getByRole('region', { name: new RegExp(`^${name}`) })
 }
 
 describe('user administration (US-AU-02)', () => {
@@ -132,9 +139,11 @@ describe('user administration (US-AU-02)', () => {
       'Administrator',
     ])
 
+    // A new user has a temporary password, which is the row's mark. The roles are in the panel.
     const card = await screen.findByRole('listitem', { name: 'New Gardener' })
-    expect(within(card).getByText('Gartner')).toBeInTheDocument()
-    expect(within(card).getByText('Administrator')).toBeInTheDocument()
+    expect(within(card).getByText('Midlertidig adgangskode')).toBeInTheDocument()
+    const detail = screen.getByRole('region', { name: 'New Gardener' })
+    expect(within(detail).getByText('Gartner, administrator')).toBeInTheDocument()
     expect(usersApi.create).toHaveBeenCalledWith({
       name: 'New Gardener',
       email: 'new@example.com',
@@ -153,7 +162,7 @@ describe('user administration (US-AU-02)', () => {
     const form = screen.getByRole('form', { name: 'Ny bruger' })
     await user.type(within(form).getByLabelText('Navn'), 'New Kitchen')
     await user.type(within(form).getByLabelText('E-mail'), 'kitchen@example.com')
-    await user.click(within(form).getByLabelText('Køkken'))
+    await user.click(within(form).getByRole('checkbox', { name: 'Køkken' }))
     await user.type(within(form).getByLabelText('Midlertidig adgangskode'), 'temporary-pw{Enter}')
 
     expect(await screen.findByRole('listitem', { name: 'New Kitchen' })).toBeInTheDocument()
@@ -201,40 +210,39 @@ describe('user administration (US-AU-02)', () => {
   it('AC5: deactivating asks for confirmation and marks the user as deactivated', async () => {
     const usersApi = fakeUsersApi()
     renderAdmin(usersApi)
-    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    const detail = await openUser('Test Gardener')
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Deaktiver' }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Deaktiver' }))
     expect(usersApi.changeActive).not.toHaveBeenCalled()
-    expect(within(card).getByText(/historikken bevares/)).toBeInTheDocument()
-    fireEvent.click(within(card).getByRole('button', { name: 'Ja, deaktiver' }))
+    expect(within(detail).getByText(/historikken bevares/)).toBeInTheDocument()
+    fireEvent.click(within(detail).getByRole('button', { name: 'Deaktiver brugeren' }))
 
-    expect(await within(card).findByText('Deaktiveret')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Test Gardener er deaktiveret')
+    const card = screen.getByRole('listitem', { name: 'Test Gardener' })
+    expect(within(card).getByText('Deaktiveret')).toBeInTheDocument()
     expect(usersApi.changeActive).toHaveBeenCalledWith(colleague.id, false)
-    expect(within(card).getByRole('button', { name: 'Genaktiver' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Genaktiver' })).toBeInTheDocument()
   })
 
   it('an admin cannot deactivate themselves or remove their own admin role', async () => {
     renderAdmin(fakeUsersApi())
-    const ownCard = await screen.findByRole('listitem', { name: 'Test Admin' })
+    const own = await openUser('Test Admin')
 
-    expect(within(ownCard).queryByRole('button', { name: 'Deaktiver' })).not.toBeInTheDocument()
-    fireEvent.click(within(ownCard).getByRole('button', { name: 'Ret roller' }))
-
-    expect(within(ownCard).getByLabelText('Administrator')).toBeDisabled()
-    expect(within(ownCard).getByLabelText('Administrator')).toBeChecked()
+    expect(within(own).queryByRole('button', { name: 'Deaktiver' })).not.toBeInTheDocument()
+    expect(within(own).getByRole('checkbox', { name: 'Administrator' })).toBeDisabled()
+    expect(within(own).getByRole('checkbox', { name: 'Administrator' })).toBeChecked()
   })
 
   it('warns before own roles change, and logs out afterwards', async () => {
     const usersApi = fakeUsersApi()
     renderAdmin(usersApi)
-    const ownCard = await screen.findByRole('listitem', { name: 'Test Admin' })
+    const own = await openUser('Test Admin')
 
-    fireEvent.click(within(ownCard).getByRole('button', { name: 'Ret roller' }))
     expect(
-      within(ownCard).getByText('Du bliver logget ud, når dine egne roller ændres.'),
+      within(own).getByText('Du bliver logget ud, når dine egne roller ændres.'),
     ).toBeInTheDocument()
-    fireEvent.click(within(ownCard).getByLabelText('Køkken'))
-    fireEvent.click(within(ownCard).getByRole('button', { name: 'Gem roller' }))
+    fireEvent.click(within(own).getByRole('checkbox', { name: 'Køkken' }))
+    fireEvent.click(within(own).getByRole('button', { name: 'Gem roller' }))
 
     expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Dine roller er ændret. Log ind igen.')
@@ -244,16 +252,24 @@ describe('user administration (US-AU-02)', () => {
   it('changes the roles of another user', async () => {
     const usersApi = fakeUsersApi()
     renderAdmin(usersApi)
-    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    const detail = await openUser('Test Gardener')
+    // Saving unchanged roles would still log the user out, so the button waits for a change. It
+    // stays focusable, and a press does nothing.
+    const save = within(detail).getByRole('button', { name: 'Gem roller' })
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    expect(save).not.toBeDisabled()
+    fireEvent.click(save)
+    expect(usersApi.changeRoles).not.toHaveBeenCalled()
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Ret roller' }))
-    fireEvent.click(within(card).getByLabelText('Gartner'))
-    fireEvent.click(within(card).getByLabelText('Køkken'))
-    fireEvent.click(within(card).getByRole('button', { name: 'Gem roller' }))
+    fireEvent.click(within(detail).getByRole('checkbox', { name: 'Gartner' }))
+    fireEvent.click(within(detail).getByRole('checkbox', { name: 'Køkken' }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Gem roller' }))
 
-    await within(card).findByRole('button', { name: 'Ret roller' })
-    expect(within(card).getByText('Køkken')).toBeInTheDocument()
-    expect(within(card).queryByText('Gartner')).not.toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Rollerne for Test Gardener er gemt',
+    )
+    const card = screen.getByRole('listitem', { name: 'Test Gardener' })
+    expect(within(card).queryByText(/Gartner/)).not.toBeInTheDocument()
     expect(usersApi.changeRoles).toHaveBeenCalledWith(colleague.id, ['KITCHEN'])
   })
 
@@ -273,37 +289,39 @@ describe('password reset (US-AU-03)', () => {
   it('AC1: an admin resets a password and is told the user is logged out', async () => {
     const usersApi = fakeUsersApi()
     renderAdmin(usersApi)
-    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    const detail = await openUser('Test Gardener')
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
-    expect(within(card).getByText(/bliver logget ud på alle enheder/)).toBeInTheDocument()
-    const form = within(card).getByRole('form', { name: 'Nulstil adgangskode for Test Gardener' })
+    expect(within(detail).getByText(/bliver logget ud på alle enheder/)).toBeInTheDocument()
+    const form = within(detail).getByRole('form', { name: 'Nulstil adgangskode for Test Gardener' })
     fireEvent.change(within(form).getByLabelText('Ny midlertidig adgangskode'), {
       target: { value: 'new-temporary' },
     })
     fireEvent.click(within(form).getByRole('button', { name: 'Nulstil adgangskode' }))
 
-    expect(await within(card).findByRole('status')).toHaveTextContent(
-      'Adgangskoden er nulstillet. Test Gardener er logget ud',
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Adgangskoden for Test Gardener er nulstillet, brugeren er logget ud',
     )
     expect(usersApi.resetPassword).toHaveBeenCalledWith(colleague.id, 'new-temporary')
+    const card = screen.getByRole('listitem', { name: 'Test Gardener' })
     expect(within(card).getByText('Midlertidig adgangskode')).toBeInTheDocument()
-    expect(within(card).queryByDisplayValue('new-temporary')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('new-temporary')).not.toBeInTheDocument()
   })
 
   it('#83 AC2: Enter in the password field resets the password', async () => {
     const user = userEvent.setup()
     const usersApi = fakeUsersApi()
     renderAdmin(usersApi)
-    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
-
-    await user.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
+    const row = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    await user.click(within(row).getByRole('button'))
+    const detail = screen.getByRole('region', { name: 'Test Gardener' })
     await user.type(
-      within(card).getByLabelText('Ny midlertidig adgangskode'),
+      within(detail).getByLabelText('Ny midlertidig adgangskode'),
       'new-temporary{Enter}',
     )
 
-    expect(await within(card).findByRole('status')).toHaveTextContent('Adgangskoden er nulstillet')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Adgangskoden for Test Gardener er nulstillet',
+    )
     expect(usersApi.resetPassword).toHaveBeenCalledWith(colleague.id, 'new-temporary')
   })
 
@@ -320,10 +338,10 @@ describe('password reset (US-AU-03)', () => {
 
   it('an admin cannot reset their own password', async () => {
     renderAdmin(fakeUsersApi())
-    const ownCard = await screen.findByRole('listitem', { name: 'Test Admin' })
+    const own = await openUser('Test Admin')
 
     expect(
-      within(ownCard).queryByRole('button', { name: 'Nulstil adgangskode' }),
+      within(own).queryByRole('button', { name: 'Nulstil adgangskode' }),
     ).not.toBeInTheDocument()
   })
 
@@ -333,16 +351,15 @@ describe('password reset (US-AU-03)', () => {
         resetPassword: vi.fn(async () => ({ ok: false as const, reason: 'invalid' as const })),
       }),
     )
-    const card = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    const detail = await openUser('Test Gardener')
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
-    fireEvent.change(within(card).getByLabelText('Ny midlertidig adgangskode'), {
+    fireEvent.change(within(detail).getByLabelText('Ny midlertidig adgangskode'), {
       target: { value: 'new-temporary' },
     })
-    fireEvent.click(within(card).getByRole('button', { name: 'Nulstil adgangskode' }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Nulstil adgangskode' }))
 
-    expect(await within(card).findByRole('alert')).toHaveTextContent('8–64 tegn')
-    expect(within(card).getByLabelText('Ny midlertidig adgangskode')).toHaveValue('new-temporary')
+    expect(await within(detail).findByRole('alert')).toHaveTextContent('8–64 tegn')
+    expect(within(detail).getByLabelText('Ny midlertidig adgangskode')).toHaveValue('new-temporary')
   })
 })
 
@@ -397,23 +414,28 @@ describe('kitchen user and customer (US-MD-02 AC4)', () => {
 
     const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
     expect(within(card).getByText('Ikke knyttet til et køkken')).toBeInTheDocument()
-    await userEvent.click(within(card).getByRole('button', { name: 'Vælg køkken' }))
-    await userEvent.selectOptions(within(card).getByLabelText('Køkken for kunden'), 'Restaurant B')
-    await userEvent.click(within(card).getByRole('button', { name: 'Gem køkken' }))
+    const detail = await openUser('Test Kitchen')
+    await userEvent.selectOptions(
+      await within(detail).findByLabelText('Køkken for kunden'),
+      'Restaurant B',
+    )
+    await userEvent.click(within(detail).getByRole('button', { name: 'Gem køkken' }))
 
     expect(usersApi.linkToCustomer).toHaveBeenCalledWith(kitchenUser.id, restaurantB.id)
-    expect(await within(card).findByText('Køkken for Restaurant B')).toBeInTheDocument()
-    expect(within(card).queryByText('Ikke knyttet til et køkken')).not.toBeInTheDocument()
+    const linked = screen.getByRole('listitem', { name: 'Test Kitchen' })
+    expect(await within(linked).findByText('Køkken for Restaurant B')).toBeInTheDocument()
+    expect(within(linked).queryByText('Ikke knyttet til et køkken')).not.toBeInTheDocument()
   })
 
   it('AC4: only kitchen users can be linked to a customer', async () => {
     renderAdmin(withUsers(colleague, kitchenUser))
 
-    const gardener = await screen.findByRole('listitem', { name: 'Test Gardener' })
-    expect(within(gardener).queryByRole('button', { name: 'Vælg køkken' })).not.toBeInTheDocument()
-    expect(within(gardener).queryByText('Ikke knyttet til et køkken')).not.toBeInTheDocument()
-    const kitchen = screen.getByRole('listitem', { name: 'Test Kitchen' })
-    expect(within(kitchen).getByRole('button', { name: 'Vælg køkken' })).toBeInTheDocument()
+    const gardenerRow = await screen.findByRole('listitem', { name: 'Test Gardener' })
+    expect(within(gardenerRow).queryByText('Ikke knyttet til et køkken')).not.toBeInTheDocument()
+    const gardener = await openUser('Test Gardener')
+    expect(within(gardener).queryByLabelText('Køkken for kunden')).not.toBeInTheDocument()
+    const kitchen = await openUser('Test Kitchen')
+    expect(await within(kitchen).findByLabelText('Køkken for kunden')).toBeInTheDocument()
   })
 
   it('a kitchen user without a customer is marked in the list', async () => {
@@ -441,10 +463,11 @@ describe('kitchen user and customer (US-MD-02 AC4)', () => {
       fakeCustomersApi([restaurantA, archived]),
     )
 
-    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
-    await userEvent.click(await within(card).findByRole('button', { name: 'Vælg køkken' }))
+    const detail = await openUser('Test Kitchen')
 
-    const options = within(within(card).getByLabelText('Køkken for kunden')).getAllByRole('option')
+    const options = within(await within(detail).findByLabelText('Køkken for kunden')).getAllByRole(
+      'option',
+    )
     expect(options.map((option) => option.textContent)).toEqual([
       'Ikke knyttet til et køkken',
       'Restaurant A',
@@ -455,15 +478,15 @@ describe('kitchen user and customer (US-MD-02 AC4)', () => {
     const usersApi = withUsers({ ...kitchenUser, customerId: restaurantA.id })
     renderAdmin(usersApi)
 
-    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
-    await userEvent.click(await within(card).findByRole('button', { name: 'Vælg køkken' }))
+    const detail = await openUser('Test Kitchen')
     await userEvent.selectOptions(
-      within(card).getByLabelText('Køkken for kunden'),
+      await within(detail).findByLabelText('Køkken for kunden'),
       'Ikke knyttet til et køkken',
     )
-    await userEvent.click(within(card).getByRole('button', { name: 'Gem køkken' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Gem køkken' }))
 
     expect(usersApi.linkToCustomer).toHaveBeenCalledWith(kitchenUser.id, null)
+    const card = screen.getByRole('listitem', { name: 'Test Kitchen' })
     expect(await within(card).findByText('Ikke knyttet til et køkken')).toBeInTheDocument()
   })
 
@@ -477,12 +500,14 @@ describe('kitchen user and customer (US-MD-02 AC4)', () => {
     })
     renderAdmin(usersApi)
 
-    const card = await screen.findByRole('listitem', { name: 'Test Kitchen' })
-    await userEvent.click(await within(card).findByRole('button', { name: 'Vælg køkken' }))
-    await userEvent.selectOptions(within(card).getByLabelText('Køkken for kunden'), 'Restaurant A')
-    await userEvent.click(within(card).getByRole('button', { name: 'Gem køkken' }))
+    const detail = await openUser('Test Kitchen')
+    await userEvent.selectOptions(
+      await within(detail).findByLabelText('Køkken for kunden'),
+      'Restaurant A',
+    )
+    await userEvent.click(within(detail).getByRole('button', { name: 'Gem køkken' }))
 
-    expect(await within(card).findByRole('alert')).toHaveTextContent(
+    expect(await within(detail).findByRole('alert')).toHaveTextContent(
       'Kun brugere med rollen Køkken kan knyttes til en kunde',
     )
   })

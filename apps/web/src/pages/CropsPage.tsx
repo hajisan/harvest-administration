@@ -1,3 +1,4 @@
+import { Sprout, Tags } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
@@ -18,6 +19,17 @@ import {
   type PlantFamily,
 } from '../crops/cropsApi'
 import { cropFailureText } from '../crops/failureText'
+import { FailureBanner } from '../ui/Banner'
+import { AddButton } from '../ui/AddButton'
+import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { Icon } from '../ui/Icon'
+import { ListDetail } from '../ui/ListDetail'
+import { ListGroup, ListRow } from '../ui/ListRow'
+import { Loading } from '../ui/Loading'
+import { PageHeader } from '../ui/PageHeader'
+import { Switch } from '../ui/Switch'
+import { useToast } from '../ui/toastContext'
 
 interface Props {
   /** Replaced in tests. */
@@ -32,8 +44,8 @@ interface MasterData {
   containers: Container[]
 }
 
-/** What is being edited: nothing, a new crop, or the crop with this id. */
-type Editing = null | 'new' | string
+/** What is shown in the detail panel: nothing, a new crop, or the crop with this id. */
+type Chosen = null | 'new' | string
 
 /**
  * Administration: crops with category, plant family, expected weeks and containers (US-MD-01).
@@ -41,11 +53,11 @@ type Editing = null | 'new' | string
  */
 export function CropsPage({ api = defaultCropsApi, containersApi = defaultContainersApi }: Props) {
   const { sessionEnded } = useAuth()
+  const showToast = useToast()
   const [data, setData] = useState<MasterData | null>(null)
   const [loadFailure, setLoadFailure] = useState<CropsFailure | null>(null)
   const [actionFailure, setActionFailure] = useState<CropsFailure | null>(null)
-  const [editing, setEditing] = useState<Editing>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<Chosen>(null)
   const [showArchived, setShowArchived] = useState(false)
 
   useEffect(() => {
@@ -78,7 +90,12 @@ export function CropsPage({ api = defaultCropsApi, containersApi = defaultContai
     }
   }, [api, containersApi, sessionEnded])
 
-  const store = useCallback((crop: Crop, message: string) => {
+  const choose = useCallback((next: Chosen) => {
+    setActionFailure(null)
+    setChosen(next)
+  }, [])
+
+  function store(crop: Crop, message: string) {
     setData((current) =>
       current
         ? {
@@ -87,183 +104,152 @@ export function CropsPage({ api = defaultCropsApi, containersApi = defaultContai
           }
         : current,
     )
-    setEditing(null)
-    setActionFailure(null)
-    setNotice(message)
-  }, [])
-
-  function edit(next: Editing) {
-    setNotice(null)
-    setActionFailure(null)
-    setEditing(next)
+    // An archived crop leaves the list unless archived ones are shown.
+    choose(crop.archived && !showArchived ? null : crop.id)
+    showToast(message)
   }
 
   async function setArchived(crop: Crop, archived: boolean) {
-    setNotice(null)
+    setActionFailure(null)
     const result = archived ? await api.archiveCrop(crop.id) : await api.restoreCrop(crop.id)
     if (result.ok) {
-      store(
-        result.value,
-        archived ? `${cropLabel(crop)} er arkiveret.` : `${cropLabel(crop)} er genskabt.`,
-      )
+      store(result.value, `${cropLabel(crop)} er ${archived ? 'arkiveret' : 'genskabt'}`)
     } else if (result.reason === 'session-ended') sessionEnded('session-ended')
     else setActionFailure(result.reason)
   }
 
+  const shown = data?.crops.filter((crop) => showArchived || !crop.archived) ?? []
+  const archivedCount = data?.crops.filter((crop) => crop.archived).length ?? 0
+  const selected = data?.crops.find((crop) => crop.id === chosen)
+  const hasCategories = (data?.categories.length ?? 0) > 0
   const formProps = data && {
     categories: data.categories,
     plantFamilies: data.plantFamilies,
     containers: data.containers,
-    onSaved: (crop: Crop) => store(crop, `${cropLabel(crop)} er gemt.`),
-    onCancel: () => setEditing(null),
+    onSaved: (crop: Crop) => store(crop, `${cropLabel(crop)} er gemt`),
+    onCancel: () => choose(null),
     onSessionEnded: () => sessionEnded('session-ended'),
   }
 
-  const shown = data?.crops.filter((crop) => showArchived || !crop.archived) ?? []
-  const archivedCount = data?.crops.filter((crop) => crop.archived).length ?? 0
-
   return (
-    <section aria-labelledby="crops-heading">
-      <div className="section-heading">
-        <h2 id="crops-heading">Afgrøder</h2>
-        {data && data.categories.length > 0 && editing !== 'new' && (
-          <button type="button" className="button button-primary" onClick={() => edit('new')}>
-            Ny afgrøde
-          </button>
-        )}
-      </div>
-
-      {notice && (
-        <p role="status" className="notice">
-          {notice}
-        </p>
-      )}
-      {actionFailure && (
-        <p role="alert" className="alert">
-          {cropFailureText[actionFailure]}
-        </p>
-      )}
+    <section aria-labelledby="crops-heading" className="app-settings-page">
+      <PageHeader
+        level={2}
+        id="crops-heading"
+        title="Afgrøder"
+        actions={hasCategories && <AddButton label="Ny afgrøde" onClick={() => choose('new')} />}
+      />
       {loadFailure && (
-        <p role="alert" className="alert">
+        <FailureBanner offline={loadFailure === 'unavailable'}>
           {cropFailureText[loadFailure]}
-        </p>
+        </FailureBanner>
       )}
-      {!data && !loadFailure && <p className="loading">Indlæser …</p>}
+      {!data && !loadFailure && <Loading text="Henter afgrøderne …" />}
 
-      {data && data.categories.length === 0 && (
-        <p>
-          En afgrøde skal have en kategori. Opret først kategorierne under{' '}
-          <Link to={paths.cropGroups}>Kategorier og plantefamilier</Link>.
-        </p>
-      )}
-
-      {formProps && editing === 'new' && <CropForm save={api.createCrop} {...formProps} />}
-
-      {data && archivedCount > 0 && (
-        <label className="choice archived-toggle">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(event) => setShowArchived(event.target.checked)}
-          />
-          Vis arkiverede ({archivedCount})
-        </label>
+      {data && !hasCategories && (
+        <EmptyState
+          icon={Tags}
+          title="Ingen kategorier endnu"
+          action={
+            <Link className="hv-btn" to={paths.cropGroups}>
+              <Icon icon={Tags} />
+              Gå til Kategorier og plantefamilier
+            </Link>
+          }
+        >
+          En afgrøde skal have en kategori. Opret først kategorierne.
+        </EmptyState>
       )}
 
-      {data && data.categories.length > 0 && shown.length === 0 && editing !== 'new' && (
-        <p>Der er ingen afgrøder endnu.</p>
+      {data && hasCategories && data.crops.length === 0 && chosen !== 'new' && (
+        <EmptyState icon={Sprout} title="Ingen afgrøder endnu">
+          Opret de afgrøder, gården dyrker.
+        </EmptyState>
       )}
 
-      {data &&
-        formProps &&
-        data.categories
-          .map((category) => ({
-            category,
-            crops: shown.filter((crop) => crop.categoryId === category.id),
-          }))
-          .filter((group) => group.crops.length > 0)
-          .map(({ category, crops }) => (
-            <section
-              key={category.id}
-              aria-labelledby={`category-${category.id}`}
-              className="crop-group"
-            >
-              <h3 id={`category-${category.id}`}>{category.name}</h3>
-              <ul className="container-list">
-                {crops.map((crop) =>
-                  editing === crop.id ? (
-                    <li key={crop.id}>
-                      <CropForm
-                        crop={crop}
-                        save={(input) => api.changeCrop(crop.id, input)}
-                        {...formProps}
-                      />
-                    </li>
-                  ) : (
-                    <CropCard
+      {data && formProps && hasCategories && (data.crops.length > 0 || chosen === 'new') && (
+        <ListDetail
+          listLabel="Afgrøder"
+          listTop={
+            archivedCount > 0 && (
+              <div className="app-list-top">
+                <Switch checked={showArchived} onChange={setShowArchived}>
+                  Vis arkiverede ({archivedCount})
+                </Switch>
+              </div>
+            )
+          }
+          list={
+            <ul className="hv-list">
+              {data.categories.map((category) => {
+                const inGroup = shown.filter((crop) => crop.categoryId === category.id)
+                if (inGroup.length === 0) return null
+                return [
+                  <ListGroup key={category.id} label={category.name} count={inGroup.length} />,
+                  ...inGroup.map((crop) => (
+                    <ListRow
                       key={crop.id}
-                      crop={crop}
-                      data={data}
-                      onEdit={() => edit(crop.id)}
-                      onArchive={(archived) => setArchived(crop, archived)}
+                      title={cropLabel(crop)}
+                      sub={cropSub(crop, data.plantFamilies)}
+                      selected={crop.id === chosen}
+                      onSelect={() => choose(crop.id)}
                     />
-                  ),
+                  )),
+                ]
+              })}
+            </ul>
+          }
+          detail={
+            chosen === 'new' ? (
+              <CropForm key="new" save={api.createCrop} {...formProps} />
+            ) : selected ? (
+              <div className="app-detail">
+                {selected.archived ? (
+                  <>
+                    <h3 className="title-2">{cropLabel(selected)}</h3>
+                    <p className="app-muted">
+                      {cropLabel(selected)} er arkiveret og kan ikke vælges i høstlisten og
+                      bestillinger.
+                    </p>
+                  </>
+                ) : (
+                  <CropForm
+                    key={JSON.stringify(selected)}
+                    crop={selected}
+                    save={(input) => api.changeCrop(selected.id, input)}
+                    {...formProps}
+                  />
                 )}
-              </ul>
-            </section>
-          ))}
+                {actionFailure && (
+                  <FailureBanner offline={actionFailure === 'unavailable'}>
+                    {cropFailureText[actionFailure]}
+                  </FailureBanner>
+                )}
+                <div className="app-detail-end">
+                  <Button
+                    aria-label={`${selected.archived ? 'Genskab' : 'Arkivér'} ${cropLabel(selected)}`}
+                    onClick={() => setArchived(selected, !selected.archived)}
+                  >
+                    {selected.archived ? 'Genskab' : 'Arkivér'}
+                  </Button>
+                </div>
+              </div>
+            ) : null
+          }
+          hint="Vælg en afgrøde for at rette den."
+          backLabel="Alle afgrøder"
+          onBack={() => choose(null)}
+        />
+      )}
     </section>
   )
 }
 
-interface CardProps {
-  crop: Crop
-  data: MasterData
-  onEdit(): void
-  onArchive(archived: boolean): void
-}
-
-function CropCard({ crop, data, onEdit, onArchive }: CardProps) {
-  const label = cropLabel(crop)
-  const family = data.plantFamilies.find((f) => f.id === crop.plantFamilyId)
-  const weeks = weeksLabel(crop)
-  const containerNames = data.containers
-    .filter((container) => crop.containerIds.includes(container.id))
-    .map((container) => container.name)
-  const id = `crop-${crop.id}`
-
-  return (
-    <li
-      className={
-        crop.archived ? 'container-card crop-card crop-card-archived' : 'container-card crop-card'
-      }
-      aria-labelledby={id}
-    >
-      <span className="container-summary">
-        <strong id={id}>{label}</strong>
-        <span>{[family?.name, weeks].filter(Boolean).join(', ') || 'Ingen plantefamilie'}</span>
-        <span>
-          {containerNames.length > 0
-            ? `Beholdere: ${containerNames.join(', ')}`
-            : 'Ingen beholdere valgt'}
-        </span>
-        {crop.archived && <span className="tag tag-inactive">Arkiveret</span>}
-      </span>
-      <span className="actions">
-        {!crop.archived && (
-          <button type="button" className="button" aria-label={`Ret ${label}`} onClick={onEdit}>
-            Ret
-          </button>
-        )}
-        <button
-          type="button"
-          className="button"
-          aria-label={crop.archived ? `Genskab ${label}` : `Arkivér ${label}`}
-          onClick={() => onArchive(!crop.archived)}
-        >
-          {crop.archived ? 'Genskab' : 'Arkivér'}
-        </button>
-      </span>
-    </li>
-  )
+/** Line 2 of the row: plant family and expected weeks, and archived when it is. */
+function cropSub(crop: Crop, plantFamilies: PlantFamily[]): string {
+  const family = plantFamilies.find((f) => f.id === crop.plantFamilyId)?.name
+  const weeks = weeksLabel(crop)?.toLowerCase()
+  const parts = [crop.archived ? 'Arkiveret' : null, family, weeks].filter(Boolean)
+  const text = parts.length > 0 ? parts.join(', ') : 'Ingen plantefamilie'
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }

@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { CropPrice } from './pricesApi'
-import { datesLabel, parsePrice, priceLabel, priceOn, todayIso, weeksLabel } from './priceText'
+import { parseIsoDay } from '../weeks/weeks'
+import {
+  datesLabel,
+  fromWeekInSentence,
+  parsePrice,
+  priceLabel,
+  priceOn,
+  todayIso,
+  weeksLabel,
+} from './priceText'
+
+const in2026 = parseIsoDay('2026-12-11')
+const in2027 = parseIsoDay('2027-01-04')
 
 const week20: CropPrice = {
   id: 'price-20',
@@ -40,21 +52,34 @@ describe('price per kg as typed (US-PR-01)', () => {
     },
   )
 
-  it('shows the price with two decimals and a Danish comma', () => {
-    expect(priceLabel(100)).toBe('100,00 kr./kg')
-    expect(priceLabel(12.5)).toBe('12,50 kr./kg')
+  it('writes a whole price without øre and other prices with two decimals', () => {
+    expect(priceLabel(125)).toBe('125 kr. pr. kg')
+    expect(priceLabel(38)).toBe('38 kr. pr. kg')
+    expect(priceLabel(12.5)).toBe('12,50 kr. pr. kg')
+    expect(priceLabel(7.05)).toBe('7,05 kr. pr. kg')
+    expect(priceLabel(1250)).toBe('1.250 kr. pr. kg')
   })
 })
 
 describe('price periods (US-PR-01)', () => {
   it('AC1: a price without an end runs from its week until further notice', () => {
-    expect(weeksLabel(week30)).toBe('Fra uge 30, 2026')
-    expect(datesLabel(week30)).toBe('20. jul. 2026 – indtil videre')
+    expect(weeksLabel(week30)).toBe('Fra uge 30')
+    expect(datesLabel(week30, in2026)).toBe('Fra 20. jul.')
   })
 
   it('AC2: a price ended by the next shows both weeks', () => {
-    expect(weeksLabel(week20)).toBe('Uge 20, 2026 – uge 29, 2026')
-    expect(datesLabel(week20)).toBe('11. maj 2026 – 19. jul. 2026')
+    expect(weeksLabel(week20)).toBe('Uge 20–29')
+    expect(datesLabel(week20, in2026)).toBe('11. maj – 19. jul.')
+  })
+
+  it('writes the year in the dates only when it is not the current year', () => {
+    expect(datesLabel(week20, in2027)).toBe('11. maj – 19. jul. 2026')
+    expect(datesLabel(week30, in2027)).toBe('Fra 20. jul. 2026')
+  })
+
+  it('says from which week a new price applies, with the year when it is another', () => {
+    expect(fromWeekInSentence(week30, in2026)).toBe('fra uge 30')
+    expect(fromWeekInSentence(week30, in2027)).toBe('fra uge 30 i 2026')
   })
 
   it('AC4: finds the price valid on a day, also on the first and last day', () => {

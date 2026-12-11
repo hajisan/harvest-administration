@@ -18,3 +18,9 @@ export function byCropLabel(a: Crop, b: Crop): number {
     (a.variety ?? '').localeCompare(b.variety ?? '', 'da', { sensitivity: 'base' })
   )
 }
+
+/** The crop inside a sentence: "Prisen for grønkål, Red Russian er gemt". Only the first letter changes. */
+export function cropInSentence(crop: Pick<Crop, 'name' | 'variety'>): string {
+  const label = cropLabel(crop)
+  return label.charAt(0).toLocaleLowerCase('da') + label.slice(1)
+}

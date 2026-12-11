@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import type { Role } from '../auth/authApi'
+import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
 import { failureText } from './failureText'
 import { RoleCheckboxes } from './RoleCheckboxes'
 import type { User, UsersApi, UsersFailure } from './usersApi'
@@ -41,66 +44,58 @@ export function NewUserForm({ api, onCreated, onCancel, onSessionEnded }: Props)
   }
 
   return (
-    <form onSubmit={handleSubmit} className="form panel" aria-label="Ny bruger">
-      <h2>Ny bruger</h2>
-      <label className="field">
-        <span>Navn</span>
-        <input
-          name="name"
-          autoComplete="off"
-          required
-          maxLength={200}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      <label className="field">
-        <span>E-mail</span>
-        <input
-          type="email"
-          name="email"
-          autoComplete="off"
-          autoCapitalize="none"
-          required
-          maxLength={254}
-          aria-invalid={failure === 'email-taken'}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-      </label>
-      <div className="field">
-        <label htmlFor="new-user-password">Midlertidig adgangskode</label>
-        {/* Visible on purpose: the administrator has to pass it on to the user. */}
-        <input
-          id="new-user-password"
-          name="temporaryPassword"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          required
-          minLength={8}
-          maxLength={64}
-          aria-describedby="new-user-password-hint"
-          value={temporaryPassword}
-          onChange={(event) => setTemporaryPassword(event.target.value)}
-        />
-        <small id="new-user-password-hint">Mindst 8 tegn. Giv den til brugeren personligt.</small>
-      </div>
-      <RoleCheckboxes selected={roles} onChange={setRoles} />
-      {failure && (
-        <p role="alert" className="alert">
-          {failure === 'no-role' ? 'Vælg mindst én rolle.' : failureText[failure]}
-        </p>
+    <form onSubmit={handleSubmit} className="app-form" aria-label="Ny bruger">
+      <h3 className="title-2">Ny bruger</h3>
+      <Field
+        label="Navn"
+        name="name"
+        autoComplete="off"
+        required
+        maxLength={200}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Field
+        label="E-mail"
+        type="email"
+        name="email"
+        autoComplete="off"
+        autoCapitalize="none"
+        required
+        maxLength={254}
+        error={failure === 'email-taken' ? failureText['email-taken'] : null}
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+      />
+      {/* Visible on purpose: the administrator has to pass it on to the user. */}
+      <Field
+        label="Midlertidig adgangskode"
+        hint="Mindst 8 tegn. Giv den til brugeren personligt."
+        name="temporaryPassword"
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        required
+        minLength={8}
+        maxLength={64}
+        value={temporaryPassword}
+        onChange={(event) => setTemporaryPassword(event.target.value)}
+      />
+      <RoleCheckboxes
+        selected={roles}
+        onChange={setRoles}
+        error={failure === 'no-role' ? 'Vælg mindst én rolle.' : null}
+      />
+      {failure && failure !== 'no-role' && failure !== 'email-taken' && (
+        <FailureBanner offline={failure === 'unavailable'}>{failureText[failure]}</FailureBanner>
       )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={submitting}>
+      <span className="app-actions">
+        <Button type="submit" variant="primary" disabled={submitting}>
           {submitting ? 'Opretter …' : 'Opret bruger'}
-        </button>
-        <button type="button" className="button" onClick={onCancel}>
-          Annuller
-        </button>
-      </div>
+        </Button>
+        <Button onClick={onCancel}>Annuller</Button>
+      </span>
     </form>
   )
 }

@@ -1,10 +1,15 @@
-import { useState, type FormEvent } from 'react'
-import { ContainerIcon } from '../containers/ContainerIcon'
+import { useId, useState, type FormEvent } from 'react'
+import { ContainerDrawing } from '../containers/ContainerIcon'
 import type { Container } from '../containers/containersApi'
+import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
+import { Field, FieldError } from '../ui/Field'
+import { SelectButton } from '../ui/SelectButton'
+import { FIRST_WEEK, LAST_WEEK, parseWeeks } from '../weeks/weeks'
 import { cropLabel } from './cropText'
 import type { Category, Crop, CropInput, CropsFailure, CropsResult, PlantFamily } from './cropsApi'
 import { cropFailureText } from './failureText'
-import { FIRST_WEEK, LAST_WEEK, parseWeeks } from '../weeks/weeks'
 
 /** Match the API's limits, so most mistakes are caught before the request. */
 const MAX_NAME_LENGTH = 60
@@ -56,7 +61,7 @@ export function CropForm({
   const [failure, setFailure] = useState<CropsFailure | FormProblem | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const title = crop ? `Ret ${cropLabel(crop)}` : 'Ny afgrøde'
-  const idPrefix = crop ? `crop-${crop.id}` : 'new-crop'
+  const containersLabelId = useId()
 
   function toggleContainer(id: string, checked: boolean) {
     setContainerIds((current) => (checked ? [...current, id] : current.filter((c) => c !== id)))
@@ -94,140 +99,122 @@ export function CropForm({
     else setFailure(result.reason)
   }
 
+  const nameError =
+    failure === 'name-missing'
+      ? problemText['name-missing']
+      : failure === 'name-taken'
+        ? cropFailureText['name-taken']
+        : null
+  const weeksError = failure === 'weeks-pair' || failure === 'weeks-range'
+
   return (
-    <form onSubmit={handleSubmit} className="form panel" aria-label={title} noValidate>
-      <h3>{title}</h3>
-      <div className="field-row">
-        <label className="field">
-          <span>Navn</span>
-          <input
-            name="name"
-            autoComplete="off"
-            required
-            maxLength={MAX_NAME_LENGTH}
-            aria-invalid={failure === 'name-missing' || failure === 'name-taken'}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Sort (valgfri)</span>
-          <input
-            name="variety"
-            autoComplete="off"
-            maxLength={MAX_VARIETY_LENGTH}
-            aria-invalid={failure === 'name-taken'}
-            value={variety}
-            onChange={(event) => setVariety(event.target.value)}
-          />
-        </label>
+    <form onSubmit={handleSubmit} className="app-form" aria-label={title} noValidate>
+      <h3 className="title-2">{title}</h3>
+      <div className="app-field-row">
+        <Field
+          label="Navn"
+          name="name"
+          autoComplete="off"
+          required
+          maxLength={MAX_NAME_LENGTH}
+          error={nameError}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Field
+          label="Sort (valgfri)"
+          name="variety"
+          autoComplete="off"
+          maxLength={MAX_VARIETY_LENGTH}
+          aria-invalid={failure === 'name-taken' || undefined}
+          value={variety}
+          onChange={(event) => setVariety(event.target.value)}
+        />
       </div>
-      <div className="field-row">
-        <label className="field">
-          <span>Kategori</span>
-          <select
-            name="categoryId"
-            required
-            aria-invalid={failure === 'category-missing'}
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-          >
-            <option value="">Vælg kategori</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Plantefamilie (valgfri)</span>
-          <select
-            name="plantFamilyId"
-            value={plantFamilyId}
-            onChange={(event) => setPlantFamilyId(event.target.value)}
-          >
-            <option value="">Ingen plantefamilie</option>
-            {plantFamilies.map((family) => (
-              <option key={family.id} value={family.id}>
-                {family.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="app-field-row">
+        <SelectButton
+          label="Kategori"
+          name="categoryId"
+          value={categoryId}
+          options={[
+            { value: '', label: 'Vælg kategori' },
+            ...categories.map((category) => ({ value: category.id, label: category.name })),
+          ]}
+          error={failure === 'category-missing' ? problemText['category-missing'] : null}
+          onChange={setCategoryId}
+        />
+        <SelectButton
+          label="Plantefamilie (valgfri)"
+          name="plantFamilyId"
+          value={plantFamilyId}
+          options={[
+            { value: '', label: 'Ingen plantefamilie' },
+            ...plantFamilies.map((family) => ({ value: family.id, label: family.name })),
+          ]}
+          onChange={setPlantFamilyId}
+        />
       </div>
-      <fieldset className="choices week-range" aria-describedby={`${idPrefix}-weeks-hint`}>
-        <legend>Forventet sæson (valgfri)</legend>
-        <label className="field">
-          <span>Fra uge</span>
-          <input
-            name="expectedFromWeek"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            aria-invalid={failure === 'weeks-pair' || failure === 'weeks-range'}
-            value={fromWeek}
-            onChange={(event) => setFromWeek(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Til uge</span>
-          <input
-            name="expectedToWeek"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            aria-invalid={failure === 'weeks-pair' || failure === 'weeks-range'}
-            value={toWeek}
-            onChange={(event) => setToWeek(event.target.value)}
-          />
-        </label>
-        <small id={`${idPrefix}-weeks-hint`}>
-          Ugenumre. Til uge må være lavere end fra uge, hvis sæsonen går hen over nytår.
-        </small>
-      </fieldset>
-      <fieldset className="choices">
-        <legend>Beholdere</legend>
-        {containers.length === 0 && <p>Der er ingen beholdere endnu.</p>}
+      <div className="app-field-row">
+        <Field
+          label="Fra uge"
+          name="expectedFromWeek"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          aria-invalid={weeksError || undefined}
+          value={fromWeek}
+          onChange={(event) => setFromWeek(event.target.value)}
+        />
+        <Field
+          label="Til uge"
+          name="expectedToWeek"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          aria-invalid={weeksError || undefined}
+          value={toWeek}
+          onChange={(event) => setToWeek(event.target.value)}
+        />
+      </div>
+      {weeksError && <FieldError>{problemText[failure]}</FieldError>}
+      <p className="app-muted">
+        Forventet sæson i ugenumre, valgfri. Til uge må være lavere end fra uge, hvis sæsonen går
+        hen over nytår.
+      </p>
+      <div className="app-choices" role="group" aria-labelledby={containersLabelId}>
+        <span className="app-group-label" id={containersLabelId}>
+          Beholdere
+        </span>
+        {containers.length === 0 && <p className="app-muted">Der er ingen beholdere endnu.</p>}
         {containers.map((container) => (
-          <label key={container.id} className="choice">
-            <input
-              type="checkbox"
-              name="containerIds"
-              value={container.id}
-              checked={containerIds.includes(container.id)}
-              onChange={(event) => toggleContainer(container.id, event.target.checked)}
-            />
-            {/* The container's name labels the box; the icon would repeat it. */}
-            <span aria-hidden="true">
-              <ContainerIcon icon={container.icon} />
+          <Checkbox
+            key={container.id}
+            checked={containerIds.includes(container.id)}
+            onChange={(checked) => toggleContainer(container.id, checked)}
+          >
+            <span className="app-check-label">
+              <ContainerDrawing icon={container.icon} />
+              {container.name}
             </span>
-            <span>{container.name}</span>
-          </label>
+          </Checkbox>
         ))}
-        <small className="choices-hint">
+        <small className="app-muted">
           Kun de valgte beholdere kan vælges for afgrøden i høstlisten og bestillinger.
         </small>
-      </fieldset>
-      {failure && (
-        <p role="alert" className="alert">
-          {isFormProblem(failure) ? problemText[failure] : cropFailureText[failure]}
-        </p>
-      )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={submitting}>
-          {submitting ? 'Gemmer …' : 'Gem'}
-        </button>
-        <button type="button" className="button" onClick={onCancel}>
-          Annuller
-        </button>
       </div>
+      {failure && !(failure in problemText) && failure !== 'name-taken' && (
+        <FailureBanner offline={failure === 'unavailable'}>
+          {cropFailureText[failure as CropsFailure]}
+        </FailureBanner>
+      )}
+      <span className="app-actions">
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? 'Gemmer …' : 'Gem afgrøde'}
+        </Button>
+        <Button onClick={onCancel}>Annuller</Button>
+      </span>
     </form>
   )
-}
-
-function isFormProblem(failure: CropsFailure | FormProblem): failure is FormProblem {
-  return failure in problemText
 }

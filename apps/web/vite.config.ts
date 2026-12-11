@@ -14,8 +14,8 @@ export default defineConfig({
       // The fonts are part of the app, so the app reads the same offline (design system, Typography).
       workbox: { globPatterns: ['**/*.{js,css,html,svg,woff2}'] },
       manifest: {
-        name: 'Harvest administration',
-        short_name: 'Harvest',
+        name: 'Høst',
+        short_name: 'Høst',
         lang: 'da',
         display: 'standalone',
         // The manifest cannot read CSS variables: this is --primary (skov 700) from styles/tokens.css.

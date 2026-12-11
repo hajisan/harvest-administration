@@ -2,7 +2,7 @@ import { Building2, CalendarRange, Sprout, Store, Tags, Users } from 'lucide-rea
 import type { ProtectedPath } from '../auth/pageAccess'
 import { paths } from '../auth/startPage'
 import type { Glyph } from '../ui/Icon'
-import { ContainerGlyph } from './ContainerGlyph'
+import { CrateGlyph } from '../containers/ContainerIcon'
 
 export interface SettingsItem {
   path: ProtectedPath
@@ -22,7 +22,7 @@ export const settingsGroups: readonly { label: string; items: readonly SettingsI
       { path: paths.cropGroups, label: 'Kategorier og plantefamilier', icon: Tags },
       { path: paths.seasons, label: 'Sæsoner', icon: CalendarRange },
       { path: paths.customers, label: 'Kunder', icon: Store },
-      { path: paths.containers, label: 'Beholdere', icon: ContainerGlyph },
+      { path: paths.containers, label: 'Beholdere', icon: CrateGlyph },
     ],
   },
   {

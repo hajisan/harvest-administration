@@ -1,3 +1,4 @@
+import { CircleX, WifiOff } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Icon, type Glyph } from './Icon'
 
@@ -15,5 +16,17 @@ export function Banner({ tone, icon, children }: Props) {
       <Icon icon={icon} />
       <span>{children}</span>
     </div>
+  )
+}
+
+/**
+ * A failure that is not tied to one field: no connection (wifi-off) or anything else the server
+ * refused (circle-x). The text says what did not happen and what to do now.
+ */
+export function FailureBanner({ offline, children }: { offline: boolean; children: ReactNode }) {
+  return (
+    <Banner tone="danger" icon={offline ? WifiOff : CircleX}>
+      {children}
+    </Banner>
   )
 }

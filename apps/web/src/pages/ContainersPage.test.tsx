@@ -67,7 +67,7 @@ async function fillContainer(name: string, tare: string, icon?: string) {
   fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: name } })
   fireEvent.change(within(form).getByLabelText('Tara (egenvægt)'), { target: { value: tare } })
   if (icon) fireEvent.click(within(form).getByRole('radio', { name: icon }))
-  fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Gem beholder' }))
 }
 
 describe('containers (US-MD-03)', () => {
@@ -131,7 +131,7 @@ describe('containers (US-MD-03)', () => {
 
     await fillContainer('Kasse', '1800', 'Kasse')
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Kasse er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Kasse er gemt')
   })
 
   it('AC3: Enter in the tare field saves the container', async () => {
@@ -145,7 +145,7 @@ describe('containers (US-MD-03)', () => {
     await user.click(within(form).getByRole('radio', { name: 'Spand' }))
     await user.type(within(form).getByLabelText('Tara (egenvægt)'), '400{Enter}')
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Spand er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Spand er gemt')
     expect(api.create).toHaveBeenCalledWith({ name: 'Spand', icon: 'BUCKET', tareGrams: 400 })
   })
 
@@ -178,13 +178,14 @@ describe('containers (US-MD-03)', () => {
     const api = fakeContainersApi([crate])
     renderContainers(api)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ret Kasse' }))
+    const row = await screen.findByRole('listitem', { name: 'Kasse' })
+    fireEvent.click(within(row).getByRole('button'))
     const form = screen.getByRole('form', { name: 'Ret Kasse' })
     fireEvent.change(within(form).getByLabelText('Tara (egenvægt)'), { target: { value: '1750' } })
     fireEvent.click(within(form).getByRole('radio', { name: 'Lav kasse' }))
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem beholder' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Kasse er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Kasse er gemt')
     expect(api.change).toHaveBeenCalledWith(crate.id, {
       name: 'Kasse',
       icon: 'LOW_CRATE',

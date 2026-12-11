@@ -85,7 +85,13 @@ async function fillIn(form: HTMLElement, name: string, from: string, to: string)
   fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: name } })
   fireEvent.change(within(form).getByLabelText('Fra uge'), { target: { value: from } })
   fireEvent.change(within(form).getByLabelText('Til uge'), { target: { value: to } })
-  await userEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+  await userEvent.click(within(form).getByRole('button', { name: 'Gem sæson' }))
+}
+
+/** Opens the season in the detail panel by tapping its row. */
+async function chooseSeason(name: string) {
+  const row = await screen.findByRole('listitem', { name })
+  await userEvent.click(within(row).getByRole('button'))
 }
 
 describe('seasons (US-MD-04)', () => {
@@ -97,26 +103,28 @@ describe('seasons (US-MD-04)', () => {
     await fillIn(screen.getByRole('form', { name: 'Ny sæson' }), ' Winter ', '49', '12')
 
     expect(api.create).toHaveBeenCalledWith(2026, { name: 'Winter', fromWeek: 49, toWeek: 12 })
-    expect(await screen.findByRole('status')).toHaveTextContent('Winter er gemt.')
-    const card = screen.getByRole('listitem', { name: 'Winter' })
-    expect(within(card).getByText('Uge 49–12')).toBeInTheDocument()
-    expect(within(card).getByText('Går over nytår')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Winter er gemt')
+    const card = screen.getByRole('listitem', { name: 'Winter 2026/27' })
+    expect(within(card).getByText('Uge 49–12, 30. nov. – 28. mar. 2027')).toBeInTheDocument()
   })
 
   it('AC2: winter belongs to the year it starts in and moves with the shown year', async () => {
     const api = fakeSeasonsApi([summer2026, winter2026])
     renderSeasons(api)
 
-    const winter = await screen.findByRole('listitem', { name: 'Winter' })
-    expect(within(winter).getByText('2026: 30. nov. 2026 – 28. mar. 2027')).toBeInTheDocument()
+    const winter = await screen.findByRole('listitem', { name: 'Winter 2026/27' })
+    expect(within(winter).getByText('Uge 49–12, 30. nov. – 28. mar. 2027')).toBeInTheDocument()
     expect(
-      within(screen.getByRole('listitem', { name: 'Summer' })).queryByText('Går over nytår'),
-    ).not.toBeInTheDocument()
+      within(screen.getByRole('listitem', { name: 'Summer' })).getByText(
+        'Uge 23–48, 1. jun. – 29. nov.',
+      ),
+    ).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Vis 2027' }))
 
     expect(api.list).toHaveBeenLastCalledWith(2027)
-    expect(await screen.findByText('2027: 6. dec. 2027 – 26. mar. 2028')).toBeInTheDocument()
+    const nextWinter = await screen.findByRole('listitem', { name: 'Winter 2027/28' })
+    expect(within(nextWinter).getByText('Uge 49–12, 6. dec. – 26. mar. 2028')).toBeInTheDocument()
   })
 
   it('AC4: weeks outside 1–53 are rejected before the request', async () => {
@@ -157,7 +165,7 @@ describe('seasons (US-MD-04)', () => {
     const api = fakeSeasonsApi([winter2026])
     renderSeasons(api)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Ret Winter' }))
+    await chooseSeason('Winter 2026/27')
     await fillIn(screen.getByRole('form', { name: 'Ret Winter' }), 'Winter', '50', '10')
 
     expect(api.change).toHaveBeenCalledWith(2026, winter2026.id, {
@@ -165,7 +173,7 @@ describe('seasons (US-MD-04)', () => {
       fromWeek: 50,
       toWeek: 10,
     })
-    expect(await screen.findByText('Uge 50–10')).toBeInTheDocument()
+    expect(await screen.findByText(/^Uge 50–10, /)).toBeInTheDocument()
   })
 
   it('a name that is taken is explained', async () => {
@@ -186,13 +194,14 @@ describe('seasons (US-MD-04)', () => {
     const api = fakeSeasonsApi([summer2026, winter2026])
     renderSeasons(api)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Slet Winter' }))
+    await chooseSeason('Winter 2026/27')
+    await userEvent.click(screen.getByRole('button', { name: 'Slet Winter' }))
     expect(api.remove).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Ja, slet' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Slet sæsonen' }))
 
     expect(api.remove).toHaveBeenCalledWith(winter2026.id)
-    expect(await screen.findByRole('status')).toHaveTextContent('Winter er slettet.')
-    expect(screen.queryByRole('listitem', { name: 'Winter' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Winter er slettet')
+    expect(screen.queryByRole('listitem', { name: 'Winter 2026/27' })).not.toBeInTheDocument()
     expect(screen.getByRole('listitem', { name: 'Summer' })).toBeInTheDocument()
   })
 
@@ -200,8 +209,9 @@ describe('seasons (US-MD-04)', () => {
     const api = fakeSeasonsApi([winter2026])
     renderSeasons(api)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Slet Winter' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Annuller' }))
+    await chooseSeason('Winter 2026/27')
+    await userEvent.click(screen.getByRole('button', { name: 'Slet Winter' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Behold sæsonen' }))
 
     expect(api.remove).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Slet Winter' })).toBeInTheDocument()
