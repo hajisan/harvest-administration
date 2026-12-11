@@ -40,7 +40,7 @@ export function AddMenu({ label, items }: Props) {
       <button
         ref={button}
         type="button"
-        className={isPhone ? 'hv-icon-btn' : 'hv-btn'}
+        className={isPhone ? 'hv-icon-btn hv-icon-btn-quiet' : 'hv-btn'}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -76,7 +76,6 @@ export function AddMenu({ label, items }: Props) {
                     item.onSelect()
                   }}
                 >
-                  <Icon icon={Plus} />
                   {item.label}
                 </button>
               </li>

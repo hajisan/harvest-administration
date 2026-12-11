@@ -107,7 +107,7 @@ export function SeasonsPage({ api = defaultSeasonsApi, initialYear }: Props) {
         level={2}
         id="seasons-heading"
         title="Sæsoner"
-        context={
+        controls={
           <span className="hv-period" role="group" aria-label="År">
             <IconButton
               quiet

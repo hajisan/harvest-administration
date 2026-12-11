@@ -208,7 +208,6 @@ export function HarvestPlanPage({
     <main className="app-page">
       <PageHeader
         title="Høstliste"
-        phone={isPhone}
         context={
           isPhone ? (
             <WeekContext week={weekLabel(shown.week)} dates={dates} />

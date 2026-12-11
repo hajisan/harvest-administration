@@ -15,7 +15,7 @@ interface Props {
  */
 export function AddButton({ label, onClick }: Props) {
   const isPhone = useIsPhone()
-  if (isPhone) return <IconButton icon={Plus} aria-label={label} onClick={onClick} />
+  if (isPhone) return <IconButton quiet icon={Plus} aria-label={label} onClick={onClick} />
   return (
     <Button icon={Plus} onClick={onClick}>
       {label}

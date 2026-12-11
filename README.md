@@ -71,7 +71,7 @@ docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
 - The web container has its own `node_modules` in an anonymous volume, apart from the host's and the dev stack's. `down -v` removes it.
 - The API is ready when `curl http://localhost:18080/actuator/health` answers `UP`. The web container runs `npm ci` first, so it takes a little longer.
 
-Browser checks use Playwright outside the repository, in `~/.cache/harvest-playwright`, at iPad size (820×1180) and phone size (390×844). See `CLAUDE.md`.
+Browser checks use Playwright outside the repository, in `~/.cache/harvest-playwright`, at iPad size in landscape (1180×820) and phone size (390×844). See `CLAUDE.md`.
 
 ## API (`apps/api`)
 

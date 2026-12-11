@@ -40,4 +40,4 @@ All roles have a profile menu. It opens from the user's initials at the top and 
 - On a phone the bottom navigation shows the tabs of the user's role. A user with both `ADMIN` and `GARDENER` sees only the gardener's tabs. `KITCHEN` sees Bestilling.
 - For `GARDENER` the bottom navigation has four tabs: Høstliste, Dagens høst, Vejning and Priser, because the farm shop manager looks up prices in the farm shop.
 - Admin functions on a phone are US-AU-07 (Could). Until it is built, a user with only `ADMIN` sees a message on a phone that the admin functions are used on an iPad or a computer.
-- The browser checks in `CLAUDE.md` use iPad in landscape (1180×820). `README.md` and the ready login check `check-login.mjs` still use portrait (820×1180) and are changed together with the Playwright setup in a separate chore.
+- The browser checks in `CLAUDE.md` and `README.md` use iPad in landscape (1180×820).
