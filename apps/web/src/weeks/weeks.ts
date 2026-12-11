@@ -28,3 +28,61 @@ export function parseWeek(text: string): number | null {
   const week = Number(trimmed)
   return week >= FIRST_WEEK && week <= LAST_WEEK ? week : null
 }
+
+/** A calendar day without a time, so a time zone can never move it to the day before. */
+export interface Day {
+  year: number
+  /** 1–12. */
+  month: number
+  day: number
+}
+
+/** "2026-12-08" as a day. */
+export function parseIsoDay(isoDay: string): Day {
+  const [year, month, day] = isoDay.split('-').map(Number)
+  return { year, month, day }
+}
+
+/** Today in the local time zone. */
+export function today(now = new Date()): Day {
+  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
+}
+
+/** 0 for Monday to 6 for Sunday: the ISO week starts on Monday. */
+export function weekdayIndex(day: Day): number {
+  return (utc(day).getUTCDay() + 6) % 7
+}
+
+/** The ISO 8601 week of a day, with the year the week belongs to (29 Dec 2025 is week 1 of 2026). */
+export function isoWeekOf(day: Day): { weekYear: number; week: number } {
+  // The Thursday of the day's week decides which year the week belongs to.
+  const thursday = addDays(day, 3 - weekdayIndex(day))
+  const week = Math.floor(daysBetween(mondayOfWeekOne(thursday.year), thursday) / 7) + 1
+  return { weekYear: thursday.year, week }
+}
+
+/** Monday and Sunday of an ISO week. */
+export function daysOfWeek(weekYear: number, week: number): { monday: Day; sunday: Day } {
+  const monday = addDays(mondayOfWeekOne(weekYear), (week - 1) * 7)
+  return { monday, sunday: addDays(monday, 6) }
+}
+
+/** Week 1 is the week with 4 January in it. */
+function mondayOfWeekOne(weekYear: number): Day {
+  const fourthOfJanuary: Day = { year: weekYear, month: 1, day: 4 }
+  return addDays(fourthOfJanuary, -weekdayIndex(fourthOfJanuary))
+}
+
+function addDays(day: Day, days: number): Day {
+  const date = utc(day)
+  date.setUTCDate(date.getUTCDate() + days)
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }
+}
+
+function daysBetween(from: Day, to: Day): number {
+  return Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000)
+}
+
+function utc(day: Day): Date {
+  return new Date(Date.UTC(day.year, day.month - 1, day.day))
+}

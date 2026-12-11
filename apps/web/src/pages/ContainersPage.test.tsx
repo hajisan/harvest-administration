@@ -217,10 +217,10 @@ describe('containers (US-MD-03)', () => {
     expect(screen.getByLabelText('Tara (egenvægt)')).toHaveAttribute('inputmode', 'numeric')
   })
 
-  it('the admin menu links users and containers', async () => {
+  it('the settings menu links users and containers', async () => {
     renderContainers(fakeContainersApi())
 
-    const menu = await screen.findByRole('navigation', { name: 'Administration' })
+    const menu = await screen.findByRole('navigation', { name: 'Indstillinger' })
     expect(within(menu).getByRole('link', { name: 'Brugere' })).toHaveAttribute('href', '/admin')
     expect(within(menu).getByRole('link', { name: 'Beholdere' })).toHaveAttribute(
       'href',

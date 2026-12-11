@@ -41,6 +41,12 @@ function renderAt(path: string, authApi: AuthApi) {
   )
 }
 
+/** "Log ud" is in the profile menu behind the user's initials (US-AU-05 AC1). */
+async function logOutFromProfileMenu() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Profil: Test User' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Log ud' }))
+}
+
 async function logInWith(email: string, password: string) {
   fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: email } })
   fireEvent.change(screen.getByLabelText('Adgangskode'), { target: { value: password } })
@@ -68,13 +74,13 @@ describe('login (US-AU-01)', () => {
 
     await logInWith('test@example.com', 'secret')
 
-    expect(await screen.findByRole('heading', { name: 'Bestillinger' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bestilling' })).toBeInTheDocument()
   })
 
   it('AC1: a user with a session goes straight to their start page', async () => {
     renderAt('/', fakeAuthApi({ currentUser: vi.fn(async () => userWith('ADMIN')) }))
 
-    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Indstillinger' })).toBeInTheDocument()
   })
 
   it('AC2: a wrong password shows a general error and clears the password', async () => {
@@ -138,7 +144,7 @@ describe('logout and protected pages (US-AU-01)', () => {
     const authApi = fakeAuthApi({ currentUser: vi.fn(async () => userWith('GARDENER')) })
     renderAt('/gartner', authApi)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Log ud' }))
+    await logOutFromProfileMenu()
 
     expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
     expect(authApi.logOut).toHaveBeenCalledOnce()
@@ -160,7 +166,7 @@ describe('logout and protected pages (US-AU-01)', () => {
     })
     renderAt('/gartner', authApi)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Log ud' }))
+    await logOutFromProfileMenu()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Du blev ikke logget ud')
     expect(screen.getByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
@@ -251,7 +257,7 @@ async function expectPage(path: string, heading: string) {
 const headingOf: Record<ProtectedPath, string> = {
   [paths.changePassword]: 'Vælg din egen adgangskode',
   [paths.gardener]: 'Dagens høst',
-  [paths.kitchen]: 'Bestillinger',
+  [paths.kitchen]: 'Bestilling',
   [paths.prices]: 'Priser',
   [paths.admin]: 'Brugere',
   [paths.containers]: 'Beholdere',
@@ -274,7 +280,7 @@ describe('page access per role (US-AU-04, #84)', () => {
   it('AC1: a kitchen user opening /gartner is redirected to /koekken', async () => {
     renderAs(userWith('KITCHEN'), '/gartner')
 
-    await expectPage('/koekken', 'Bestillinger')
+    await expectPage('/koekken', 'Bestilling')
     expect(screen.queryByRole('heading', { name: 'Dagens høst' })).not.toBeInTheDocument()
   })
 

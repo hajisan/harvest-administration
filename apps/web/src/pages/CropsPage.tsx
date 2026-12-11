@@ -241,7 +241,7 @@ function CropCard({ crop, data, onEdit, onArchive }: CardProps) {
     >
       <span className="container-summary">
         <strong id={id}>{label}</strong>
-        <span>{[family?.name, weeks].filter(Boolean).join(' · ') || 'Ingen plantefamilie'}</span>
+        <span>{[family?.name, weeks].filter(Boolean).join(', ') || 'Ingen plantefamilie'}</span>
         <span>
           {containerNames.length > 0
             ? `Beholdere: ${containerNames.join(', ')}`

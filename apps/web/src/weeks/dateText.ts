@@ -1,0 +1,97 @@
+import { daysOfWeek, parseIsoDay, today, weekdayIndex, type Day } from './weeks'
+
+/*
+ * Dates and weeks as the UI writes them (docs/design/ui-text.md): "Tir. 8. dec.", "Uge 50",
+ * "7–13. dec.", "30. nov. – 6. dec." and "2026/27". The year is only written when it is not the
+ * current year. Every function takes the current day so tests do not depend on the clock.
+ */
+
+const WEEKDAYS = ['man.', 'tir.', 'ons.', 'tor.', 'fre.', 'lør.', 'søn.']
+const MONTHS = [
+  'jan.',
+  'feb.',
+  'mar.',
+  'apr.',
+  'maj',
+  'jun.',
+  'jul.',
+  'aug.',
+  'sep.',
+  'okt.',
+  'nov.',
+  'dec.',
+]
+
+/** A day given as a `Day` or an ISO date from the API. */
+export type DayInput = Day | string
+
+/** "8. dec.", or "8. dec. 2025" in another year. */
+export function dateLabel(input: DayInput, current: Day = today()): string {
+  const day = toDay(input)
+  return withYear(dayAndMonth(day), day.year, current)
+}
+
+/** "Tir. 8. dec." at the start of a heading. */
+export function dayLabel(input: DayInput, current: Day = today()): string {
+  return capitalise(dayInSentence(input, current))
+}
+
+/** "tir. 8. dec." inside a sentence: "Bekræftet fre. 4. dec.". */
+export function dayInSentence(input: DayInput, current: Day = today()): string {
+  const day = toDay(input)
+  return `${WEEKDAYS[weekdayIndex(day)]} ${dateLabel(day, current)}`
+}
+
+/** "Uge 50". */
+export function weekLabel(week: number): string {
+  return `Uge ${week}`
+}
+
+/**
+ * "7–13. dec." within a month, "30. nov. – 6. dec." across months. A year that is not the current
+ * one is written once at the end when both days are in it, otherwise after each day it belongs to.
+ */
+export function dateRangeLabel(
+  fromInput: DayInput,
+  toInput: DayInput,
+  current: Day = today(),
+): string {
+  const from = toDay(fromInput)
+  const to = toDay(toInput)
+  if (from.year !== to.year) return `${dateLabel(from, current)} – ${dateLabel(to, current)}`
+  const days =
+    from.month === to.month
+      ? `${from.day}–${dayAndMonth(to)}`
+      : `${dayAndMonth(from)} – ${dayAndMonth(to)}`
+  return withYear(days, to.year, current)
+}
+
+/** The days of an ISO week: "7–13. dec." or "30. nov. – 6. dec.". */
+export function weekDatesLabel(weekYear: number, week: number, current: Day = today()): string {
+  const { monday, sunday } = daysOfWeek(weekYear, week)
+  return dateRangeLabel(monday, sunday, current)
+}
+
+/** "2026", or "2026/27" for a period over the new year, such as a winter season. */
+export function yearsLabel(fromInput: DayInput, toInput: DayInput): string {
+  const fromYear = toDay(fromInput).year
+  const toYear = toDay(toInput).year
+  if (fromYear === toYear) return String(fromYear)
+  return `${fromYear}/${String(toYear).slice(-2)}`
+}
+
+function dayAndMonth(day: Day): string {
+  return `${day.day}. ${MONTHS[day.month - 1]}`
+}
+
+function withYear(text: string, year: number, current: Day): string {
+  return year === current.year ? text : `${text} ${year}`
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function toDay(input: DayInput): Day {
+  return typeof input === 'string' ? parseIsoDay(input) : input
+}

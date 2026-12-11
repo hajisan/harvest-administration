@@ -280,7 +280,7 @@ describe('price list for the gardener (US-PR-01 AC6)', () => {
   it('AC6: a gardener reaches the price list from the navigation', async () => {
     renderPrices(userWith('GARDENER'), fakePricesApi())
 
-    const nav = await screen.findByRole('navigation', { name: 'Sider' })
+    const nav = await screen.findByRole('navigation', { name: 'Skærme' })
     expect(within(nav).getByRole('link', { name: 'Priser' })).toHaveAttribute('href', '/priser')
   })
 })
