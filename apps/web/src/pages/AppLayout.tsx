@@ -11,6 +11,7 @@ import { phoneTabsFor, tabsFor } from '../shell/tabs'
 import { TopBar } from '../shell/TopBar'
 import { useIsPhone } from '../shell/useIsPhone'
 import { Banner } from '../ui/Banner'
+import { ToastProvider } from '../ui/Toast'
 
 interface Props {
   /** Replaced in tests. */
@@ -19,7 +20,8 @@ interface Props {
 
 /**
  * The app shell around every page behind login (docs/design/navigation.md): the top bar with the
- * farm's name, the tabs of the user's roles on an iPad, and the bottom navigation on a phone.
+ * farm's name, the tabs of the user's roles on an iPad, the bottom navigation on a phone, and the
+ * toast the pages confirm their changes in.
  */
 export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
   const { user, logOut } = useAuth()
@@ -71,7 +73,9 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
           </Banner>
         </div>
       )}
-      <Outlet />
+      <ToastProvider>
+        <Outlet />
+      </ToastProvider>
       {isPhone && phoneTabs.length > 0 && <BottomNav tabs={phoneTabs} />}
     </div>
   )

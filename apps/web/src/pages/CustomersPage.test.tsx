@@ -68,6 +68,12 @@ function renderCustomers(api: CustomersApi) {
   )
 }
 
+/** Opens the customer in the detail panel by tapping its row. */
+async function chooseCustomer(name: string) {
+  const row = await screen.findByRole('listitem', { name })
+  await userEvent.click(within(row).getByRole('button'))
+}
+
 describe('customers (US-MD-02)', () => {
   it('AC1: the list shows Restaurant A, Restaurant B and Farm shop with their invoicing', async () => {
     renderCustomers(
@@ -81,10 +87,14 @@ describe('customers (US-MD-02)', () => {
     const farmShop = await screen.findByRole('listitem', { name: 'Farm shop' })
     expect(within(farmShop).getByText('Faktureres ikke')).toBeInTheDocument()
     expect(
-      within(screen.getByRole('listitem', { name: 'Restaurant A' })).getByText('Faktureres'),
+      within(screen.getByRole('listitem', { name: 'Restaurant A' })).getByText(
+        'Faktureres hver måned',
+      ),
     ).toBeInTheDocument()
     expect(
-      within(screen.getByRole('listitem', { name: 'Restaurant B' })).getByText('Faktureres'),
+      within(screen.getByRole('listitem', { name: 'Restaurant B' })).getByText(
+        'Faktureres hver måned',
+      ),
     ).toBeInTheDocument()
   })
 
@@ -92,10 +102,10 @@ describe('customers (US-MD-02)', () => {
     const api = fakeCustomersApi([customer('Restaurant A')])
     renderCustomers(api)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Ret Restaurant A' }))
+    await chooseCustomer('Restaurant A')
     const form = screen.getByRole('form', { name: 'Ret Restaurant A' })
-    await userEvent.click(within(form).getByLabelText('Faktureres'))
-    await userEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    await userEvent.click(within(form).getByRole('switch', { name: 'Faktureres hver måned' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
 
     expect(api.change).toHaveBeenCalledWith(idOf('Restaurant A'), {
       name: 'Restaurant A',
@@ -111,12 +121,12 @@ describe('customers (US-MD-02)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
     const form = screen.getByRole('form', { name: 'Ny kunde' })
-    expect(within(form).getByLabelText('Faktureres')).toBeChecked()
+    expect(within(form).getByRole('switch', { name: 'Faktureres hver måned' })).toBeChecked()
     fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: ' Restaurant C ' } })
-    await userEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
 
     expect(api.create).toHaveBeenCalledWith({ name: 'Restaurant C', invoiced: true })
-    expect(await screen.findByRole('status')).toHaveTextContent('Restaurant C er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Restaurant C er gemt')
     expect(screen.getByRole('listitem', { name: 'Restaurant C' })).toBeInTheDocument()
   })
 
@@ -125,7 +135,7 @@ describe('customers (US-MD-02)', () => {
     renderCustomers(api)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Gem kunde' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Skriv kundens navn.')
     expect(api.create).not.toHaveBeenCalled()
@@ -139,7 +149,7 @@ describe('customers (US-MD-02)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
     fireEvent.change(screen.getByLabelText('Navn'), { target: { value: 'Restaurant A' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Gem kunde' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Der findes allerede en kunde med det navn.',
@@ -150,19 +160,21 @@ describe('customers (US-MD-02)', () => {
     const api = fakeCustomersApi([customer('Restaurant A'), customer('Restaurant B')])
     renderCustomers(api)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Arkivér Restaurant B' }))
+    await chooseCustomer('Restaurant B')
+    await userEvent.click(screen.getByRole('button', { name: 'Arkivér Restaurant B' }))
 
     expect(api.archive).toHaveBeenCalledWith(idOf('Restaurant B'))
-    expect(await screen.findByRole('status')).toHaveTextContent('Restaurant B er arkiveret.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Restaurant B er arkiveret')
     expect(screen.queryByRole('listitem', { name: 'Restaurant B' })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByLabelText('Vis arkiverede (1)'))
+    await userEvent.click(screen.getByRole('switch', { name: 'Vis arkiverede (1)' }))
     const archived = screen.getByRole('listitem', { name: 'Restaurant B' })
-    expect(within(archived).getByText('Arkiveret')).toBeInTheDocument()
-    await userEvent.click(within(archived).getByRole('button', { name: 'Genskab Restaurant B' }))
+    expect(within(archived).getByText('Arkiveret, faktureres hver måned')).toBeInTheDocument()
+    await chooseCustomer('Restaurant B')
+    await userEvent.click(screen.getByRole('button', { name: 'Genskab Restaurant B' }))
 
     expect(api.restore).toHaveBeenCalledWith(idOf('Restaurant B'))
-    expect(await screen.findByRole('status')).toHaveTextContent('Restaurant B er genskabt.')
+    expect(await screen.findByText('Restaurant B er genskabt')).toBeInTheDocument()
   })
 
   it('the menu leads to the customers', async () => {

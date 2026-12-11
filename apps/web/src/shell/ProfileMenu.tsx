@@ -1,8 +1,9 @@
 import { LogOut } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { CurrentUser } from '../auth/authApi'
 import { allRoles, roleLabels } from '../auth/roleLabels'
 import { Icon } from '../ui/Icon'
+import { handleMenuKeys, menuItems } from '../ui/menuKeys'
 import { initials } from './initials'
 
 interface Props {
@@ -40,20 +41,6 @@ export function ProfileMenu({ user, onLogOut }: Props) {
     button.current?.focus()
   }
 
-  function handleMenuKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      close()
-      return
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const items = menuItems(menu.current)
-    const current = items.indexOf(document.activeElement as HTMLElement)
-    const step = event.key === 'ArrowDown' ? 1 : -1
-    items[(current + step + items.length) % items.length]?.focus()
-  }
-
   return (
     <div className="app-profile" ref={wrapper}>
       <button
@@ -75,7 +62,7 @@ export function ProfileMenu({ user, onLogOut }: Props) {
           className="hv-pmenu"
           role="menu"
           aria-label="Profil"
-          onKeyDown={handleMenuKey}
+          onKeyDown={(event) => handleMenuKeys(event, menu.current, close)}
         >
           <div className="hv-pmenu-head">
             <span className="hv-avatar" aria-hidden="true">
@@ -101,8 +88,4 @@ export function ProfileMenu({ user, onLogOut }: Props) {
       )}
     </div>
   )
-}
-
-function menuItems(menu: HTMLElement | null): HTMLElement[] {
-  return menu ? Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]')) : []
 }

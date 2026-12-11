@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { ContainerForm } from '../containers/ContainerForm'
-import { ContainerIcon } from '../containers/ContainerIcon'
+import { ContainerIcon, CrateGlyph } from '../containers/ContainerIcon'
 import {
   containersApi as defaultContainersApi,
   type Container,
@@ -9,22 +9,30 @@ import {
   type ContainersFailure,
 } from '../containers/containersApi'
 import { failureText } from '../containers/failureText'
+import { FailureBanner } from '../ui/Banner'
+import { AddButton } from '../ui/AddButton'
+import { EmptyState } from '../ui/EmptyState'
+import { ListDetail } from '../ui/ListDetail'
+import { ListRow } from '../ui/ListRow'
+import { Loading } from '../ui/Loading'
+import { PageHeader } from '../ui/PageHeader'
+import { useToast } from '../ui/toastContext'
 
 interface Props {
   /** Replaced in tests. */
   api?: ContainersApi
 }
 
-/** What is being edited: nothing, a new container, or the container with this id. */
-type Editing = null | 'new' | string
+/** What is shown in the detail panel: nothing, a new container, or the container with this id. */
+type Chosen = null | 'new' | string
 
 /** Administration: containers with tare and icon (US-MD-03). */
 export function ContainersPage({ api = defaultContainersApi }: Props) {
   const { sessionEnded } = useAuth()
+  const showToast = useToast()
   const [containers, setContainers] = useState<Container[] | null>(null)
   const [loadFailure, setLoadFailure] = useState<ContainersFailure | null>(null)
-  const [editing, setEditing] = useState<Editing>(null)
-  const [saved, setSaved] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<Chosen>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -39,88 +47,84 @@ export function ContainersPage({ api = defaultContainersApi }: Props) {
     }
   }, [api, sessionEnded])
 
-  function edit(next: Editing) {
-    setSaved(null)
-    setEditing(next)
-  }
-
   function store(container: Container) {
     setContainers((current) =>
       [...(current ?? []).filter((c) => c.id !== container.id), container].sort(byName),
     )
-    setEditing(null)
-    setSaved(container.name)
+    setChosen(container.id)
+    showToast(`${container.name} er gemt`)
   }
 
+  const selected = containers?.find((container) => container.id === chosen)
   const formProps = {
     onSaved: store,
-    onCancel: () => setEditing(null),
+    onCancel: () => setChosen(null),
     onSessionEnded: () => sessionEnded('session-ended'),
   }
 
   return (
-    <section aria-labelledby="containers-heading">
-      <div className="section-heading">
-        <h2 id="containers-heading">Beholdere</h2>
-        {editing !== 'new' && (
-          <button type="button" className="button button-primary" onClick={() => edit('new')}>
-            Ny beholder
-          </button>
-        )}
-      </div>
-
-      {saved && (
-        <p role="status" className="notice">
-          {saved} er gemt.
-        </p>
-      )}
-
-      {editing === 'new' && <ContainerForm save={api.create} {...formProps} />}
-
+    <section aria-labelledby="containers-heading" className="app-settings-page">
+      <PageHeader
+        level={2}
+        id="containers-heading"
+        title="Beholdere"
+        actions={
+          // Only once the list is read, because the form opens next to it.
+          containers && <AddButton label="Ny beholder" onClick={() => setChosen('new')} />
+        }
+      />
       {loadFailure && (
-        <p role="alert" className="alert">
+        <FailureBanner offline={loadFailure === 'unavailable'}>
           {failureText[loadFailure]}
-        </p>
+        </FailureBanner>
       )}
-      {!containers && !loadFailure && <p className="loading">Indlæser …</p>}
-      {containers?.length === 0 && editing !== 'new' && (
-        <p>Der er ingen beholdere endnu. Opret de beholdere, der vejes i.</p>
+      {!containers && !loadFailure && <Loading text="Henter beholderne …" />}
+
+      {containers && containers.length === 0 && chosen !== 'new' && (
+        <EmptyState icon={CrateGlyph} title="Ingen beholdere endnu">
+          Opret de beholdere, der vejes i, med deres tara.
+        </EmptyState>
       )}
 
-      {containers && containers.length > 0 && (
-        <ul className="container-list">
-          {containers.map((container) =>
-            editing === container.id ? (
-              <li key={container.id}>
+      {containers && (containers.length > 0 || chosen === 'new') && (
+        <ListDetail
+          listLabel="Beholdere"
+          list={
+            <ul className="hv-list">
+              {containers.map((container) => (
+                <ListRow
+                  key={container.id}
+                  leading={
+                    <span className="hv-cplate">
+                      <ContainerIcon icon={container.icon} />
+                    </span>
+                  }
+                  title={container.name}
+                  sub={`Tara ${container.tareGrams.toLocaleString('da-DK')} g`}
+                  selected={container.id === chosen}
+                  onSelect={() => setChosen(container.id)}
+                />
+              ))}
+            </ul>
+          }
+          detail={
+            chosen === 'new' ? (
+              <ContainerForm key="new" save={api.create} {...formProps} />
+            ) : selected ? (
+              <div className="app-detail">
                 <ContainerForm
-                  container={container}
-                  save={(input) => api.change(container.id, input)}
+                  key={`${selected.id}-${selected.name}-${selected.tareGrams}-${selected.icon}`}
+                  container={selected}
+                  save={(input) => api.change(selected.id, input)}
                   {...formProps}
                 />
-              </li>
-            ) : (
-              <li
-                key={container.id}
-                className="container-card"
-                aria-labelledby={`container-${container.id}`}
-              >
-                <ContainerIcon icon={container.icon} />
-                <span className="container-summary">
-                  <strong id={`container-${container.id}`}>{container.name}</strong>
-                  <span>Tara {container.tareGrams.toLocaleString('da-DK')} g</span>
-                </span>
-                <button
-                  type="button"
-                  className="button"
-                  aria-label={`Ret ${container.name}`}
-                  onClick={() => edit(container.id)}
-                >
-                  Ret
-                </button>
-              </li>
-            ),
-          )}
-        </ul>
+              </div>
+            ) : null
+          }
+          hint="Vælg en beholder for at rette den."
+          backLabel="Alle beholdere"
+          onBack={() => setChosen(null)}
+        />
       )}
     </section>
   )

@@ -1,3 +1,4 @@
+import { Store } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { CustomerForm } from '../customers/CustomerForm'
@@ -8,14 +9,24 @@ import {
   type CustomersFailure,
 } from '../customers/customersApi'
 import { failureText } from '../customers/failureText'
+import { FailureBanner } from '../ui/Banner'
+import { AddButton } from '../ui/AddButton'
+import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { ListDetail } from '../ui/ListDetail'
+import { ListRow } from '../ui/ListRow'
+import { Loading } from '../ui/Loading'
+import { PageHeader } from '../ui/PageHeader'
+import { Switch } from '../ui/Switch'
+import { useToast } from '../ui/toastContext'
 
 interface Props {
   /** Replaced in tests. */
   api?: CustomersApi
 }
 
-/** What is being edited: nothing, a new customer, or the customer with this id. */
-type Editing = null | 'new' | string
+/** What is shown in the detail panel: nothing, a new customer, or the customer with this id. */
+type Chosen = null | 'new' | string
 
 /**
  * Administration: the customers the garden delivers to, and whether each is invoiced (US-MD-02).
@@ -23,11 +34,11 @@ type Editing = null | 'new' | string
  */
 export function CustomersPage({ api = defaultCustomersApi }: Props) {
   const { sessionEnded } = useAuth()
+  const showToast = useToast()
   const [customers, setCustomers] = useState<Customer[] | null>(null)
   const [loadFailure, setLoadFailure] = useState<CustomersFailure | null>(null)
   const [actionFailure, setActionFailure] = useState<CustomersFailure | null>(null)
-  const [editing, setEditing] = useState<Editing>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<Chosen>(null)
   const [showArchived, setShowArchived] = useState(false)
 
   useEffect(() => {
@@ -43,161 +54,140 @@ export function CustomersPage({ api = defaultCustomersApi }: Props) {
     }
   }, [api, sessionEnded])
 
-  function edit(next: Editing) {
-    setNotice(null)
+  function choose(next: Chosen) {
     setActionFailure(null)
-    setEditing(next)
+    setChosen(next)
   }
 
   function store(customer: Customer, message: string) {
     setCustomers((current) =>
       [...(current ?? []).filter((c) => c.id !== customer.id), customer].sort(byName),
     )
-    setEditing(null)
+    // An archived customer leaves the list unless archived ones are shown.
+    setChosen(customer.archived && !showArchived ? null : customer.id)
     setActionFailure(null)
-    setNotice(message)
+    showToast(message)
   }
 
   async function setArchived(customer: Customer, archived: boolean) {
-    setNotice(null)
+    setActionFailure(null)
     const result = archived ? await api.archive(customer.id) : await api.restore(customer.id)
     if (result.ok) {
-      store(
-        result.value,
-        archived ? `${customer.name} er arkiveret.` : `${customer.name} er genskabt.`,
-      )
+      store(result.value, `${customer.name} er ${archived ? 'arkiveret' : 'genskabt'}`)
     } else if (result.reason === 'session-ended') sessionEnded('session-ended')
     else setActionFailure(result.reason)
   }
 
+  const shown = customers?.filter((customer) => showArchived || !customer.archived) ?? []
+  const archivedCount = customers?.filter((customer) => customer.archived).length ?? 0
+  const selected = customers?.find((customer) => customer.id === chosen)
   const formProps = {
-    onSaved: (customer: Customer) => store(customer, `${customer.name} er gemt.`),
-    onCancel: () => setEditing(null),
+    onSaved: (customer: Customer) => store(customer, `${customer.name} er gemt`),
+    onCancel: () => choose(null),
     onSessionEnded: () => sessionEnded('session-ended'),
   }
 
-  const shown = customers?.filter((customer) => showArchived || !customer.archived) ?? []
-  const archivedCount = customers?.filter((customer) => customer.archived).length ?? 0
-
   return (
-    <section aria-labelledby="customers-heading">
-      <div className="section-heading">
-        <h2 id="customers-heading">Kunder</h2>
-        {editing !== 'new' && (
-          <button type="button" className="button button-primary" onClick={() => edit('new')}>
-            Ny kunde
-          </button>
-        )}
-      </div>
-
-      {notice && (
-        <p role="status" className="notice">
-          {notice}
-        </p>
-      )}
-      {actionFailure && (
-        <p role="alert" className="alert">
-          {failureText[actionFailure]}
-        </p>
-      )}
+    <section aria-labelledby="customers-heading" className="app-settings-page">
+      <PageHeader
+        level={2}
+        id="customers-heading"
+        title="Kunder"
+        actions={
+          // Only once the list is read, because the form opens next to it.
+          customers && <AddButton label="Ny kunde" onClick={() => choose('new')} />
+        }
+      />
       {loadFailure && (
-        <p role="alert" className="alert">
+        <FailureBanner offline={loadFailure === 'unavailable'}>
           {failureText[loadFailure]}
-        </p>
+        </FailureBanner>
       )}
-      {!customers && !loadFailure && <p className="loading">Indlæser …</p>}
+      {!customers && !loadFailure && <Loading text="Henter kunderne …" />}
 
-      {editing === 'new' && <CustomerForm save={api.create} {...formProps} />}
-
-      {archivedCount > 0 && (
-        <label className="choice archived-toggle">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(event) => setShowArchived(event.target.checked)}
-          />
-          Vis arkiverede ({archivedCount})
-        </label>
+      {customers && customers.length === 0 && chosen !== 'new' && (
+        <EmptyState icon={Store} title="Ingen kunder endnu">
+          Opret de restauranter og butikker, der leveres til.
+        </EmptyState>
       )}
 
-      {customers && shown.length === 0 && editing !== 'new' && (
-        <p>Der er ingen kunder endnu. Opret de restauranter og butikker, der leveres til.</p>
-      )}
-
-      {shown.length > 0 && (
-        <ul className="container-list">
-          {shown.map((customer) =>
-            editing === customer.id ? (
-              <li key={customer.id}>
-                <CustomerForm
-                  customer={customer}
-                  save={(input) => api.change(customer.id, input)}
-                  {...formProps}
+      {customers && (customers.length > 0 || chosen === 'new') && (
+        <ListDetail
+          listLabel="Kunder"
+          listTop={
+            archivedCount > 0 && (
+              <div className="app-list-top">
+                <Switch checked={showArchived} onChange={setShowArchived}>
+                  Vis arkiverede ({archivedCount})
+                </Switch>
+              </div>
+            )
+          }
+          list={
+            <ul className="hv-list">
+              {shown.map((customer) => (
+                <ListRow
+                  key={customer.id}
+                  title={customer.name}
+                  sub={customerSub(customer)}
+                  selected={customer.id === chosen}
+                  onSelect={() => choose(customer.id)}
                 />
-              </li>
-            ) : (
-              <CustomerCard
-                key={customer.id}
-                customer={customer}
-                onEdit={() => edit(customer.id)}
-                onArchive={(archived) => setArchived(customer, archived)}
-              />
-            ),
-          )}
-        </ul>
+              ))}
+            </ul>
+          }
+          detail={
+            chosen === 'new' ? (
+              <CustomerForm key="new" save={api.create} {...formProps} />
+            ) : selected ? (
+              <div className="app-detail">
+                {selected.archived ? (
+                  <>
+                    <h3 className="title-2">{selected.name}</h3>
+                    <p className="app-muted">
+                      {selected.name} er arkiveret og kan ikke vælges i nye bestillinger.
+                    </p>
+                  </>
+                ) : (
+                  <CustomerForm
+                    key={`${selected.id}-${selected.name}-${selected.invoiced}`}
+                    customer={selected}
+                    save={(input) => api.change(selected.id, input)}
+                    {...formProps}
+                  />
+                )}
+                {actionFailure && (
+                  <FailureBanner offline={actionFailure === 'unavailable'}>
+                    {failureText[actionFailure]}
+                  </FailureBanner>
+                )}
+                <div className="app-detail-end">
+                  <Button
+                    aria-label={
+                      selected.archived ? `Genskab ${selected.name}` : `Arkivér ${selected.name}`
+                    }
+                    onClick={() => setArchived(selected, !selected.archived)}
+                  >
+                    {selected.archived ? 'Genskab' : 'Arkivér'}
+                  </Button>
+                </div>
+              </div>
+            ) : null
+          }
+          hint="Vælg en kunde for at rette den."
+          backLabel="Alle kunder"
+          onBack={() => choose(null)}
+        />
       )}
     </section>
   )
 }
 
-interface CardProps {
-  customer: Customer
-  onEdit(): void
-  onArchive(archived: boolean): void
-}
-
-function CustomerCard({ customer, onEdit, onArchive }: CardProps) {
-  const id = `customer-${customer.id}`
-  return (
-    <li
-      className={
-        customer.archived
-          ? 'container-card crop-card crop-card-archived'
-          : 'container-card crop-card'
-      }
-      aria-labelledby={id}
-    >
-      <span className="container-summary">
-        <strong id={id}>{customer.name}</strong>
-        <span className="tags">
-          <span className={customer.invoiced ? 'tag' : 'tag tag-inactive'}>
-            {customer.invoiced ? 'Faktureres' : 'Faktureres ikke'}
-          </span>
-          {customer.archived && <span className="tag tag-inactive">Arkiveret</span>}
-        </span>
-      </span>
-      <span className="actions">
-        {!customer.archived && (
-          <button
-            type="button"
-            className="button"
-            aria-label={`Ret ${customer.name}`}
-            onClick={onEdit}
-          >
-            Ret
-          </button>
-        )}
-        <button
-          type="button"
-          className="button"
-          aria-label={customer.archived ? `Genskab ${customer.name}` : `Arkivér ${customer.name}`}
-          onClick={() => onArchive(!customer.archived)}
-        >
-          {customer.archived ? 'Genskab' : 'Arkivér'}
-        </button>
-      </span>
-    </li>
-  )
+/** Line 2 of the row: whether the customer is invoiced, and archived when it is. */
+function customerSub(customer: Customer): string {
+  const invoicing = customer.invoiced ? 'faktureres hver måned' : 'faktureres ikke'
+  const text = customer.archived ? `Arkiveret, ${invoicing}` : invoicing
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 function byName(a: Customer, b: Customer) {

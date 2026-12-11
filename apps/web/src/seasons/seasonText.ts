@@ -1,23 +1,27 @@
+import { dateRangeLabel, yearsLabel } from '../weeks/dateText'
+import { today, type Day } from '../weeks/weeks'
 import type { Season } from './seasonsApi'
-
-const dateFormat = new Intl.DateTimeFormat('da-DK', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
 
 /** "Uge 49–12". */
 export function weeksLabel(season: Pick<Season, 'fromWeek' | 'toWeek'>): string {
   return `Uge ${season.fromWeek}–${season.toWeek}`
 }
 
-/** "30. nov. 2026 – 28. mar. 2027": the dates the API worked out for the shown year. */
-export function periodLabel(season: Pick<Season, 'startsOn' | 'endsOn'>): string {
-  return `${formatDate(season.startsOn)} – ${formatDate(season.endsOn)}`
+/** "30. nov. – 28. mar. 2027": the dates the API worked out for the shown year. */
+export function periodLabel(
+  season: Pick<Season, 'startsOn' | 'endsOn'>,
+  current: Day = today(),
+): string {
+  return dateRangeLabel(season.startsOn, season.endsOn, current)
 }
 
-/** An ISO date as a local date, so the time zone cannot move it to the day before. */
-export function formatDate(isoDate: string): string {
-  const [year, month, day] = isoDate.split('-').map(Number)
-  return dateFormat.format(new Date(year, month - 1, day))
+/**
+ * "Vinter 2026/27" for a season across the new year, so it is clear which winter is meant. A season
+ * within one year keeps its name, because the year stands over the list.
+ */
+export function seasonTitle(
+  season: Pick<Season, 'name' | 'startsOn' | 'endsOn' | 'spansNewYear'>,
+): string {
+  if (!season.spansNewYear) return season.name
+  return `${season.name} ${yearsLabel(season.startsOn, season.endsOn)}`
 }

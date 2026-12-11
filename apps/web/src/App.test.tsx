@@ -54,6 +54,12 @@ async function logInWith(email: string, password: string) {
 }
 
 describe('login (US-AU-01)', () => {
+  it('names the app Høst on the login page', async () => {
+    renderAt('/login', fakeAuthApi())
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Høst' })).toBeInTheDocument()
+  })
+
   it('AC1: a gardener lands on the gardener start page after login', async () => {
     const authApi = fakeAuthApi({
       logIn: vi.fn(async () => ({ ok: true as const, user: userWith('GARDENER') })),

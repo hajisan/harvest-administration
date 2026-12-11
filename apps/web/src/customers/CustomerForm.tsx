@@ -1,4 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Switch } from '../ui/Switch'
 import type { Customer, CustomerInput, CustomersFailure, CustomersResult } from './customersApi'
 import { failureText } from './failureText'
 
@@ -38,46 +42,41 @@ export function CustomerForm({ customer, save, onSaved, onCancel, onSessionEnded
     else setFailure(result.reason)
   }
 
+  const nameError =
+    failure === 'name-missing'
+      ? 'Skriv kundens navn.'
+      : failure === 'name-taken'
+        ? failureText['name-taken']
+        : null
+
   return (
-    <form onSubmit={handleSubmit} className="form panel" aria-label={title} noValidate>
-      <h3>{title}</h3>
-      <label className="field">
-        <span>Navn</span>
-        <input
-          name="name"
-          autoComplete="off"
-          required
-          maxLength={MAX_NAME_LENGTH}
-          aria-invalid={failure === 'name-missing' || failure === 'name-taken'}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      <div className="choices">
-        <label className="choice">
-          <input
-            type="checkbox"
-            name="invoiced"
-            checked={invoiced}
-            onChange={(event) => setInvoiced(event.target.checked)}
-          />
-          Faktureres
-        </label>
-        <small>Kun kunder, der faktureres, får en månedsopgørelse.</small>
+    <form onSubmit={handleSubmit} className="app-form" aria-label={title} noValidate>
+      <h3 className="title-2">{title}</h3>
+      <Field
+        label="Navn"
+        name="name"
+        autoComplete="off"
+        required
+        maxLength={MAX_NAME_LENGTH}
+        error={nameError}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <div className="app-choice">
+        <Switch checked={invoiced} onChange={setInvoiced}>
+          Faktureres hver måned
+        </Switch>
+        <small className="app-muted">Kun kunder, der faktureres, får en månedsopgørelse.</small>
       </div>
-      {failure && (
-        <p role="alert" className="alert">
-          {failure === 'name-missing' ? 'Skriv kundens navn.' : failureText[failure]}
-        </p>
+      {failure && failure !== 'name-missing' && !nameError && (
+        <FailureBanner offline={failure === 'unavailable'}>{failureText[failure]}</FailureBanner>
       )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={submitting}>
-          {submitting ? 'Gemmer …' : 'Gem'}
-        </button>
-        <button type="button" className="button" onClick={onCancel}>
-          Annuller
-        </button>
-      </div>
+      <span className="app-actions">
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? 'Gemmer …' : 'Gem kunde'}
+        </Button>
+        <Button onClick={onCancel}>Annuller</Button>
+      </span>
     </form>
   )
 }

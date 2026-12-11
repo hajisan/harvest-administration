@@ -1,13 +1,29 @@
+import { Lock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
-import { cropsApi as defaultCropsApi, type Crop, type CropsApi } from '../crops/cropsApi'
-import { byCropLabel, cropLabel } from '../crops/cropText'
+import {
+  cropsApi as defaultCropsApi,
+  type Category,
+  type Crop,
+  type CropsApi,
+} from '../crops/cropsApi'
+import { byCropLabel, cropInSentence, cropLabel } from '../crops/cropText'
 import { failureText } from '../prices/failureText'
 import { NewPriceForm } from '../prices/NewPriceForm'
 import { PricePeriod } from '../prices/PricePeriod'
-import { priceLabel, priceOn, todayIso } from '../prices/priceText'
+import { fromWeekInSentence, priceLabel, priceOn, todayIso, weeksLabel } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type CropPrice, type PricesApi } from '../prices/pricesApi'
+import { Banner, FailureBanner } from '../ui/Banner'
+import { EmptyState } from '../ui/EmptyState'
+import { Field } from '../ui/Field'
+import { ListDetail } from '../ui/ListDetail'
+import { ListGroup, ListRow } from '../ui/ListRow'
+import { Loading } from '../ui/Loading'
+import { PageHeader, WeekContext } from '../ui/PageHeader'
+import { useToast } from '../ui/toastContext'
+import { weekDatesLabel, weekLabel } from '../weeks/dateText'
+import { isoWeekOf, parseIsoDay, type Day } from '../weeks/weeks'
 
 interface Props {
   /** Replaced in tests. */
@@ -20,18 +36,20 @@ interface Props {
 /**
  * The price list (US-PR-01): one default price per kg for every customer, in periods. Gardeners and
  * administrators see it, only administrators set, correct and delete prices. The API enforces the
- * same rule. On a phone the list and the chosen crop are shown one at a time.
+ * same rule. The crops are listed on the left by category, the chosen crop's prices on the right.
  */
 export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi, today }: Props) {
   const { user, sessionEnded } = useAuth()
+  const showToast = useToast()
   const day = useMemo(() => today ?? todayIso(), [today])
+  const current = useMemo(() => parseIsoDay(day), [day])
   const canEdit = user?.roles.includes('ADMIN') ?? false
   const [crops, setCrops] = useState<Crop[] | null>(null)
+  const [categories, setCategories] = useState<Category[]>([])
   const [prices, setPrices] = useState<CropPrice[] | null>(null)
   const [loadFailure, setLoadFailure] = useState<CommonFailure | null>(null)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
 
   const loadPrices = useCallback(async () => {
     const result = await api.list()
@@ -44,22 +62,22 @@ export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi,
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([cropsApi.listCrops(false), api.list()]).then(([cropsResult, pricesResult]) => {
-      if (cancelled) return
-      if (cropsResult.ok && pricesResult.ok) {
-        setCrops([...cropsResult.value].sort(byCropLabel))
-        setPrices(pricesResult.value)
-        return
-      }
-      const reason = !cropsResult.ok
-        ? cropsResult.reason
-        : !pricesResult.ok
-          ? pricesResult.reason
-          : null
-      if (reason === 'session-ended') sessionEnded('session-ended')
-      // The crop list never answers 409, so a name conflict cannot occur here.
-      else if (reason && reason !== 'name-taken') setLoadFailure(reason)
-    })
+    Promise.all([cropsApi.listCrops(false), cropsApi.listCategories(), api.list()]).then(
+      ([cropsResult, categoriesResult, pricesResult]) => {
+        if (cancelled) return
+        if (cropsResult.ok && categoriesResult.ok && pricesResult.ok) {
+          setCrops([...cropsResult.value].sort(byCropLabel))
+          setCategories(categoriesResult.value)
+          setPrices(pricesResult.value)
+          return
+        }
+        const failed = [cropsResult, categoriesResult, pricesResult].find((result) => !result.ok)
+        const reason = failed && !failed.ok ? failed.reason : null
+        if (reason === 'session-ended') sessionEnded('session-ended')
+        // The lists never answer 409, so a name conflict cannot occur here.
+        else if (reason && reason !== 'name-taken') setLoadFailure(reason)
+      },
+    )
     return () => {
       cancelled = true
     }
@@ -73,145 +91,178 @@ export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi,
     return byCrop
   }, [prices])
 
-  const shownCrops = useMemo(() => {
+  const groups = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('da')
-    return (crops ?? []).filter((crop) => cropLabel(crop).toLocaleLowerCase('da').includes(needle))
-  }, [crops, query])
+    const shown = (crops ?? []).filter((crop) =>
+      cropLabel(crop).toLocaleLowerCase('da').includes(needle),
+    )
+    return categories
+      .map((category) => ({
+        category,
+        crops: shown.filter((crop) => crop.categoryId === category.id),
+      }))
+      .filter((group) => group.crops.length > 0)
+  }, [crops, categories, query])
 
   const selected = crops?.find((crop) => crop.id === selectedId)
+  const { weekYear, week } = isoWeekOf(current)
 
   /** Neighbouring periods change with every change, so the whole list is read again. */
   async function changed(message: string) {
-    setNotice(message)
+    showToast(message)
     await loadPrices()
   }
 
-  const loading = (!crops || !prices) && !loadFailure
-
   return (
-    <main className="prices-page" data-crop-chosen={selected ? 'true' : 'false'}>
-      <h1>Priser</h1>
-      {!canEdit && <p className="notice">Du kan se priserne. Kun administratorer kan ændre dem.</p>}
-      {loadFailure && (
-        <p role="alert" className="alert">
-          {failureText[loadFailure]}
-        </p>
-      )}
-      {loading && <p className="loading">Indlæser …</p>}
+    <main className="app-page">
+      <PageHeader
+        title="Priser"
+        context={
+          <WeekContext week={weekLabel(week)} dates={weekDatesLabel(weekYear, week, current)} />
+        }
+      />
+      <div className="app-page-body">
+        {!canEdit && (
+          <Banner tone="info" icon={Lock}>
+            Du kan se priserne. Kun administratorer kan ændre dem.
+          </Banner>
+        )}
+        {loadFailure && (
+          <FailureBanner offline={loadFailure === 'unavailable'}>
+            {failureText[loadFailure]}
+          </FailureBanner>
+        )}
+        {!crops && !loadFailure && <Loading text="Henter priserne …" />}
+        {crops && crops.length === 0 && (
+          <EmptyState title="Ingen afgrøder endnu">
+            Priserne sættes pr. afgrøde. En administrator opretter afgrøderne under Indstillinger.
+          </EmptyState>
+        )}
+      </div>
 
-      {crops && prices && (
-        <div className="prices-layout">
-          <section className="price-crops" aria-label="Afgrøder">
-            <label className="field">
-              <span>Søg afgrøde</span>
-              <input
+      {crops && crops.length > 0 && prices && (
+        <ListDetail
+          listLabel="Afgrøder"
+          listTop={
+            <div className="app-list-top">
+              <Field
+                label="Søg afgrøde"
                 type="search"
                 autoComplete="off"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-            </label>
-            {crops.length === 0 && <p>Der er ingen afgrøder endnu.</p>}
-            <ul className="price-crop-list">
-              {shownCrops.map((crop) => {
-                const current = priceOn(pricesByCrop.get(crop.id) ?? [], day)
-                return (
-                  <li key={crop.id}>
-                    <button
-                      type="button"
-                      className="price-crop"
-                      aria-pressed={crop.id === selectedId}
-                      onClick={() => {
-                        setNotice(null)
-                        setSelectedId(crop.id)
-                      }}
-                    >
-                      <strong>{cropLabel(crop)}</strong>
-                      <span>{current ? priceLabel(current.pricePerKg) : 'Ingen pris'}</span>
-                    </button>
-                  </li>
-                )
-              })}
+            </div>
+          }
+          list={
+            <ul className="hv-list">
+              {groups.map(({ category, crops: inGroup }) => [
+                <ListGroup key={category.id} label={category.name} count={inGroup.length} />,
+                ...inGroup.map((crop) => {
+                  const now = priceOn(pricesByCrop.get(crop.id) ?? [], day)
+                  return (
+                    <ListRow
+                      key={crop.id}
+                      title={cropLabel(crop)}
+                      sub={now ? weeksLabel(now) : 'Ingen pris'}
+                      end={now ? priceLabel(now.pricePerKg) : '–'}
+                      selected={crop.id === selectedId}
+                      onSelect={() => setSelectedId(crop.id)}
+                    />
+                  )
+                }),
+              ])}
             </ul>
-          </section>
-
-          {selected ? (
-            <section className="panel price-detail" aria-labelledby="price-crop-heading">
-              <button
-                type="button"
-                className="button back-to-crops"
-                onClick={() => setSelectedId(null)}
-              >
-                ‹ Alle afgrøder
-              </button>
-              <h2 id="price-crop-heading">{cropLabel(selected)}</h2>
-              {notice && (
-                <p role="status" className="notice">
-                  {notice}
-                </p>
-              )}
-              {canEdit && (
-                <NewPriceForm
-                  key={selected.id}
-                  cropId={selected.id}
-                  initialYear={Number(day.slice(0, 4))}
-                  save={api.create}
-                  onSaved={(price) =>
-                    changed(
-                      `${cropLabel(selected)}: ${priceLabel(price.pricePerKg)} fra uge ${price.fromWeek}, ${price.fromYear}.`,
-                    )
-                  }
-                  onSessionEnded={() => sessionEnded('session-ended')}
-                />
-              )}
-              <h3>Prisperioder</h3>
-              <PricePeriods
+          }
+          detail={
+            selected && (
+              <CropPrices
+                crop={selected}
                 prices={pricesByCrop.get(selected.id) ?? []}
                 day={day}
+                current={current}
                 canEdit={canEdit}
                 api={api}
                 onChanged={changed}
                 onSessionEnded={() => sessionEnded('session-ended')}
               />
-            </section>
-          ) : (
-            <p className="price-hint">Vælg en afgrøde for at se og sætte dens priser.</p>
-          )}
-        </div>
+            )
+          }
+          hint="Vælg en afgrøde for at se og sætte dens priser."
+          backLabel="Alle afgrøder"
+          onBack={() => setSelectedId(null)}
+        />
       )}
     </main>
   )
 }
 
-interface PeriodsProps {
+interface CropPricesProps {
+  crop: Crop
   prices: CropPrice[]
   day: string
+  current: Day
   canEdit: boolean
   api: PricesApi
   onChanged(message: string): void
   onSessionEnded(): void
 }
 
-/** The crop's periods, the newest first, because that is the one most often looked at. */
-function PricePeriods({ prices, day, canEdit, api, onChanged, onSessionEnded }: PeriodsProps) {
-  if (prices.length === 0) {
-    return <p>Afgrøden har ingen pris endnu. Vejninger får ingen pris, før der er sat en.</p>
-  }
-  const current = priceOn(prices, day)
+/** The chosen crop: a new price for administrators, and its periods with the newest first. */
+function CropPrices({
+  crop,
+  prices,
+  day,
+  current,
+  canEdit,
+  api,
+  onChanged,
+  onSessionEnded,
+}: CropPricesProps) {
+  const name = cropInSentence(crop)
+  const valid = priceOn(prices, day)
   return (
-    <ul className="price-periods">
-      {[...prices].reverse().map((price) => (
-        <PricePeriod
-          key={`${price.id}-${price.validTo ?? ''}-${price.pricePerKg}`}
-          price={price}
-          current={price.id === current?.id}
-          canEdit={canEdit}
-          changePrice={(pricePerKg) => api.changePrice(price.id, pricePerKg)}
-          remove={() => api.remove(price.id)}
-          onChanged={onChanged}
+    <section className="app-detail" aria-labelledby="price-crop-heading">
+      <h2 id="price-crop-heading" className="title-2">
+        {cropLabel(crop)}
+      </h2>
+      {canEdit && (
+        <NewPriceForm
+          key={crop.id}
+          cropId={crop.id}
+          initialYear={current.year}
+          save={api.create}
+          onSaved={(price) =>
+            onChanged(
+              `Prisen for ${name} er gemt: ${priceLabel(price.pricePerKg)} ${fromWeekInSentence(price, current)}`,
+            )
+          }
           onSessionEnded={onSessionEnded}
         />
-      ))}
-    </ul>
+      )}
+      <h3 className="title-3">Prisperioder</h3>
+      {prices.length === 0 ? (
+        <p className="app-muted">
+          Afgrøden har ingen pris endnu. Vejninger får ingen pris, før der er sat en.
+        </p>
+      ) : (
+        <ul className="app-periods">
+          {[...prices].reverse().map((price) => (
+            <PricePeriod
+              key={`${price.id}-${price.validTo ?? ''}-${price.pricePerKg}`}
+              price={price}
+              cropName={name}
+              current={current}
+              validToday={price.id === valid?.id}
+              canEdit={canEdit}
+              changePrice={(pricePerKg) => api.changePrice(price.id, pricePerKg)}
+              remove={() => api.remove(price.id)}
+              onChanged={onChanged}
+              onSessionEnded={onSessionEnded}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

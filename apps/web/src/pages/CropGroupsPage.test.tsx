@@ -30,7 +30,7 @@ function fakeAuthApi(): AuthApi {
 
 function fakeCropsApi(overrides: Partial<CropsApi> = {}): CropsApi {
   return {
-    listCrops: vi.fn(),
+    listCrops: vi.fn(async () => ok([])),
     createCrop: vi.fn(),
     changeCrop: vi.fn(),
     archiveCrop: vi.fn(),
@@ -53,36 +53,62 @@ function renderGroups(api: CropsApi) {
   )
 }
 
+/** Opens a category or plant family in the detail panel by tapping its row. */
+async function choose(name: string) {
+  const row = await screen.findByRole('listitem', { name })
+  fireEvent.click(within(row).getByRole('button'))
+}
+
+/** Both are in the header's "+ Ny" menu. */
+async function openNew(item: 'Ny kategori' | 'Ny plantefamilie') {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ny' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: item }))
+  return screen.getByRole('form', { name: item })
+}
+
 describe('categories and plant families (US-MD-01)', () => {
   it('AC4: an admin creates a category', async () => {
     const api = fakeCropsApi()
     renderGroups(api)
 
-    const form = await screen.findByRole('form', { name: 'Ny kategori' })
+    const form = await openNew('Ny kategori')
     fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'Rodfrugter' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Tilføj' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Opret kategori' }))
 
-    const section = screen.getByRole('region', { name: 'Kategorier' })
-    expect(await within(section).findByRole('status')).toHaveTextContent('Rodfrugter er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Rodfrugter er gemt')
     expect(api.createCategory).toHaveBeenCalledWith('Rodfrugter')
+    const list = screen.getByRole('list')
     expect(
-      within(section)
+      within(list)
         .getAllByRole('listitem')
-        .map((item) => item.getAttribute('aria-label')),
-    ).toEqual(['Kål', 'Rodfrugter'])
-    expect(within(form).getByLabelText('Navn')).toHaveValue('')
+        .map((item) => item.textContent),
+    ).toEqual(['KålIngen afgrøder', 'RodfrugterIngen afgrøder', 'Ingen plantefamilier endnu'])
   })
 
-  it('AC4: an admin renames a category', async () => {
-    const api = fakeCropsApi()
+  it('AC4: an admin renames a category, and the list says how many crops use it', async () => {
+    const api = fakeCropsApi({
+      listCrops: vi.fn(async () =>
+        ok([
+          {
+            id: 'kale',
+            name: 'Grønkål',
+            categoryId: cabbages.id,
+            containerIds: [],
+            archived: false,
+          },
+        ]),
+      ),
+    })
     renderGroups(api)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Omdøb Kål' }))
+    const row = await screen.findByRole('listitem', { name: 'Kål' })
+    expect(within(row).getByText('1 afgrøde')).toBeInTheDocument()
+    await choose('Kål')
     const form = screen.getByRole('form', { name: 'Omdøb Kål' })
     fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'Kålafgrøder' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem navn' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Kålafgrøder er gemt.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Kålafgrøder er gemt')
     expect(api.renameCategory).toHaveBeenCalledWith(cabbages.id, 'Kålafgrøder')
     expect(screen.getByRole('listitem', { name: 'Kålafgrøder' })).toBeInTheDocument()
   })
@@ -91,15 +117,14 @@ describe('categories and plant families (US-MD-01)', () => {
     const api = fakeCropsApi()
     renderGroups(api)
 
-    const form = await screen.findByRole('form', { name: 'Ny plantefamilie' })
+    const form = await openNew('Ny plantefamilie')
     fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'Korsblomst' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Tilføj' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Omdøb Korsblomst' }))
-    const rename = screen.getByRole('form', { name: 'Omdøb Korsblomst' })
+    fireEvent.click(within(form).getByRole('button', { name: 'Opret plantefamilie' }))
+    const rename = await screen.findByRole('form', { name: 'Omdøb Korsblomst' })
     fireEvent.change(within(rename).getByLabelText('Navn'), {
       target: { value: 'Korsblomstfamilien' },
     })
-    fireEvent.click(within(rename).getByRole('button', { name: 'Gem' }))
+    fireEvent.click(within(rename).getByRole('button', { name: 'Gem navn' }))
 
     expect(await screen.findByRole('listitem', { name: 'Korsblomstfamilien' })).toBeInTheDocument()
     expect(api.createPlantFamily).toHaveBeenCalledWith('Korsblomst')
@@ -113,9 +138,9 @@ describe('categories and plant families (US-MD-01)', () => {
       }),
     )
 
-    const form = await screen.findByRole('form', { name: 'Ny kategori' })
+    const form = await openNew('Ny kategori')
     fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'kål' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Tilføj' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Opret kategori' }))
 
     expect(await within(form).findByRole('alert')).toHaveTextContent(
       'Der findes allerede en kategori med det navn.',
@@ -126,8 +151,8 @@ describe('categories and plant families (US-MD-01)', () => {
     const api = fakeCropsApi()
     renderGroups(api)
 
-    const form = await screen.findByRole('form', { name: 'Ny plantefamilie' })
-    fireEvent.click(within(form).getByRole('button', { name: 'Tilføj' }))
+    const form = await openNew('Ny plantefamilie')
+    fireEvent.click(within(form).getByRole('button', { name: 'Opret plantefamilie' }))
 
     expect(await within(form).findByRole('alert')).toHaveTextContent('Skriv plantefamiliens navn.')
     expect(api.createPlantFamily).not.toHaveBeenCalled()

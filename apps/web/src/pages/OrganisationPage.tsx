@@ -3,6 +3,12 @@ import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
 import { failureText } from '../organisation/failureText'
 import { OrganicCertNumber } from '../organisation/OrganicCertNumber'
+import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Loading } from '../ui/Loading'
+import { PageHeader } from '../ui/PageHeader'
+import { useToast } from '../ui/toastContext'
 import {
   MAX_CERT_NUMBER_LENGTH,
   organisationApi as defaultApi,
@@ -18,11 +24,11 @@ interface Props {
 /** Administration: the farm's own details, so far its organic certification number (US-MD-05). */
 export function OrganisationPage({ api = defaultApi }: Props) {
   const { sessionEnded } = useAuth()
+  const showToast = useToast()
   const [organisation, setOrganisation] = useState<Organisation | null>(null)
   const [loadFailure, setLoadFailure] = useState<CommonFailure | null>(null)
   const [certNumber, setCertNumber] = useState('')
   const [saveFailure, setSaveFailure] = useState<CommonFailure | null>(null)
-  const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -43,75 +49,59 @@ export function OrganisationPage({ api = defaultApi }: Props) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
-    setSaved(false)
     setSaveFailure(null)
     const result = await api.changeOrganicCertNumber(certNumber)
     setSaving(false)
     if (result.ok) {
       setOrganisation(result.value)
       setCertNumber(result.value.organicCertNumber ?? '')
-      setSaved(true)
+      showToast(
+        result.value.organicCertNumber ? 'Økologinummeret er gemt' : 'Økologinummeret er fjernet',
+      )
     } else if (result.reason === 'session-ended') sessionEnded('session-ended')
     else setSaveFailure(result.reason)
   }
 
   return (
-    <section aria-labelledby="organisation-heading">
-      <h2 id="organisation-heading">Organisation</h2>
+    <section aria-labelledby="organisation-heading" className="app-settings-page">
+      <PageHeader level={2} id="organisation-heading" title="Organisation" />
       {loadFailure && (
-        <p role="alert" className="alert">
+        <FailureBanner offline={loadFailure === 'unavailable'}>
           {failureText[loadFailure]}
-        </p>
+        </FailureBanner>
       )}
-      {!loadFailure && !organisation && <p className="loading">Indlæser …</p>}
+      {!loadFailure && !organisation && <Loading text="Henter gårdens oplysninger …" rows={1} />}
       {organisation && (
         <form
           onSubmit={handleSubmit}
-          className="form panel"
+          className="app-form app-card app-settings-form"
           aria-label="Gårdens oplysninger"
           noValidate
         >
-          <h3>{organisation.name}</h3>
-          <label className="field">
-            <span id="cert-number-label">Økologinummer</span>
-            <input
-              name="organicCertNumber"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              maxLength={MAX_CERT_NUMBER_LENGTH}
-              aria-invalid={saveFailure === 'invalid'}
-              aria-labelledby="cert-number-label"
-              aria-describedby="cert-number-help"
-              value={certNumber}
-              onChange={(event) => {
-                setCertNumber(event.target.value)
-                setSaved(false)
-              }}
-            />
-            <small id="cert-number-help">
-              Vises på høstlisten, høstopgørelsen og månedsopgørelsen. Lad feltet stå tomt for at
-              fjerne nummeret.
-            </small>
-          </label>
-          {saveFailure && (
-            <p role="alert" className="alert">
+          <h3 className="title-2">{organisation.name}</h3>
+          <Field
+            label="Økologinummer"
+            hint="Vises på høstlisten, høstopgørelsen og månedsopgørelsen. Lad feltet stå tomt for at fjerne nummeret."
+            name="organicCertNumber"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={MAX_CERT_NUMBER_LENGTH}
+            error={saveFailure === 'invalid' ? failureText.invalid : null}
+            value={certNumber}
+            onChange={(event) => setCertNumber(event.target.value)}
+          />
+          {saveFailure && saveFailure !== 'invalid' && (
+            <FailureBanner offline={saveFailure === 'unavailable'}>
               {failureText[saveFailure]}
-            </p>
-          )}
-          {saved && (
-            <p role="status" className="notice">
-              {organisation.organicCertNumber
-                ? 'Økologinummeret er gemt.'
-                : 'Økologinummeret er fjernet.'}
-            </p>
+            </FailureBanner>
           )}
           <OrganicCertNumber number={organisation.organicCertNumber} />
-          <div className="actions">
-            <button type="submit" className="button button-primary" disabled={saving}>
-              {saving ? 'Gemmer …' : 'Gem'}
-            </button>
-          </div>
+          <span className="app-actions">
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? 'Gemmer …' : 'Gem økologinummer'}
+            </Button>
+          </span>
         </form>
       )}
     </section>
