@@ -682,6 +682,8 @@ so that **the kitchens know what they can order**.
 4. *Given* a crop, *when* I set the quantity as number × container, *then* only the containers linked to the crop can be chosen.
 5. *Given* I am `KITCHEN`, *when* I try to change the status, quantity or note of a harvest plan item through the API, *then* the request is rejected (403). *Given* a harvest plan item in another organisation, *when* I change it by id, *then* the request answers 404 (US-AU-04).
 6. *Given* a crop on the plan, *when* I write a note to the kitchens, *then* it is saved, and the kitchens see it on the order page (US-BE-01).
+7. *Given* a harvest plan for an open week, *when* I add a crop that is not archived and not already on the plan, *then* it appears on the list with the status and quantity I choose. *When* I remove a crop from the plan, *then* it disappears from the list and is kept as deleted with who and when (BR-10). `KITCHEN` cannot add or remove crops (403).
+8. *Given* a closed week, *when* I add, change or remove a crop through the API, *then* the request is rejected (409), and the page shows the lock banner without edit controls.
 
 ### US-HL-03 Walk the field by category on a phone
 

@@ -13,5 +13,10 @@ public enum HarvestPlanItemStatus {
     /** Not ready for now. */
     PAUSE,
     /** The season is over. */
-    FINISHED
+    FINISHED;
+
+    /** Whether kitchens can order the crop this week (US-HL-02 AC3, used by orders in US-BE-01). */
+    public boolean canBeOrdered() {
+        return this == NEW || this == IN_SEASON || this == LAST_TIME;
+    }
 }

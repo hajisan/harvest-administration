@@ -27,8 +27,8 @@ import tools.jackson.databind.ObjectMapper;
  * US-HL-01 against the running application and a real PostgreSQL database, over HTTP with cookies
  * and CSRF tokens as from the web app. Roles and organisation scope follow US-AU-04.
  *
- * <p>Items cannot be set through the API until US-HL-02, so the plans copied from are given their
- * items directly in the database. Open weeks are in 2030 and later, closed weeks in 2020, so the
+ * <p>The plans copied from are given their items directly in the database, so these tests do not
+ * depend on the item endpoints of US-HL-02. Open weeks are in 2030 and later, closed weeks in 2020, so the
  * tests do not depend on today's date.
  */
 @Import({TestcontainersConfiguration.class, TestUsers.class})

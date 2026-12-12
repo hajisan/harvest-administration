@@ -1,8 +1,11 @@
 package dk.harvestadmin.harvestplans;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 /** Items of a harvest plan that are not marked deleted, in one organisation (ADR-0005). */
@@ -13,4 +16,17 @@ interface HarvestPlanItemRepository extends JpaRepository<HarvestPlanItem, UUID>
             where i.organisationId = :organisationId and i.harvestPlanId = :planId and i.deletedAt is null
             """)
     List<HarvestPlanItem> findByPlan(UUID organisationId, UUID planId);
+
+    /**
+     * The item, locked until the transaction ends ({@code SELECT ... FOR UPDATE}). A gardener who
+     * changes an item while another removes it waits, and then finds it removed (404), so the
+     * change never brings the removed row back.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from HarvestPlanItem i
+            where i.id = :id and i.organisationId = :organisationId and i.harvestPlanId = :planId
+              and i.deletedAt is null
+            """)
+    Optional<HarvestPlanItem> findInPlanForUpdate(UUID organisationId, UUID planId, UUID id);
 }

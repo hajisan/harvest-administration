@@ -1,6 +1,40 @@
 {
   "components" : {
     "schemas" : {
+      "AddHarvestPlanItemRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers. Sent together with containerId, or neither.",
+            "example" : 3,
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "One of the crop's containers. Sent together with containerCount, or neither.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "description" : "A crop that is not archived and not on the plan.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "A note to the kitchens. Empty or missing means no note.",
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "status" ],
+        "type" : "object"
+      },
       "CategoryRequest" : {
         "properties" : {
           "name" : {
@@ -398,6 +432,35 @@
         "required" : [ "archived", "id", "invoiced", "name" ],
         "type" : "object"
       },
+      "HarvestPlanItemRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers. Sent together with containerId, or neither.",
+            "example" : 3,
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "One of the crop's containers. Sent together with containerCount, or neither.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "A note to the kitchens. Empty or missing means no note.",
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
       "HarvestPlanItemResponse" : {
         "properties" : {
           "containerCount" : {
@@ -417,6 +480,10 @@
           },
           "id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "A note to the kitchens. Missing when there is none.",
             "type" : "string"
           },
           "status" : {
@@ -2054,6 +2121,217 @@
           }
         },
         "summary" : "One harvest plan with its items",
+        "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/harvest-plans/{planId}/items" : {
+      "post" : {
+        "description" : "With its status, quantity as number × container, and note to the kitchens.",
+        "operationId" : "addHarvestPlanItem",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddHarvestPlanItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestPlanItemResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or the container is not one of the crop's."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan or crop in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The crop is archived or already on the plan, or the week is closed."
+          }
+        },
+        "summary" : "Add a crop to a week's harvest plan",
+        "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/harvest-plans/{planId}/items/{itemId}" : {
+      "delete" : {
+        "description" : "The item is kept, marked deleted with who removed it and when.",
+        "operationId" : "removeHarvestPlanItem",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan or item in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The week is closed."
+          }
+        },
+        "summary" : "Remove a crop from a week's harvest plan",
+        "tags" : [ "Harvest plans" ]
+      },
+      "put" : {
+        "operationId" : "changeHarvestPlanItem",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HarvestPlanItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestPlanItemResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or a newly chosen container is not one of the crop's."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan or item in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The week is closed."
+          }
+        },
+        "summary" : "Set a crop's status, quantity and note on a week's harvest plan",
         "tags" : [ "Harvest plans" ]
       }
     },

@@ -4,8 +4,10 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.crops.Crop;
+import dk.harvestadmin.crops.CropChoice;
 import dk.harvestadmin.crops.CropService;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -18,16 +20,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The week's harvest plan (US-HL-01). Every role reads plans: kitchens will order from them
- * (US-BE-01). Only {@code GARDENER} creates them, as only gardeners have the Høstliste page
- * (docs/design/navigation.md, US-AU-04). Every method only sees the user's own organisation and
- * leaves plans and items marked deleted out (ADR-0005).
+ * The week's harvest plan (US-HL-01) and its crops (US-HL-02). Every role reads plans: kitchens will
+ * order from them (US-BE-01). Only {@code GARDENER} creates them and adds, changes and removes their
+ * crops, as only gardeners have the Høstliste page (docs/design/navigation.md, US-AU-04). A closed
+ * week cannot be changed. Every method only sees the user's own organisation and leaves plans and
+ * items marked deleted out (ADR-0005).
  */
 @Service
 class HarvestPlanService {
 
     static final String WEEK_CLOSED = "The week is closed and its harvest plan cannot be created or changed";
     static final String WEEK_HAS_PLAN = "The week already has a harvest plan";
+    static final String CROP_ON_PLAN = "The crop is already on the week's harvest plan";
+    static final String CROP_ARCHIVED = "The crop is archived";
 
     private final HarvestPlanRepository plans;
     private final HarvestPlanItemRepository items;
@@ -101,6 +106,59 @@ class HarvestPlanService {
         return withItems(gardener, plan);
     }
 
+    /**
+     * Adds a crop that is not archived and not already on the plan, with its status, quantity and
+     * note (US-HL-02 AC7). A crop that was removed can be added again.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public HarvestPlanItem addItem(AuthenticatedUser gardener, UUID planId, UUID cropId, PlanItemDetails details) {
+        HarvestPlan plan = openPlan(gardener, planId);
+        CropChoice crop = crops.choice(gardener, cropId);
+        if (crop.archived()) {
+            throw new ConflictException(CROP_ARCHIVED);
+        }
+        boolean onPlan = items.findByPlan(gardener.organisationId(), planId).stream()
+                .anyMatch(item -> item.getCropId().equals(cropId));
+        if (onPlan) {
+            throw new ConflictException(CROP_ON_PLAN);
+        }
+        return saveAndFlush(HarvestPlanItem.added(plan, cropId, crop.containerIds(), details));
+    }
+
+    /** Sets a crop's status, quantity and note on the plan (US-HL-02 AC1, AC4 and AC6). */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public HarvestPlanItem changeItem(
+            AuthenticatedUser gardener, UUID planId, UUID itemId, PlanItemDetails details) {
+        HarvestPlanItem item = openItem(gardener, planId, itemId);
+        item.change(details, crops.choice(gardener, item.getCropId()).containerIds());
+        return item;
+    }
+
+    /** Removes a crop from the plan. The row stays, marked deleted with who and when (AC7, BR-10). */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public void removeItem(AuthenticatedUser gardener, UUID planId, UUID itemId) {
+        openItem(gardener, planId, itemId).markDeleted(gardener.id(), Instant.now(clock));
+    }
+
+    /** The plan, if it is in the user's organisation and its week is still open (AC8). */
+    private HarvestPlan openPlan(AuthenticatedUser gardener, UUID planId) {
+        HarvestPlan plan = plans.findInOrganisation(planId, gardener.organisationId())
+                .orElseThrow(() -> new NotFoundException("Harvest plan"));
+        if (plan.getWeek().isClosedOn(today())) {
+            throw new ConflictException(WEEK_CLOSED);
+        }
+        return plan;
+    }
+
+    private HarvestPlanItem openItem(AuthenticatedUser gardener, UUID planId, UUID itemId) {
+        openPlan(gardener, planId);
+        return items.findInPlanForUpdate(gardener.organisationId(), planId, itemId)
+                .orElseThrow(() -> new NotFoundException("Harvest plan item"));
+    }
+
     private Optional<HarvestPlan> find(AuthenticatedUser user, PlanWeek week) {
         return plans.findByWeek(user.organisationId(), week.isoYear(), week.isoWeek());
     }
@@ -112,6 +170,16 @@ class HarvestPlanService {
 
     private LocalDate today() {
         return LocalDate.now(clock);
+    }
+
+    /** Saves now, so two gardeners adding the same crop at once get a conflict, not an error. */
+    private HarvestPlanItem saveAndFlush(HarvestPlanItem item) {
+        try {
+            return items.saveAndFlush(item);
+        } catch (DataIntegrityViolationException e) {
+            // The unique index harvest_plan_item_one_per_crop decides.
+            throw new ConflictException(CROP_ON_PLAN);
+        }
     }
 
     /** Saves now, so two gardeners creating the same week at once get a conflict, not an error. */

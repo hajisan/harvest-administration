@@ -12,16 +12,19 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The week's harvest plan (US-HL-01). Every role reads plans, only {@code GARDENER} creates them.
+ * The week's harvest plan (US-HL-01) and its crops (US-HL-02). Every role reads plans, only
+ * {@code GARDENER} creates them and adds, changes and removes their crops.
  *
  * <p>The operations have ids of their own. springdoc numbers methods with the same name across
  * controllers ({@code list_7}), and new ones would renumber the existing operations in the contract.
@@ -37,6 +40,8 @@ class HarvestPlanController {
     private static final String OK = "OK.";
     private static final String NO_ROLE = "The user has no role yet.";
     private static final String NOT_FOUND = "No such harvest plan in the organisation.";
+    private static final String NOT_GARDENER = "Not a gardener, or the CSRF token is missing.";
+    private static final String CLOSED = "The week is closed.";
 
     private final HarvestPlanService service;
 
@@ -94,10 +99,7 @@ class HarvestPlanController {
             responseCode = "400",
             description = "A field is missing or invalid, or the week does not exist in the year.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Not a gardener, or the CSRF token is missing.",
-            content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
     @ApiResponse(
             responseCode = "409",
             description = "The week already has a plan, or the week is closed.",
@@ -105,5 +107,82 @@ class HarvestPlanController {
     HarvestPlanResponse create(
             @AuthenticationPrincipal AuthenticatedUser gardener, @Valid @RequestBody CreateHarvestPlanRequest request) {
         return HarvestPlanResponse.from(service.create(gardener, request.isoYear(), request.isoWeek()));
+    }
+
+    @PostMapping("/{planId}/items")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(
+            operationId = "addHarvestPlanItem",
+            summary = "Add a crop to a week's harvest plan",
+            description = "With its status, quantity as number × container, and note to the kitchens.")
+    @ApiResponse(responseCode = "201", description = "Created.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, or the container is not one of the crop's.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such harvest plan or crop in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The crop is archived or already on the plan, or the week is closed.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    HarvestPlanItemResponse addItem(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID planId,
+            @Valid @RequestBody AddHarvestPlanItemRequest request) {
+        return HarvestPlanItemResponse.from(
+                service.addItem(gardener, planId, request.cropId(), request.details()));
+    }
+
+    @PutMapping("/{planId}/items/{itemId}")
+    @Operation(
+            operationId = "changeHarvestPlanItem",
+            summary = "Set a crop's status, quantity and note on a week's harvest plan")
+    @ApiResponse(responseCode = "200", description = OK)
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, or a newly chosen container is not one of the crop's.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such harvest plan or item in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = CLOSED,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    HarvestPlanItemResponse changeItem(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID planId,
+            @PathVariable UUID itemId,
+            @Valid @RequestBody HarvestPlanItemRequest request) {
+        return HarvestPlanItemResponse.from(service.changeItem(gardener, planId, itemId, request.details()));
+    }
+
+    @DeleteMapping("/{planId}/items/{itemId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            operationId = "removeHarvestPlanItem",
+            summary = "Remove a crop from a week's harvest plan",
+            description = "The item is kept, marked deleted with who removed it and when.")
+    @ApiResponse(responseCode = "204", description = "Removed.")
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such harvest plan or item in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = CLOSED,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    void removeItem(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID planId,
+            @PathVariable UUID itemId) {
+        service.removeItem(gardener, planId, itemId);
     }
 }
