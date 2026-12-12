@@ -57,6 +57,16 @@ public class CropService {
         return crops.findInOrganisation(id, user.organisationId()).isPresent();
     }
 
+    /**
+     * Whether a crop in the user's organisation can be chosen, and in which containers. A crop in
+     * another organisation is treated as missing.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public CropChoice choice(AuthenticatedUser user, UUID id) {
+        return CropChoice.of(find(user, id));
+    }
+
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Crop create(AuthenticatedUser admin, CropDetails details) {
@@ -93,8 +103,8 @@ public class CropService {
         return crop;
     }
 
-    private Crop find(AuthenticatedUser admin, UUID id) {
-        return crops.findInOrganisation(id, admin.organisationId())
+    private Crop find(AuthenticatedUser user, UUID id) {
+        return crops.findInOrganisation(id, user.organisationId())
                 .orElseThrow(() -> new NotFoundException("Crop"));
     }
 

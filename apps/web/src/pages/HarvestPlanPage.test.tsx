@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser } from '../auth/authApi'
 import type { ContainersApi } from '../containers/containersApi'
@@ -9,6 +9,7 @@ import type { Crop, CropsApi } from '../crops/cropsApi'
 import type {
   HarvestPlan,
   HarvestPlanItem,
+  HarvestPlanItemInput,
   HarvestPlansApi,
   HarvestPlanWeek,
 } from '../harvestplans/harvestPlansApi'
@@ -27,12 +28,14 @@ const gardener: CurrentUser = {
   mustChangePassword: false,
 }
 
-function crop(id: string, name: string, categoryId = 'leaves'): Crop {
-  return { id, name, categoryId, containerIds: ['crate'], archived: false }
+function crop(id: string, name: string, categoryId = 'leaves', containerIds = ['crate']): Crop {
+  return { id, name, categoryId, containerIds, archived: false }
 }
 
-const spinach = crop('spinach', 'Spinat')
+const spinach = crop('spinach', 'Spinat', 'leaves', ['crate', 'half-crate'])
 const kale = crop('kale', 'Grønkål', 'cabbages')
+const dill = crop('dill', 'Dild', 'leaves', [])
+const chard = { ...crop('chard', 'Bladbede'), archived: true }
 
 function item(id: string, cropId: string, status: HarvestPlanItem['status'], count?: number) {
   return count === undefined
@@ -71,7 +74,35 @@ function fakeHarvestPlansApi(initial: HarvestPlan[] = []): HarvestPlansApi {
       plans.set(isoWeek, created)
       return { ok: true as const, value: created }
     }),
+    addItem: vi.fn(async (planId: string, cropId: string, input: HarvestPlanItemInput) => {
+      const added = { id: `${cropId}-added`, cropId, ...withoutEmpty(input) }
+      update(planId, (items) => [...items, added])
+      return { ok: true as const, value: added }
+    }),
+    changeItem: vi.fn(async (planId: string, itemId: string, input: HarvestPlanItemInput) => {
+      const found = [...plans.values()].flatMap((p) => p.items).find((i) => i.id === itemId)
+      const changed = { id: itemId, cropId: found?.cropId ?? '', ...withoutEmpty(input) }
+      update(planId, (items) => items.map((i) => (i.id === itemId ? changed : i)))
+      return { ok: true as const, value: changed }
+    }),
+    removeItem: vi.fn(async (planId: string, itemId: string) => {
+      update(planId, (items) => items.filter((i) => i.id !== itemId))
+      return { ok: true as const, value: null }
+    }),
   }
+
+  function update(planId: string, change: (items: HarvestPlanItem[]) => HarvestPlanItem[]) {
+    for (const [week, p] of plans) {
+      if (p.id === planId) plans.set(week, { ...p, items: change(p.items) })
+    }
+  }
+}
+
+/** As the API answers: missing values are left out. */
+function withoutEmpty(input: HarvestPlanItemInput) {
+  return Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== undefined),
+  ) as HarvestPlanItemInput
 }
 
 function fakeAuthApi(user: CurrentUser): AuthApi {
@@ -85,7 +116,7 @@ function fakeAuthApi(user: CurrentUser): AuthApi {
 
 function fakeCropsApi(): CropsApi {
   return {
-    listCrops: vi.fn(async () => ({ ok: true as const, value: [spinach, kale] })),
+    listCrops: vi.fn(async () => ({ ok: true as const, value: [spinach, kale, dill, chard] })),
     createCrop: vi.fn(),
     changeCrop: vi.fn(),
     archiveCrop: vi.fn(),
@@ -108,7 +139,11 @@ function fakeCropsApi(): CropsApi {
 const containersApi: ContainersApi = {
   list: vi.fn(async () => ({
     ok: true as const,
-    value: [{ id: 'crate', name: 'Kasse', icon: 'CRATE' as const, tareGrams: 900 }],
+    value: [
+      { id: 'crate', name: 'Kasse', icon: 'CRATE' as const, tareGrams: 900 },
+      { id: 'half-crate', name: 'Halv kasse', icon: 'LOW_CRATE' as const, tareGrams: 600 },
+      { id: 'bag', name: 'Pose', icon: 'BAG' as const, tareGrams: 10 },
+    ],
   })),
   create: vi.fn(),
   change: vi.fn(),
@@ -250,7 +285,7 @@ describe('the week’s harvest plan from last week (US-HL-01)', () => {
     await goToWeek('Vis uge 51')
 
     expect(await screen.findByText('14–20. dec.')).toBeInTheDocument()
-    expect(api.week).toHaveBeenLastCalledWith(2026, 51)
+    expect(api.week).toHaveBeenCalledWith(2026, 51)
   })
 
   it('lists the crops by category, paused crops without a quantity', async () => {
@@ -264,5 +299,308 @@ describe('the week’s harvest plan from last week (US-HL-01)', () => {
     expect(within(list).getByText('Bladgrønt')).toBeInTheDocument()
     expect(within(list).getByText('Kål')).toBeInTheDocument()
     expect(within(list).getByRole('listitem', { name: 'Grønkål' })).not.toHaveTextContent('×')
+  })
+})
+
+/** Week 49 with 2 × Kasse of spinach, and week 50 open with spinach and kale. */
+function openWeek50() {
+  return fakeHarvestPlansApi([
+    plan(49, [item('old', spinach.id, 'IN_SEASON', 2)]),
+    plan(50, [item('a', spinach.id, 'IN_SEASON', 3), item('b', kale.id, 'NEW', 1)]),
+  ])
+}
+
+async function openCrop(name: string) {
+  await userEvent.click(within(await cropList()).getByRole('button', { name: new RegExp(name) }))
+  return screen.findByRole('region', { name })
+}
+
+function row(name: string) {
+  return within(screen.getByRole('region', { name: 'Afgrøder' })).getByRole('listitem', { name })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('status and quantity per crop (US-HL-02)', () => {
+  it('AC1: choosing a status saves it at once and shows it with its colour', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Sidste gang' }))
+
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
+      status: 'LAST_TIME',
+      containerCount: 3,
+      containerId: 'crate',
+      note: undefined,
+    })
+    expect(within(detail).getByRole('radio', { name: 'Sidste gang' })).toBeChecked()
+    await waitFor(() =>
+      expect(within(row('Spinat')).getByText('Sidste gang').closest('.hv-badge')).toHaveClass(
+        'hv-badge-warn',
+      ),
+    )
+  })
+
+  it('AC1: offers the five statuses as tiles, with "Sidste" on its tile', async () => {
+    renderPlan(openWeek50())
+    const detail = await openCrop('Spinat')
+
+    const tiles = within(detail).getByRole('radiogroup', { name: 'Status i uge 50' })
+    expect(
+      within(tiles)
+        .getAllByRole('radio')
+        .map((tile) => tile.textContent),
+    ).toEqual(['Ny', 'I sæson', 'Sidste', 'Pause', 'Slut'])
+  })
+
+  it('AC2: a finished crop stays on the list for the week, marked "Slut"', async () => {
+    renderPlan(openWeek50())
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Slut' }))
+
+    await waitFor(() =>
+      expect(within(row('Spinat')).getByText('Slut').closest('.hv-badge')).toHaveClass(
+        'hv-badge-danger',
+      ),
+    )
+    expect(row('Spinat')).not.toHaveTextContent('×')
+  })
+
+  it('AC4: only the containers linked to the crop can be chosen', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+
+    const kaleDetail = await openCrop('Grønkål')
+    expect(
+      within(kaleDetail)
+        .getAllByRole('radio', { name: /kasse|Pose/i })
+        .map((radio) => radio.textContent),
+    ).toEqual(['KasseTara 900 g'])
+
+    const spinachDetail = await openCrop('Spinat')
+    const containers = within(spinachDetail).getByRole('radiogroup', { name: 'Beholder' })
+    expect(within(containers).getAllByRole('radio')).toHaveLength(2)
+    expect(within(containers).queryByRole('radio', { name: /Pose/ })).not.toBeInTheDocument()
+
+    await userEvent.click(within(containers).getByRole('radio', { name: /Halv kasse/ }))
+
+    expect(api.changeItem).toHaveBeenLastCalledWith('plan-50', 'a', {
+      status: 'IN_SEASON',
+      containerCount: 3,
+      containerId: 'half-crate',
+      note: undefined,
+    })
+    await waitFor(() => expect(row('Spinat')).toHaveTextContent('3 × halv kasse'))
+  })
+
+  it('AC4: the number of containers is set with the stepper and saved after a short pause', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    const quantity = within(detail).getByRole('group', { name: 'Antal × kasse' })
+    await userEvent.click(within(quantity).getByRole('button', { name: 'Flere' }))
+    await userEvent.click(within(quantity).getByRole('button', { name: 'Flere' }))
+
+    expect(within(quantity).getByText('5')).toBeInTheDocument()
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(1))
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
+      status: 'IN_SEASON',
+      containerCount: 5,
+      containerId: 'crate',
+      note: undefined,
+    })
+    expect(row('Spinat')).toHaveTextContent('5 × kasse')
+  })
+
+  it('shows last week’s quantity under the label', async () => {
+    renderPlan(openWeek50())
+
+    const spinachDetail = await openCrop('Spinat')
+    expect(await within(spinachDetail).findByText('Uge 49: 2 × kasse')).toBeInTheDocument()
+    const kaleDetail = await openCrop('Grønkål')
+    expect(within(kaleDetail).getByText('Uge 49: –')).toBeInTheDocument()
+  })
+
+  it('says that a crop without containers gets them from an administrator', async () => {
+    renderPlan(fakeHarvestPlansApi([plan(50, [item('d', dill.id, 'PAUSE')])]))
+
+    const detail = await openCrop('Dild')
+
+    expect(
+      within(detail).getByText(
+        'Afgrøden har ingen beholdere. En administrator knytter dem til under Indstillinger, Afgrøder.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(detail).queryByRole('radiogroup', { name: 'Beholder' })).not.toBeInTheDocument()
+  })
+
+  it('AC6: a note to the kitchens is saved with "Gem note"', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Tilføj note til køkkenet' }))
+    await userEvent.type(within(detail).getByLabelText('Note til køkkenet'), 'Kun små blade')
+    await userEvent.click(within(detail).getByRole('button', { name: 'Gem note' }))
+
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
+      status: 'IN_SEASON',
+      containerCount: 3,
+      containerId: 'crate',
+      note: 'Kun små blade',
+    })
+    expect(within(detail).getByText('Kun små blade')).toBeInTheDocument()
+    expect(within(detail).getByRole('button', { name: 'Ret note' })).toBeInTheDocument()
+  })
+
+  it('a change that is not saved goes back and says why', async () => {
+    const api = openWeek50()
+    api.changeItem = vi.fn(async () => ({ ok: false as const, reason: 'unavailable' as const }))
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Pause' }))
+
+    expect(
+      await screen.findByText(
+        'Ændringen er ikke gemt. Der er ingen forbindelse til serveren. Prøv igen.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(detail).getByRole('radio', { name: 'I sæson' })).toBeChecked()
+  })
+
+  it('a failed save drops the changes made after it, so they do not overwrite it', async () => {
+    const api = openWeek50()
+    let failFirst: (value: { ok: false; reason: 'unavailable' }) => void = () => {}
+    const first = new Promise<{ ok: false; reason: 'unavailable' }>((resolve) => {
+      failFirst = resolve
+    })
+    const original = api.changeItem
+    api.changeItem = vi.fn(async (...args: Parameters<HarvestPlansApi['changeItem']>) =>
+      vi.mocked(api.changeItem).mock.calls.length === 1 ? first : original(...args),
+    )
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Pause' }))
+    await userEvent.click(within(detail).getByRole('radio', { name: /Halv kasse/ }))
+    failFirst({ ok: false, reason: 'unavailable' })
+
+    expect(await screen.findByText(/Ændringen er ikke gemt/)).toBeInTheDocument()
+    expect(within(detail).getByRole('radio', { name: 'I sæson' })).toBeChecked()
+    expect(within(detail).getByRole('radio', { name: /^Kasse/ })).toBeChecked()
+    expect(api.changeItem).toHaveBeenCalledTimes(1)
+    expect(row('Spinat')).toHaveTextContent('3 × kasse')
+  })
+
+  it('AC7: a second tap on "Fjern" does not remove the crop twice', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern fra høstlisten' }))
+    const confirm = within(detail).getByRole('button', { name: 'Fjern spinat' })
+    await userEvent.dblClick(confirm)
+
+    expect(
+      await screen.findByText('Spinat er fjernet fra høstlisten for uge 50'),
+    ).toBeInTheDocument()
+    expect(api.removeItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('AC7: adding a crop that is not archived and not on the plan, with status and quantity', async () => {
+    const api = fakeHarvestPlansApi([plan(50, [item('a', spinach.id, 'IN_SEASON', 3)])])
+    renderPlan(api)
+    await cropList()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tilføj afgrøde' }))
+    const chooser = await screen.findByRole('region', { name: 'Tilføj afgrøde' })
+    const candidates = within(chooser).getByRole('list', { name: 'Afgrøder, der kan tilføjes' })
+    expect(
+      within(candidates)
+        .getAllByRole('listitem')
+        .map((candidate) => candidate.getAttribute('aria-labelledby') && candidate.textContent),
+    ).toEqual(['Dild–', 'Grønkål–'])
+    await userEvent.click(within(candidates).getByRole('button', { name: /Grønkål/ }))
+
+    const detail = await screen.findByRole('region', { name: 'Tilføj Grønkål' })
+    await userEvent.click(within(detail).getByRole('radio', { name: 'I sæson' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Flere' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Tilføj grønkål' }))
+
+    expect(api.addItem).toHaveBeenCalledWith('plan-50', 'kale', {
+      status: 'IN_SEASON',
+      containerId: 'crate',
+      containerCount: 2,
+    })
+    expect(
+      await screen.findByText('Grønkål er tilføjet til høstlisten for uge 50'),
+    ).toBeInTheDocument()
+    expect(row('Grønkål')).toHaveTextContent('2 × kasse')
+    expect(await screen.findByRole('region', { name: 'Grønkål' })).toBeInTheDocument()
+  })
+
+  it('AC7: removing a crop takes it off the list after a confirmation', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern fra høstlisten' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern spinat' }))
+
+    expect(api.removeItem).toHaveBeenCalledWith('plan-50', 'a')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Spinat er fjernet fra høstlisten for uge 50',
+    )
+    expect(
+      within(screen.getByRole('region', { name: 'Afgrøder' })).queryByRole('listitem', {
+        name: 'Spinat',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('AC8: a closed week shows the lock banner without edit controls', async () => {
+    const api = fakeHarvestPlansApi([plan(49, [item('a', spinach.id, 'IN_SEASON', 3)])])
+    renderPlan(api)
+
+    await goToWeek('Vis uge 49')
+    expect(await screen.findByText(/Uge 49 er afsluttet og kan ikke ændres/)).toBeInTheDocument()
+    const detail = await openCrop('Spinat')
+
+    expect(screen.queryByRole('button', { name: 'Tilføj afgrøde' })).not.toBeInTheDocument()
+    expect(within(detail).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(detail).queryByRole('button')).not.toBeInTheDocument()
+    expect(api.changeItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('the week on a phone', () => {
+  it('puts the week arrows in the row under the header, with the weeks they go to', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    )
+    const api = openWeek50()
+    renderPlan(api)
+    await cropList()
+
+    const back = screen.getByRole('button', { name: 'Vis uge 49' })
+    const forward = screen.getByRole('button', { name: 'Vis uge 51' })
+    expect(back).toHaveTextContent('Uge 49')
+    expect(forward).toHaveTextContent('Uge 51')
+    expect(back.closest('.hv-pagehead-row')).not.toBeNull()
+    expect(forward.closest('.hv-pagehead-row-end')).not.toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Tilføj afgrøde' }).closest('.hv-pagehead'),
+    ).not.toBeNull()
+
+    await userEvent.click(forward)
+    expect(api.week).toHaveBeenCalledWith(2026, 51)
   })
 })

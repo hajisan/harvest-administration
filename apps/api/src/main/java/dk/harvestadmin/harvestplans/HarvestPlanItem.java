@@ -6,17 +6,22 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import dk.harvestadmin.common.InvalidValueException;
 import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * One crop on a week's harvest plan: its status and the quantity as number × container (D5 in
- * docs/design/data-model.md). The quantity is optional, e.g. for a paused crop. Like the plan, an
- * item is marked deleted and never removed.
+ * One crop on a week's harvest plan: its status, the quantity as number × container (D5 in
+ * docs/design/data-model.md) and a note to the kitchens. The quantity is optional, e.g. for a paused
+ * crop. Like the plan, an item is marked deleted with who and when, and never removed (BR-10).
  */
 @Entity
 @Table(name = "harvest_plan_item")
 class HarvestPlanItem extends OrganisationOwnedEntity {
+
+    static final String CONTAINER_NOT_FOR_CROP = "The container is not one of the crop's containers";
 
     @Column(name = "harvest_plan_id", nullable = false, updatable = false)
     private UUID harvestPlanId;
@@ -33,6 +38,9 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
 
     @Column(name = "container_id")
     private UUID containerId;
+
+    @Column(name = "note")
+    private String note;
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
@@ -59,9 +67,57 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
         this.containerId = containerId;
     }
 
-    /** The same crop, status and quantity on another week's plan (AC1). */
+    /**
+     * A crop added to the plan (US-HL-02 AC7). Only the crop's own containers can be chosen (AC4).
+     */
+    static HarvestPlanItem added(
+            HarvestPlan plan, UUID cropId, Set<UUID> cropContainerIds, PlanItemDetails details) {
+        rejectContainerOfAnotherCrop(details, cropContainerIds, null);
+        HarvestPlanItem item = new HarvestPlanItem(
+                plan.getOrganisationId(),
+                plan.getId(),
+                cropId,
+                details.status(),
+                details.containerCount(),
+                details.containerId());
+        item.note = details.note();
+        return item;
+    }
+
+    /**
+     * The same crop, status and quantity on another week's plan (US-HL-01 AC1). The note is not
+     * copied: it tells the kitchens about one week.
+     */
     HarvestPlanItem copyTo(HarvestPlan plan) {
         return new HarvestPlanItem(getOrganisationId(), plan.getId(), cropId, status, containerCount, containerId);
+    }
+
+    /**
+     * Sets status, quantity and note (US-HL-02). A newly chosen container must be one of the crop's
+     * (AC4). The item's current container may stay, even if it has since been unlinked from the
+     * crop, so the gardener can change the status of a copied item without choosing again.
+     */
+    void change(PlanItemDetails details, Set<UUID> cropContainerIds) {
+        rejectContainerOfAnotherCrop(details, cropContainerIds, containerId);
+        status = details.status();
+        containerCount = details.containerCount();
+        containerId = details.containerId();
+        note = details.note();
+    }
+
+    /** Removes the crop from the plan, keeping the row with who removed it and when (AC7, BR-10). */
+    void markDeleted(UUID userId, Instant at) {
+        deletedBy = Objects.requireNonNull(userId);
+        deletedAt = Objects.requireNonNull(at);
+    }
+
+    private static void rejectContainerOfAnotherCrop(
+            PlanItemDetails details, Set<UUID> cropContainerIds, UUID currentContainerId) {
+        if (details.hasQuantity()
+                && !details.containerId().equals(currentContainerId)
+                && !cropContainerIds.contains(details.containerId())) {
+            throw new InvalidValueException(CONTAINER_NOT_FOR_CROP);
+        }
     }
 
     UUID getHarvestPlanId() {
@@ -84,5 +140,18 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
     /** The container of the quantity, or {@code null} when the item has no quantity. */
     UUID getContainerId() {
         return containerId;
+    }
+
+    /** The note to the kitchens, or {@code null} when there is none. */
+    String getNote() {
+        return note;
+    }
+
+    Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    UUID getDeletedBy() {
+        return deletedBy;
     }
 }

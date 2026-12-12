@@ -64,7 +64,7 @@ export function PageHeader({ title, level = 1, id, context, actions, controls }:
         {actions && !actionsBelow && <div className="hv-pagehead-actions">{actions}</div>}
       </div>
       {row && (
-        <div className="app-pagehead-row">
+        <div className="hv-pagehead-row">
           {controls}
           {actionsBelow && actions}
         </div>

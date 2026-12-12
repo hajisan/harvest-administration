@@ -123,7 +123,7 @@ describe('PageHeader', () => {
     expect(container.querySelector('.hv-pagehead-title')).toContainElement(
       screen.getByRole('button', { name: '2026' }),
     )
-    expect(container.querySelector('.app-pagehead-row')).toBeNull()
+    expect(container.querySelector('.hv-pagehead-row')).toBeNull()
   })
 })
 
@@ -162,7 +162,7 @@ describe('PageHeader on a phone', () => {
       />,
     )
 
-    expect(container.querySelector('.app-pagehead-row')).toContainElement(
+    expect(container.querySelector('.hv-pagehead-row')).toContainElement(
       screen.getByRole('button', { name: '2026' }),
     )
     expect(container.querySelector('.hv-pagehead-actions')).toContainElement(

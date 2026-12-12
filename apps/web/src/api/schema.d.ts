@@ -402,6 +402,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/harvest-plans/{planId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a crop to a week's harvest plan
+         * @description With its status, quantity as number × container, and note to the kitchens.
+         */
+        post: operations["addHarvestPlanItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{planId}/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a crop's status, quantity and note on a week's harvest plan */
+        put: operations["changeHarvestPlanItem"];
+        post?: never;
+        /**
+         * Remove a crop from a week's harvest plan
+         * @description The item is kept, marked deleted with who removed it and when.
+         */
+        delete: operations["removeHarvestPlanItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organisation": {
         parameters: {
             query?: never;
@@ -606,6 +647,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddHarvestPlanItemRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers. Sent together with containerCount, or neither.
+             */
+            containerId?: string;
+            /**
+             * Format: uuid
+             * @description A crop that is not archived and not on the plan.
+             */
+            cropId: string;
+            /** @description A note to the kitchens. Empty or missing means no note. */
+            note?: string;
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
         CategoryRequest: {
             name: string;
         };
@@ -793,6 +856,23 @@ export interface components {
             invoiced: boolean;
             name: string;
         };
+        HarvestPlanItemRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers. Sent together with containerCount, or neither.
+             */
+            containerId?: string;
+            /** @description A note to the kitchens. Empty or missing means no note. */
+            note?: string;
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
         HarvestPlanItemResponse: {
             /**
              * Format: int32
@@ -809,6 +889,8 @@ export interface components {
             cropId: string;
             /** Format: uuid */
             id: string;
+            /** @description A note to the kitchens. Missing when there is none. */
+            note?: string;
             /** @enum {string} */
             status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
         };
@@ -2316,6 +2398,194 @@ export interface operations {
             };
             /** @description No such harvest plan in the organisation. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    addHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddHarvestPlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the container is not one of the crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The crop is archived or already on the plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarvestPlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or a newly chosen container is not one of the crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or item in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    removeHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or item in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The week is closed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
