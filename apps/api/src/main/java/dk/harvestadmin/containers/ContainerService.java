@@ -46,6 +46,19 @@ public class ContainerService {
         return containers.countInOrganisation(user.organisationId(), ids) == ids.size();
     }
 
+    /**
+     * The container's tare in grams now. A weighing copies it, so changing the tare later does not
+     * change the weighing (US-VE-01 AC10). A container from another organisation is not found.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public int tareGrams(AuthenticatedUser user, UUID id) {
+        return containers
+                .findByIdAndOrganisationId(id, user.organisationId())
+                .orElseThrow(() -> new NotFoundException("Container"))
+                .getTareGrams();
+    }
+
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Container create(AuthenticatedUser admin, String name, ContainerIcon icon, int tareGrams) {

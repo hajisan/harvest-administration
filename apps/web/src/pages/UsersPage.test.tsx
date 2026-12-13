@@ -388,7 +388,7 @@ describe('navigation between pages', () => {
     expect(screen.queryByRole('link', { name: 'Indstillinger' })).not.toBeInTheDocument()
   })
 
-  it('a gardener without admin gets tabs for their harvest and the price list, and no gear', async () => {
+  it('a gardener without admin gets tabs for their harvest, weighing and the price list, and no gear', async () => {
     renderAdmin(fakeUsersApi(), fakeAuthApi({ ...me, roles: ['GARDENER'] }), '/gartner')
 
     const tabs = await screen.findByRole('navigation', { name: 'Skærme' })
@@ -396,7 +396,7 @@ describe('navigation between pages', () => {
       within(tabs)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Høstliste', 'Dagens høst', 'Priser'])
+    ).toEqual(['Høstliste', 'Dagens høst', 'Vejning', 'Priser'])
     expect(screen.queryByRole('link', { name: 'Indstillinger' })).not.toBeInTheDocument()
   })
 })

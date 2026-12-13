@@ -8,8 +8,8 @@ export interface ContainerChoice {
   name: string
   /** "Tara 1.200 g". */
   sub: string
-  /** The container's drawing, shown on its plate. */
-  drawing: ReactNode
+  /** The container's drawing, shown on its plate. "Ingen beholder" has none, only its text. */
+  drawing?: ReactNode
 }
 
 interface Props {
@@ -17,13 +17,39 @@ interface Props {
   choices: ContainerChoice[]
   value: string | undefined
   onChange(id: string): void
+  /**
+   * `row`: one horizontal row of small cards with drawing and name, as in the weighing sheet on a
+   * phone (WeighingSheet in the design system). The tare is then left out.
+   */
+  layout?: 'cards' | 'row'
 }
 
 /**
  * Chooses a container by its drawing and name (ContainerPicker in the design system). The chosen
  * card is filled, ringed and ticked.
  */
-export function ContainerPicker({ label, choices, value, onChange }: Props) {
+export function ContainerPicker({ label, choices, value, onChange, layout = 'cards' }: Props) {
+  if (layout === 'row') {
+    return (
+      <div className="app-container-row" role="radiogroup" aria-label={label}>
+        {choices.map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            className="hv-tile app-container-tile"
+            role="radio"
+            aria-checked={choice.id === value}
+            onClick={() => {
+              if (choice.id !== value) onChange(choice.id)
+            }}
+          >
+            {choice.drawing}
+            {choice.name}
+          </button>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="hv-containers" role="radiogroup" aria-label={label}>
       {choices.map((choice) => {
@@ -39,9 +65,11 @@ export function ContainerPicker({ label, choices, value, onChange }: Props) {
               if (!chosen) onChange(choice.id)
             }}
           >
-            <span className="hv-cplate" aria-hidden="true">
-              {choice.drawing}
-            </span>
+            {choice.drawing && (
+              <span className="hv-cplate" aria-hidden="true">
+                {choice.drawing}
+              </span>
+            )}
             <span className="hv-container-text">
               <b>{choice.name}</b>
               <span>{choice.sub}</span>

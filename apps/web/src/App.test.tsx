@@ -11,6 +11,7 @@ import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
 import type { CustomersApi } from './customers/customersApi'
 import type { CropsApi } from './crops/cropsApi'
+import type { WeighingsApi } from './weighing/weighingsApi'
 import type { PricesApi } from './prices/pricesApi'
 
 function userWith(...roles: Role[]): CurrentUser {
@@ -229,6 +230,11 @@ const emptyPricesApi: PricesApi = {
   remove: vi.fn(),
 }
 
+const emptyWeighingsApi: WeighingsApi = {
+  onDay: vi.fn(async () => ({ ok: true as const, value: [] })),
+  register: vi.fn(),
+}
+
 const exampleOrganisationApi: OrganisationApi = {
   own: vi.fn(async () => ({ ok: true as const, value: { name: 'Example Farm' } })),
   changeOrganicCertNumber: vi.fn(),
@@ -245,6 +251,7 @@ function renderAs(user: CurrentUser, path: string) {
         organisationApi={exampleOrganisationApi}
         cropsApi={emptyCropsApi}
         pricesApi={emptyPricesApi}
+        weighingsApi={emptyWeighingsApi}
       />
       <CurrentPath />
     </MemoryRouter>,
@@ -264,6 +271,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.changePassword]: 'Vælg din egen adgangskode',
   [paths.gardener]: 'Dagens høst',
   [paths.harvestPlan]: 'Høstliste',
+  [paths.weighing]: 'Vejning',
   [paths.kitchen]: 'Bestilling',
   [paths.prices]: 'Priser',
   [paths.admin]: 'Brugere',
@@ -304,6 +312,8 @@ describe('page access per role (US-AU-04, #84)', () => {
   const whoMayOpen: Record<Exclude<ProtectedPath, typeof paths.changePassword>, string[]> = {
     [paths.gardener]: ['GARDENER'],
     [paths.harvestPlan]: ['GARDENER'],
+    // US-VE-01 AC8: only gardeners weigh.
+    [paths.weighing]: ['GARDENER'],
     [paths.kitchen]: ['KITCHEN'],
     // US-PR-01 AC6: gardeners read the price list, administrators also change it.
     [paths.prices]: ['GARDENER', 'ADMIN'],

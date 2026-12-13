@@ -799,6 +799,116 @@
         },
         "required" : [ "active", "email", "id", "mustChangePassword", "name", "roles" ],
         "type" : "object"
+      },
+      "WeighingRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers on the scale. Sent together with containerId, or neither.",
+            "example" : 3,
+            "format" : "int32",
+            "maximum" : 99,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container on the scale. Missing when weighed without one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "description" : "A crop that is not archived.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "description" : "A customer that is not archived.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grossGrams" : {
+            "description" : "What the scale shows, containers included.",
+            "example" : 1390,
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "weighedOn" : {
+            "description" : "The day on the device, today or yesterday in Danish time. Missing means today.",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "customerId", "grossGrams" ],
+        "type" : "object"
+      },
+      "WeighingResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing.",
+            "example" : 38.0,
+            "type" : "number"
+          },
+          "containerCount" : {
+            "description" : "0 when weighed without a container.",
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container on the scale. Missing when weighed without one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grossGrams" : {
+            "example" : 1390,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "description" : "Gross minus tare. What is invoiced.",
+            "example" : 1000,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pricePerKg" : {
+            "description" : "The price per kg valid on the day when weighed. Missing when the weighing is missing a price.",
+            "example" : 38.0,
+            "type" : "number"
+          },
+          "priceStatus" : {
+            "enum" : [ "PRICED", "MISSING" ],
+            "type" : "string"
+          },
+          "tareGramsEach" : {
+            "description" : "The tare of one container when weighed. Later changes to the container do not change it.",
+            "example" : 130,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "weighedOn" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "containerCount", "createdAt", "cropId", "customerId", "grossGrams", "id", "netGrams", "priceStatus", "tareGramsEach", "weighedOn" ],
+        "type" : "object"
       }
     }
   },
@@ -3103,6 +3213,95 @@
         },
         "summary" : "Replace a user's roles",
         "tags" : [ "Users" ]
+      }
+    },
+    "/api/v1/weighings" : {
+      "get" : {
+        "operationId" : "onDay",
+        "parameters" : [ {
+          "description" : "The day, e.g. 2026-12-08.",
+          "in" : "query",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener."
+          }
+        },
+        "summary" : "Weighings in the user's organisation on a day, the newest first",
+        "tags" : [ "Weighings" ]
+      },
+      "post" : {
+        "description" : "The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING.",
+        "operationId" : "register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WeighingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WeighingResponse"
+                }
+              }
+            },
+            "description" : "Registered."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, the net weight is not above 0 g, or the day is not today or yesterday."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such crop, customer or container in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The crop or the customer is archived."
+          }
+        },
+        "summary" : "Register a weighing",
+        "tags" : [ "Weighings" ]
       }
     }
   },

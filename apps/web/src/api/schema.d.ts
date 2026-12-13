@@ -643,6 +643,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/weighings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Weighings in the user's organisation on a day, the newest first */
+        get: operations["onDay"];
+        put?: never;
+        /**
+         * Register a weighing
+         * @description The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1057,6 +1078,92 @@ export interface components {
             mustChangePassword: boolean;
             name: string;
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
+        };
+        WeighingRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers on the scale. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: uuid
+             * @description A crop that is not archived.
+             */
+            cropId: string;
+            /**
+             * Format: uuid
+             * @description A customer that is not archived.
+             */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description What the scale shows, containers included.
+             * @example 1390
+             */
+            grossGrams: number;
+            /**
+             * Format: date
+             * @description The day on the device, today or yesterday in Danish time. Missing means today.
+             */
+            weighedOn?: string;
+        };
+        WeighingResponse: {
+            /**
+             * @description Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing.
+             * @example 38
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @description 0 when weighed without a container.
+             * @example 3
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @example 1390
+             */
+            grossGrams: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Gross minus tare. What is invoiced.
+             * @example 1000
+             */
+            netGrams: number;
+            /**
+             * @description The price per kg valid on the day when weighed. Missing when the weighing is missing a price.
+             * @example 38
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            priceStatus: "PRICED" | "MISSING";
+            /**
+             * Format: int32
+             * @description The tare of one container when weighed. Later changes to the container do not change it.
+             * @example 130
+             */
+            tareGramsEach: number;
+            /** Format: date */
+            weighedOn: string;
         };
     };
     responses: never;
@@ -3352,6 +3459,99 @@ export interface operations {
                 };
             };
             /** @description An administrator cannot remove their own admin role. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    onDay: {
+        parameters: {
+            query: {
+                /** @description The day, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeighingRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, the net weight is not above 0 g, or the day is not today or yesterday. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop, customer or container in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The crop or the customer is archived. */
             409: {
                 headers: {
                     [name: string]: unknown;
