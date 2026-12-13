@@ -31,6 +31,14 @@ public final class ContainerConversion {
     }
 
     /**
+     * The conversion where each key container counts as its value. Other features build one in
+     * their unit tests; the application gets it from {@link ContainerService#conversion}.
+     */
+    public static ContainerConversion ofCountsAs(Map<UUID, CountsAs> countsAs) {
+        return new ContainerConversion(countsAs);
+    }
+
+    /**
      * How many {@code to} containers one {@code from} container counts as, or empty when the two
      * cannot be converted. Same container: 1. {@code from} counts as {@code to}: its fraction.
      * {@code to} counts as {@code from}: 1 / that fraction. Both count as the same third container:

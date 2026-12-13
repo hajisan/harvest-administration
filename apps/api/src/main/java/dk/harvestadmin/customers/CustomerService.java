@@ -48,6 +48,18 @@ public class CustomerService {
         }
     }
 
+    /**
+     * Whether the customer is in the user's organisation and not archived, e.g. the customer a
+     * kitchen orders for (US-BE-01 AC15).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public boolean isChoosable(AuthenticatedUser user, UUID id) {
+        return customers.findByIdAndOrganisationId(id, user.organisationId())
+                .filter(customer -> !customer.isArchived())
+                .isPresent();
+    }
+
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Customer create(AuthenticatedUser admin, String name, boolean invoiced) {

@@ -754,7 +754,7 @@ so that **ordering works as today, but simpler**.
 7. *Given* a `KITCHEN` user who is not linked to a customer, *when* they log in, *then* they see "Du er ikke knyttet til et køkken. Kontakt en administrator." and cannot order, and the API rejects their order requests (403).
 8. *Given* an order line, *when* I write a note, *then* it is saved, and the gardener sees it in today's harvest (US-DH-01).
 9. The page shows no total price for the order, because prices are per kg and the weighing is what is invoiced (US-DH-01 AC4). At the bottom it shows "Leveret indtil nu" in kr. excluding VAT, calculated from the week's weighings for my customer.
-10. Each crop shows its containers and how much is left to order in the week compared with the plan, for both kitchens together, e.g. "1½ Crate left". The planned quantity is not shown on its own.
+10. Each crop shows its containers and how much is left to order in the week compared with the plan, for both kitchens together, e.g. "½ af 8 tilbage" (half a crate left of the 8 planned). The planned quantity is not shown on its own.
 11. *Given* a cell, *when* I order 2 × "Crate" and 1 × "Half crate", or two lines with the same container and each its own note, *then* both lines are stored and shown in the cell.
 12. *Given* a plan of 4 × "Crate" and the container "Half crate" set to count as ½ "Crate", *when* the kitchens have ordered 2 × "Crate" and 1 × "Half crate", *then* 1½ "Crate" is left. An order line in a container that does not count as the plan's container is not subtracted.
 13. *Given* a phone, *when* I open the order page, *then* it shows one day at a time with the same information as a column of the week grid.

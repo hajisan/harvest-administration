@@ -1,4 +1,4 @@
-import type { HarvestPlansFailure } from './harvestPlansApi'
+import type { HarvestPlansFailure, RemoveFailure } from './harvestPlansApi'
 
 /** Reading the week failed. `session-ended` never shows here: the app goes to login. */
 export const loadFailureText: Record<HarvestPlansFailure, string> = {
@@ -45,7 +45,8 @@ export const addFailureText: Record<HarvestPlansFailure, string> = {
 }
 
 /** Removing a crop from the plan failed. */
-export const removeFailureText: Record<HarvestPlansFailure, string> = {
+export const removeFailureText: Record<RemoveFailure, string> = {
+  'has-orders': 'Afgrøden har bestillinger. Sæt den på Slut i stedet.',
   conflict: 'Afgrøden er ikke fjernet. Ugen er afsluttet i mellemtiden. Siden er genindlæst.',
   invalid: 'Afgrøden er ikke fjernet. Genindlæs siden.',
   'not-found': 'Afgrøden er allerede fjernet fra høstlisten. Siden er genindlæst.',

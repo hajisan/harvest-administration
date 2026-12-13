@@ -4,6 +4,9 @@ import {
   dateRangeLabel,
   dayInSentence,
   dayLabel,
+  weekdayAndDateLabel,
+  weekdayLabel,
+  weekdayName,
   weekDatesLabel,
   weekLabel,
   yearsLabel,
@@ -34,6 +37,21 @@ describe('day and date labels', () => {
     expect(dateLabel('2026-11-30', in2026)).toBe('30. nov.')
     expect(dateLabel('2025-11-30', in2026)).toBe('30. nov. 2025')
     expect(dayLabel('2027-01-04', in2026)).toBe('Man. 4. jan. 2027')
+  })
+})
+
+describe('days in a week (Bestilling)', () => {
+  it('writes the weekday alone with a capital, for a day card', () => {
+    expect(weekdayLabel('2026-12-10')).toBe('Tor.')
+  })
+
+  it('writes a column heading with the weekday and the day of the month', () => {
+    expect(weekdayAndDateLabel('2026-12-07')).toBe('Man. 7.')
+  })
+
+  it('writes the whole weekday when it stands alone in a sentence', () => {
+    expect(weekdayName('2026-12-10')).toBe('torsdag')
+    expect(weekdayName('2026-12-12')).toBe('lørdag')
   })
 })
 

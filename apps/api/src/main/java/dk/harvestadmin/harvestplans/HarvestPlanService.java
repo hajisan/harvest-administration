@@ -33,17 +33,25 @@ class HarvestPlanService {
     static final String WEEK_HAS_PLAN = "The week already has a harvest plan";
     static final String CROP_ON_PLAN = "The crop is already on the week's harvest plan";
     static final String CROP_ARCHIVED = "The crop is archived";
+    /** The web app tells this conflict apart from a closed week by its text. */
+    static final String CROP_HAS_ORDERS = "The crop has orders. Set it to FINISHED instead";
 
     private final HarvestPlanRepository plans;
     private final HarvestPlanItemRepository items;
     private final CropService crops;
+    private final PlanItemOrders orders;
     private final Clock clock;
 
     HarvestPlanService(
-            HarvestPlanRepository plans, HarvestPlanItemRepository items, CropService crops, Clock clock) {
+            HarvestPlanRepository plans,
+            HarvestPlanItemRepository items,
+            CropService crops,
+            PlanItemOrders orders,
+            Clock clock) {
         this.plans = plans;
         this.items = items;
         this.crops = crops;
+        this.orders = orders;
         this.clock = clock;
     }
 
@@ -136,11 +144,19 @@ class HarvestPlanService {
         return item;
     }
 
-    /** Removes a crop from the plan. The row stays, marked deleted with who and when (AC7, BR-10). */
+    /**
+     * Removes a crop from the plan. The row stays, marked deleted with who and when (AC7, BR-10). A
+     * crop the kitchens have ordered stays: the gardener sets it to Slut instead (US-BE-01). The item
+     * is locked first, so a kitchen cannot order it while it is removed.
+     */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
     public void removeItem(AuthenticatedUser gardener, UUID planId, UUID itemId) {
-        openItem(gardener, planId, itemId).markDeleted(gardener.id(), Instant.now(clock));
+        HarvestPlanItem item = openItem(gardener, planId, itemId);
+        if (orders.hasOrders(gardener.organisationId(), itemId)) {
+            throw new ConflictException(CROP_HAS_ORDERS);
+        }
+        item.markDeleted(gardener.id(), Instant.now(clock));
     }
 
     /** The plan, if it is in the user's organisation and its week is still open (AC8). */

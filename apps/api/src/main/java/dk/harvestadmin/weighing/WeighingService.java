@@ -7,10 +7,12 @@ import dk.harvestadmin.containers.ContainerService;
 import dk.harvestadmin.crops.CropService;
 import dk.harvestadmin.customers.CustomerService;
 import dk.harvestadmin.prices.CropPriceService;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +20,13 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Weighings registered at the scale (US-VE-01). Only {@code GARDENER} registers and lists them, as
  * only gardeners have the Vejning page (docs/design/navigation.md). Kitchens read orders and prices,
- * never weighings (US-AU-04). Every method only sees the user's own organisation (ADR-0005).
+ * never weighings, only what has been delivered to them in kr. (US-BE-01 AC9). Every method only sees
+ * the user's own organisation (ADR-0005).
+ *
+ * <p>Public, because the order page asks it what has been delivered so far (ADR-0009).
  */
 @Service
-class WeighingService {
+public class WeighingService {
 
     static final String CROP_ARCHIVED = "The crop is archived";
     static final String DAY_NOT_ALLOWED = "A weighing is dated today or yesterday";
@@ -80,6 +85,20 @@ class WeighingService {
     @PreAuthorize("hasRole('GARDENER')")
     public List<Weighing> onDay(AuthenticatedUser gardener, LocalDate day) {
         return weighings.findOnDay(gardener.organisationId(), day);
+    }
+
+    /**
+     * What the customer's weighings from {@code from} to {@code to}, both included, come to in kr.
+     * excluding VAT, with the price copied onto each weighing. A weighing without a price counts
+     * 0 kr. ("Mangler pris"). The order page shows it as "Leveret indtil nu" for the kitchen's own
+     * customer (US-BE-01 AC9), never single weighings.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('KITCHEN', 'ADMIN')")
+    public BigDecimal deliveredAmount(AuthenticatedUser user, UUID customerId, LocalDate from, LocalDate to) {
+        return weighings.findForCustomerBetween(user.organisationId(), customerId, from, to).stream()
+                .map(Weighing::amount)
+                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 
     /**

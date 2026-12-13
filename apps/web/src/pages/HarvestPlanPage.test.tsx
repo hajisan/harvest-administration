@@ -574,6 +574,21 @@ describe('status and quantity per crop (US-HL-02)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('US-BE-01: a crop the kitchens have ordered is not removed, and the gardener sets it to Slut instead', async () => {
+    const api = openWeek50()
+    api.removeItem = vi.fn(async () => ({ ok: false as const, reason: 'has-orders' as const }))
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern fra høstlisten' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern spinat' }))
+
+    expect(
+      await screen.findByText('Afgrøden har bestillinger. Sæt den på Slut i stedet.'),
+    ).toBeInTheDocument()
+    expect(row('Spinat')).toBeInTheDocument()
+  })
+
   it('AC8: a closed week shows the lock banner without edit controls', async () => {
     const api = fakeHarvestPlansApi([plan(49, [item('a', spinach.id, 'IN_SEASON', 3)])])
     renderPlan(api)

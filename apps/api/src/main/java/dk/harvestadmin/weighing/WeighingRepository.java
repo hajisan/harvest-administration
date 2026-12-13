@@ -15,4 +15,12 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             order by w.createdAt desc
             """)
     List<Weighing> findOnDay(UUID organisationId, LocalDate day);
+
+    /** The customer's weighings from one day to another, both included (ADR-0005). */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId and w.customerId = :customerId
+              and w.weighedOn between :from and :to
+            """)
+    List<Weighing> findForCustomerBetween(UUID organisationId, UUID customerId, LocalDate from, LocalDate to);
 }

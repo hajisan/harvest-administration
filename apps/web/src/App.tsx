@@ -19,7 +19,8 @@ import { HarvestPlanPage } from './pages/HarvestPlanPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
 import { PricesPage } from './pages/PricesPage'
-import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
+import { GardenerStartPage, NoRolePage } from './pages/StartPages'
+import { OrderPage } from './pages/OrderPage'
 import { SeasonsPage } from './pages/SeasonsPage'
 import { UsersPage } from './pages/UsersPage'
 import { WeighingPage } from './pages/WeighingPage'
@@ -32,6 +33,7 @@ import type { OrganisationApi } from './organisation/organisationApi'
 import type { PricesApi } from './prices/pricesApi'
 import type { HarvestPlansApi } from './harvestplans/harvestPlansApi'
 import type { WeighingsApi } from './weighing/weighingsApi'
+import type { OrdersApi } from './orders/ordersApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -54,6 +56,9 @@ interface Props {
   weighingsApi?: WeighingsApi
   /** Today on the device as an ISO date on Vejning. */
   weighingToday?: string
+  ordersApi?: OrdersApi
+  /** Today as an ISO date on Bestilling. */
+  orderToday?: string
 }
 
 export default function App({
@@ -71,6 +76,8 @@ export default function App({
   harvestPlanToday,
   weighingsApi,
   weighingToday,
+  ordersApi,
+  orderToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -101,7 +108,16 @@ export default function App({
                   today={weighingToday}
                 />,
               )}
-              {page(paths.kitchen, <KitchenStartPage />)}
+              {page(
+                paths.kitchen,
+                <OrderPage
+                  api={ordersApi}
+                  cropsApi={cropsApi}
+                  containersApi={containersApi}
+                  customersApi={customersApi}
+                  today={orderToday}
+                />,
+              )}
               {page(
                 paths.prices,
                 <PricesPage api={pricesApi} cropsApi={cropsApi} today={pricesToday} />,

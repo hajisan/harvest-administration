@@ -41,6 +41,9 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Dag i en overskrift | «Tir. 8. dec.» | `dayLabel` |
 | Dag i en sætning | «Bekræftet fre. 4. dec.» | `dayInSentence` |
 | Dato uden ugedag | «8. dec.» | `dateLabel` |
+| Kolonne i en uge (Bestilling) | «Tir. 8.» | `weekdayAndDateLabel` |
+| Ugedag over datoen (Bestillings dagskort på telefon) | «Tir.» | `weekdayLabel` |
+| Ugedag alene i en sætning | «Tilføj til torsdag» | `weekdayName` |
 | Uge | «Uge 50» | `weekLabel` |
 | Ugens dage inden for en måned | «7–13. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Ugens dage over et månedsskifte | «30. nov. – 6. dec.» | `weekDatesLabel`, `dateRangeLabel` |

@@ -631,6 +631,203 @@
         "required" : [ "email", "password" ],
         "type" : "object"
       },
+      "OrderCellRequest" : {
+        "properties" : {
+          "customerId" : {
+            "description" : "The customer to order for. Missing means the kitchen's own; another is rejected.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineRequest"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "OrderCropResponse" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "itemId" : {
+            "description" : "The crop's item on the harvest plan.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "left" : {
+            "$ref" : "#/components/schemas/QuantityLeftResponse",
+            "description" : "Left to order in the plan's container for both kitchens together. Below zero when more is ordered than planned. Missing when the plan has no quantity."
+          },
+          "lines" : {
+            "description" : "Both kitchens' lines in the week, in the order they were made.",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineResponse"
+            },
+            "type" : "array"
+          },
+          "note" : {
+            "description" : "The gardeners' note to the kitchens. Missing when there is none.",
+            "type" : "string"
+          },
+          "orderable" : {
+            "description" : "New lines can be added and lines changed. Own lines can always be cancelled on an open day.",
+            "type" : "boolean"
+          },
+          "planContainerCount" : {
+            "description" : "The plan's number of containers. Missing when the plan has no quantity for the crop.",
+            "example" : 8,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "planContainerId" : {
+            "description" : "The plan's container. Missing when the plan has no quantity for the crop.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "pricePerKg" : {
+            "description" : "The default price per kg on the week's Monday. Missing when the crop has none.",
+            "example" : 38.5,
+            "type" : "number"
+          },
+          "status" : {
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "itemId", "lines", "orderable", "status" ],
+        "type" : "object"
+      },
+      "OrderDayResponse" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "open" : {
+            "description" : "The kitchens can still order, change and cancel for the day.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "date", "open" ],
+        "type" : "object"
+      },
+      "OrderLineRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers.",
+            "example" : 2,
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "One of the crop's containers.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "The line to change. Missing for a new line.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "A note to the gardeners, e.g. about an agreement. Empty or missing for none.",
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "containerCount", "containerId" ],
+        "type" : "object"
+      },
+      "OrderLineResponse" : {
+        "properties" : {
+          "containerCount" : {
+            "example" : 2,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "description" : "The kitchen's customer.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "Missing when there is none.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "containerCount", "containerId", "customerId", "deliveryDate", "id" ],
+        "type" : "object"
+      },
+      "OrderWeekResponse" : {
+        "properties" : {
+          "closed" : {
+            "description" : "The week is over: nothing can be ordered or changed.",
+            "type" : "boolean"
+          },
+          "crops" : {
+            "description" : "The plan's crops. Empty when the week has no plan.",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderCropResponse"
+            },
+            "type" : "array"
+          },
+          "customerId" : {
+            "description" : "The customer the kitchen orders for.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "days" : {
+            "description" : "Monday to Saturday.",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderDayResponse"
+            },
+            "type" : "array"
+          },
+          "deliveredSoFar" : {
+            "description" : "The week's weighings for the customer in kr. excluding VAT, so far.",
+            "example" : 374.6,
+            "type" : "number"
+          },
+          "hasPlan" : {
+            "description" : "The week has a harvest plan to order from.",
+            "type" : "boolean"
+          },
+          "isoWeek" : {
+            "description" : "ISO 8601 week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "isoYear" : {
+            "description" : "ISO 8601 year of the week.",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "closed", "crops", "customerId", "days", "deliveredSoFar", "hasPlan", "isoWeek", "isoYear" ],
+        "type" : "object"
+      },
       "OrganicCertNumberRequest" : {
         "properties" : {
           "organicCertNumber" : {
@@ -718,6 +915,23 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "QuantityLeftResponse" : {
+        "properties" : {
+          "denominator" : {
+            "description" : "Always above 0. The fraction is reduced.",
+            "example" : 2,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "numerator" : {
+            "example" : 3,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "denominator", "numerator" ],
         "type" : "object"
       },
       "ResetPasswordRequest" : {
@@ -2405,7 +2619,7 @@
                 }
               }
             },
-            "description" : "The week is closed."
+            "description" : "The week is closed, or kitchens have ordered the crop."
           }
         },
         "summary" : "Remove a crop from a week's harvest plan",
@@ -2490,6 +2704,142 @@
         },
         "summary" : "Set a crop's status, quantity and note on a week's harvest plan",
         "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/orders/items/{itemId}/days/{day}" : {
+      "put" : {
+        "description" : "Lines with an id are changed, lines without one are added, and the kitchen's own lines that are left out are cancelled. Ordering more than the plan is allowed. A crop that cannot be ordered this week only allows cancelling.",
+        "operationId" : "saveOrderCell",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrderCellRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderCropResponse"
+                }
+              }
+            },
+            "description" : "Saved. The crop's row with both kitchens' lines."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, the container is not one of the crop's, the day is a Sunday or not in the plan's week."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a kitchen, not linked to a customer that is not archived, or the CSRF token is missing. Or the lines are another customer's."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan item or order line in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The day is over, or the crop cannot be ordered this week."
+          }
+        },
+        "summary" : "Set the kitchen's own lines for a crop on a day",
+        "tags" : [ "Orders" ]
+      }
+    },
+    "/api/v1/orders/weeks/{isoYear}/{isoWeek}" : {
+      "get" : {
+        "description" : "The days Monday to Saturday and whether each is open, the harvest plan's crops with both kitchens' lines and what is left to order, and what has been delivered to the kitchen's customer so far.",
+        "operationId" : "getOrderWeek",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "isoYear",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "isoWeek",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderWeekResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The week does not exist in the year."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a kitchen, not linked to a customer that is not archived, or the CSRF token is missing."
+          }
+        },
+        "summary" : "An ISO week as the kitchen orders in it",
+        "tags" : [ "Orders" ]
       }
     },
     "/api/v1/organisation" : {

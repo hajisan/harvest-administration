@@ -28,6 +28,7 @@ import {
   type HarvestPlansApi,
   type HarvestPlansFailure,
   type HarvestPlanWeek,
+  type RemoveFailure,
 } from '../harvestplans/harvestPlansApi'
 import { ItemEditor, type SaveTiming } from '../harvestplans/ItemEditor'
 import { harvestsNothing, quantityLabel, statusLook } from '../harvestplans/planText'
@@ -243,12 +244,14 @@ export function HarvestPlanPage({
    * A change was not saved. A closed week or a removed crop reloads the week, so the page shows
    * what is true now.
    */
-  function changeFailed(reason: HarvestPlansFailure, texts: Record<HarvestPlansFailure, string>) {
+  function changeFailed<F extends RemoveFailure>(reason: F, texts: Record<F, string>) {
     // A change sent while leaving a week answers after the next week is shown: that week is fine.
     if (!isShown(shown) && reason !== 'session-ended') return
-    failed(reason, (shownReason) =>
-      setChangeFailure({ text: texts[shownReason], offline: shownReason === 'unavailable' }),
-    )
+    if (reason === 'session-ended') {
+      sessionEnded('session-ended')
+      return
+    }
+    setChangeFailure({ text: texts[reason], offline: reason === 'unavailable' })
     if (reason === 'conflict' || reason === 'not-found') void loadWeek(shown)
   }
 
@@ -448,7 +451,7 @@ interface PlanListProps {
   onRemoved(item: HarvestPlanItem, crop: Crop): void
   onSaveFailed(reason: HarvestPlansFailure): void
   onAddFailed(reason: HarvestPlansFailure): void
-  onRemoveFailed(reason: HarvestPlansFailure): void
+  onRemoveFailed(reason: RemoveFailure): void
 }
 
 /**
@@ -663,7 +666,7 @@ interface EditableItemProps {
   onSaved(item: HarvestPlanItem): void
   onRemoved(item: HarvestPlanItem, crop: Crop): void
   onSaveFailed(reason: HarvestPlansFailure): void
-  onRemoveFailed(reason: HarvestPlansFailure): void
+  onRemoveFailed(reason: RemoveFailure): void
 }
 
 /**

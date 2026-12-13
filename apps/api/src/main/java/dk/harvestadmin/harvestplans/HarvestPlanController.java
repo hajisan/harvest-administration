@@ -177,7 +177,7 @@ class HarvestPlanController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = CLOSED,
+            description = "The week is closed, or kitchens have ordered the crop.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     void removeItem(
             @AuthenticationPrincipal AuthenticatedUser gardener,
