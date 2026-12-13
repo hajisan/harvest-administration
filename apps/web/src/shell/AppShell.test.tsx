@@ -137,7 +137,7 @@ describe('bottom navigation on a phone', () => {
       within(tabs)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Høstliste', 'Dagens høst', 'Priser'])
+    ).toEqual(['Høstliste', 'Dagens høst', 'Vejning', 'Priser'])
   })
 
   it('keeps the gear in the top bar for an administrator until US-AU-07', async () => {

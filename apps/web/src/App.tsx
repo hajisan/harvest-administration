@@ -22,6 +22,7 @@ import { PricesPage } from './pages/PricesPage'
 import { GardenerStartPage, KitchenStartPage, NoRolePage } from './pages/StartPages'
 import { SeasonsPage } from './pages/SeasonsPage'
 import { UsersPage } from './pages/UsersPage'
+import { WeighingPage } from './pages/WeighingPage'
 import type { UsersApi } from './users/usersApi'
 import type { ContainersApi } from './containers/containersApi'
 import type { CropsApi } from './crops/cropsApi'
@@ -30,6 +31,7 @@ import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
 import type { PricesApi } from './prices/pricesApi'
 import type { HarvestPlansApi } from './harvestplans/harvestPlansApi'
+import type { WeighingsApi } from './weighing/weighingsApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -49,6 +51,9 @@ interface Props {
   harvestPlansApi?: HarvestPlansApi
   /** Today as an ISO date on the harvest plan. */
   harvestPlanToday?: string
+  weighingsApi?: WeighingsApi
+  /** Today on the device as an ISO date on Vejning. */
+  weighingToday?: string
 }
 
 export default function App({
@@ -64,6 +69,8 @@ export default function App({
   pricesToday,
   harvestPlansApi,
   harvestPlanToday,
+  weighingsApi,
+  weighingToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -84,6 +91,16 @@ export default function App({
                 />,
               )}
               {page(paths.gardener, <GardenerStartPage />)}
+              {page(
+                paths.weighing,
+                <WeighingPage
+                  api={weighingsApi}
+                  cropsApi={cropsApi}
+                  customersApi={customersApi}
+                  containersApi={containersApi}
+                  today={weighingToday}
+                />,
+              )}
               {page(paths.kitchen, <KitchenStartPage />)}
               {page(
                 paths.prices,

@@ -1,0 +1,184 @@
+package dk.harvestadmin.weighing;
+
+import dk.harvestadmin.common.InvalidValueException;
+import dk.harvestadmin.common.OrganisationOwnedEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * One registration at the scale: a crop for a customer on a day, with the gross weight, the tare of
+ * the containers and the net weight that is invoiced (US-VE-01, docs/design/data-model.md).
+ *
+ * <p>The tare and the price per kg are copies made when the weighing is registered, so changing a
+ * container or a price later never changes a weighing (AC10, AC11). Without a valid price the
+ * weighing is still saved and marked {@link PriceStatus#MISSING} (AC5).
+ */
+@Entity
+@Table(name = "weighing")
+public class Weighing extends OrganisationOwnedEntity {
+
+    /** Heavier than anything weighed in one go at the farm, so a typo such as an extra zero is caught. */
+    static final int MAX_GROSS_GRAMS = 100_000;
+
+    static final String NET_NOT_ABOVE_ZERO = "The net weight must be above 0 g";
+
+    private static final BigDecimal GRAMS_PER_KG = BigDecimal.valueOf(1000);
+
+    @Column(name = "crop_id", nullable = false, updatable = false)
+    private UUID cropId;
+
+    @Column(name = "customer_id", nullable = false, updatable = false)
+    private UUID customerId;
+
+    @Column(name = "weighed_on", nullable = false, updatable = false)
+    private LocalDate weighedOn;
+
+    @Column(name = "container_id", updatable = false)
+    private UUID containerId;
+
+    @Column(name = "container_count", nullable = false, updatable = false)
+    private int containerCount;
+
+    @Column(name = "tare_grams_each", nullable = false, updatable = false)
+    private int tareGramsEach;
+
+    @Column(name = "gross_grams", nullable = false, updatable = false)
+    private int grossGrams;
+
+    @Column(name = "net_grams", nullable = false, updatable = false)
+    private int netGrams;
+
+    @Column(name = "price_per_kg", updatable = false)
+    private BigDecimal pricePerKg;
+
+    @Column(name = "price_status", nullable = false, updatable = false)
+    @Enumerated(EnumType.STRING)
+    private PriceStatus priceStatus;
+
+    @Column(name = "created_by", nullable = false, updatable = false)
+    private UUID createdBy;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    protected Weighing() {
+        // For JPA.
+    }
+
+    /**
+     * A new weighing. The net weight is the gross weight minus the tare and must be above 0 g
+     * (AC1 to AC3). {@code pricePerKg} is the price valid for the crop and customer on the day, or
+     * {@code null} if there is none (AC4, AC5).
+     */
+    Weighing(
+            UUID organisationId,
+            UUID cropId,
+            UUID customerId,
+            LocalDate weighedOn,
+            Tare tare,
+            int grossGrams,
+            BigDecimal pricePerKg,
+            UUID createdBy,
+            Instant createdAt) {
+        super(organisationId);
+        this.cropId = Objects.requireNonNull(cropId);
+        this.customerId = Objects.requireNonNull(customerId);
+        this.weighedOn = Objects.requireNonNull(weighedOn);
+        this.containerId = tare.containerId();
+        this.containerCount = tare.containerCount();
+        this.tareGramsEach = tare.gramsEach();
+        this.grossGrams = validGross(grossGrams);
+        this.netGrams = netOf(grossGrams, tare);
+        this.pricePerKg = pricePerKg;
+        this.priceStatus = pricePerKg == null ? PriceStatus.MISSING : PriceStatus.PRICED;
+        this.createdBy = Objects.requireNonNull(createdBy);
+        this.createdAt = Objects.requireNonNull(createdAt);
+    }
+
+    private static int validGross(int grossGrams) {
+        if (grossGrams <= 0 || grossGrams > MAX_GROSS_GRAMS) {
+            throw new InvalidValueException("The gross weight must be between 1 and " + MAX_GROSS_GRAMS + " g");
+        }
+        return grossGrams;
+    }
+
+    /** What is left when the empty containers are subtracted. Nothing left is a mistake (AC3). */
+    static int netOf(int grossGrams, Tare tare) {
+        int net = grossGrams - tare.totalGrams();
+        if (net <= 0) {
+            throw new InvalidValueException(NET_NOT_ABOVE_ZERO);
+        }
+        return net;
+    }
+
+    /**
+     * The net weight in kg times the price per kg, rounded to øre (AC4). A weighing that is missing
+     * a price counts as 0 kr. until it gets one.
+     */
+    public BigDecimal amount() {
+        if (pricePerKg == null) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return pricePerKg.multiply(BigDecimal.valueOf(netGrams)).divide(GRAMS_PER_KG, 2, RoundingMode.HALF_UP);
+    }
+
+    public UUID getCropId() {
+        return cropId;
+    }
+
+    public UUID getCustomerId() {
+        return customerId;
+    }
+
+    public LocalDate getWeighedOn() {
+        return weighedOn;
+    }
+
+    /** The container on the scale, or {@code null} if the produce was weighed without one. */
+    public UUID getContainerId() {
+        return containerId;
+    }
+
+    public int getContainerCount() {
+        return containerCount;
+    }
+
+    /** The tare of one container when the weighing was registered. */
+    public int getTareGramsEach() {
+        return tareGramsEach;
+    }
+
+    public int getGrossGrams() {
+        return grossGrams;
+    }
+
+    public int getNetGrams() {
+        return netGrams;
+    }
+
+    /** The price per kg copied when the weighing was registered, or {@code null} if it is missing. */
+    public BigDecimal getPricePerKg() {
+        return pricePerKg;
+    }
+
+    public PriceStatus getPriceStatus() {
+        return priceStatus;
+    }
+
+    public UUID getCreatedBy() {
+        return createdBy;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}

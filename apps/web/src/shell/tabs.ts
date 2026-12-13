@@ -1,4 +1,4 @@
-import { ClipboardList, ShoppingBasket, Sprout, Tag } from 'lucide-react'
+import { ClipboardList, Scale, ShoppingBasket, Sprout, Tag } from 'lucide-react'
 import type { Role } from '../auth/authApi'
 import { mayOpen, type ProtectedPath } from '../auth/pageAccess'
 import { paths } from '../auth/startPage'
@@ -18,6 +18,7 @@ export const tabs: readonly Tab[] = [
   { path: paths.kitchen, label: 'Bestilling', icon: ShoppingBasket },
   { path: paths.harvestPlan, label: 'Høstliste', icon: Sprout },
   { path: paths.gardener, label: 'Dagens høst', icon: ClipboardList },
+  { path: paths.weighing, label: 'Vejning', icon: Scale },
   { path: paths.prices, label: 'Priser', icon: Tag },
 ]
 

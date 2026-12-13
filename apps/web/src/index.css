@@ -760,3 +760,165 @@ button.hv-row {
 .app-plan-candidates {
   margin: 0 calc(-1 * var(--space-5));
 }
+
+/*
+ * CustomerTag without the customer's colour: customers get their colour with US-MD-07. Until then
+ * the tag is neutral, like the neutral disc in LineHeader.
+ */
+.hv-cust.app-cust-neutral {
+  background: var(--surface-variant);
+  color: var(--on-surface);
+}
+
+.app-cust-neutral .hv-cust-letter {
+  background: var(--surface);
+  color: var(--on-surface);
+}
+
+.app-cust-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sheet: fixed over the page, a centred form sheet from 700 px, from the bottom on a phone. */
+.app-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.app-sheet {
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+  padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+}
+
+.app-sheet-title {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 700px) {
+  .app-scrim {
+    align-items: center;
+    padding: var(--space-6);
+  }
+}
+
+/*
+ * Vejning on an iPad (Layout in the design system): the list on the left, the line being weighed in
+ * the middle and the input column, 360 px, on the right.
+ */
+.app-weigh {
+  display: grid;
+  grid-template-columns: var(--list-pane) minmax(0, 1fr) 360px;
+  gap: var(--space-4);
+  align-items: start;
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.app-weigh-hint {
+  grid-column: 2 / -1;
+}
+
+.app-weigh-line,
+.app-weigh-input {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-weigh-choices .hv-containers {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-weighpad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.app-weighpad-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@media (max-width: 899px) {
+  .app-weigh {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-weigh-hint {
+    display: none;
+  }
+}
+
+/* The weighing sheet on a phone (WeighingSheet in the design system): compact, keys of 48 px. */
+.app-weighing-sheet {
+  max-width: none;
+  padding: 14px var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  gap: 10px;
+}
+
+.app-weighing-sheet .hv-linehead .hv-cust-letter {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  font-size: 17px;
+}
+
+.app-weighing-sheet .hv-linehead h2 {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.app-weighing-sheet .hv-linehead p {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.app-weighing-sheet .app-weighpad {
+  gap: 10px;
+}
+
+.app-weighing-sheet .hv-weight-field {
+  height: 52px;
+  font-size: 26px;
+}
+
+.app-weighing-sheet .hv-caret {
+  height: 26px;
+}
+
+.app-weighing-sheet .hv-weight-net output {
+  font-size: 36px;
+  line-height: 40px;
+}
+
+.app-weighing-sheet .hv-key {
+  height: var(--tap);
+}
+
+/* Containers as one horizontal row of small cards with drawing and name. */
+.app-container-row {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+
+.app-container-tile.hv-tile {
+  flex: 0 0 auto;
+  width: auto;
+  height: var(--tap);
+  padding: 0 12px;
+  gap: var(--space-2);
+  font-weight: 700;
+  white-space: nowrap;
+}
