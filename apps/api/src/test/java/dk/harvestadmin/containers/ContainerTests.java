@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dk.harvestadmin.common.InvalidValueException;
-import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -88,19 +88,20 @@ class ContainerTests {
         UUID crate = UUID.randomUUID();
         Container halfCrate = new Container(ORGANISATION, "Half crate", ContainerIcon.LOW_CRATE, 650);
 
-        halfCrate.countAs(new CountsAs(crate, new BigDecimal("0.500")));
+        halfCrate.countAs(CountsAs.of(crate, 1, 2));
 
-        assertThat(halfCrate.getCountsAs()).hasValueSatisfying(countsAs -> {
-            assertThat(countsAs.containerId()).isEqualTo(crate);
-            assertThat(countsAs.fraction()).isEqualByComparingTo("0.5");
-            assertThat(countsAs.fraction().toString()).isEqualTo("0.5");
-        });
+        assertThat(halfCrate.getCountsAs()).contains(new CountsAs(crate, new Fraction(1, 2)));
+    }
+
+    @Test
+    void fractionIsStoredReduced() {
+        assertThat(CountsAs.of(UUID.randomUUID(), 2, 4).fraction()).isEqualTo(new Fraction(1, 2));
     }
 
     @Test
     void countingAsNoOtherContainerClearsTheFraction() {
         Container halfCrate = new Container(ORGANISATION, "Half crate", ContainerIcon.LOW_CRATE, 650);
-        halfCrate.countAs(new CountsAs(UUID.randomUUID(), new BigDecimal("0.5")));
+        halfCrate.countAs(CountsAs.of(UUID.randomUUID(), 1, 2));
 
         halfCrate.countAs(null);
 
@@ -113,20 +114,19 @@ class ContainerTests {
         UUID id = UUID.randomUUID();
         ReflectionTestUtils.setField(crate, "id", id);
 
-        assertThatThrownBy(() -> crate.countAs(new CountsAs(id, BigDecimal.ONE)))
+        assertThatThrownBy(() -> crate.countAs(CountsAs.of(id, 1, 1)))
                 .isInstanceOf(InvalidValueException.class);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "-0.5", "100", "0.0005"})
-    void fractionThatIsNotAboveZeroOrDoesNotFitIsRejected(String fraction) {
-        assertThatThrownBy(() -> new CountsAs(UUID.randomUUID(), new BigDecimal(fraction)))
+    @CsvSource({"0, 2", "1, 0", "-1, 2", "100, 1", "1, 100"})
+    void numeratorOrDenominatorOutsideOneToNinetyNineIsRejected(int numerator, int denominator) {
+        assertThatThrownBy(() -> CountsAs.of(UUID.randomUUID(), numerator, denominator))
                 .isInstanceOf(InvalidValueException.class);
     }
 
     @Test
-    void doubleCrateCountsAsTwoCratesWrittenPlainly() {
-        assertThat(new CountsAs(UUID.randomUUID(), new BigDecimal("2.000")).fraction().toString()).isEqualTo("2");
-        assertThat(new CountsAs(UUID.randomUUID(), new BigDecimal("10")).fraction().toString()).isEqualTo("10");
+    void doubleCrateCountsAsTwoCrates() {
+        assertThat(CountsAs.of(UUID.randomUUID(), 2, 1).fraction()).isEqualTo(Fraction.whole(2));
     }
 }

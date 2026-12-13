@@ -2,7 +2,6 @@ package dk.harvestadmin.containers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -14,44 +13,40 @@ class ContainerConversionTests {
     private static final UUID ORGANISATION = UUID.randomUUID();
 
     private final Container crate = container("Crate", null);
-    private final Container halfCrate = container("Half crate", new CountsAs(crate.getId(), new BigDecimal("0.5")));
-    private final Container quarterCrate =
-            container("Quarter crate", new CountsAs(crate.getId(), new BigDecimal("0.25")));
+    private final Container halfCrate = container("Half crate", countsAs(crate, 1, 2));
+    private final Container quarterCrate = container("Quarter crate", countsAs(crate, 1, 4));
+    private final Container thirdCrate = container("Third crate", countsAs(crate, 1, 3));
     private final Container bucket = container("Bucket", null);
-    private final Container deliTub = container("Deli tub", new CountsAs(bucket.getId(), new BigDecimal("0.333")));
 
     private final ContainerConversion conversion =
-            ContainerConversion.of(List.of(crate, halfCrate, quarterCrate, bucket, deliTub));
+            ContainerConversion.of(List.of(crate, halfCrate, quarterCrate, thirdCrate, bucket));
 
     @Test
     void sameContainerCountsAsOne() {
-        assertThat(conversion.factor(crate.getId(), crate.getId())).contains(BigDecimal.ONE);
+        assertThat(conversion.factor(crate.getId(), crate.getId())).contains(Fraction.ONE);
     }
 
     @Test
     void halfCrateCountsAsHalfACrate() {
-        assertThat(conversion.factor(halfCrate.getId(), crate.getId())).hasValueSatisfying(factor ->
-                assertThat(factor).isEqualByComparingTo("0.5"));
+        assertThat(conversion.factor(halfCrate.getId(), crate.getId())).contains(new Fraction(1, 2));
     }
 
     @Test
     void crateCountsAsTwoHalfCrates() {
-        assertThat(conversion.factor(crate.getId(), halfCrate.getId())).hasValueSatisfying(factor ->
-                assertThat(factor).isEqualByComparingTo("2"));
+        assertThat(conversion.factor(crate.getId(), halfCrate.getId())).contains(Fraction.whole(2));
     }
 
     @Test
     void twoContainersThatCountAsTheSameContainerConvertByTheRatioOfTheirFractions() {
-        assertThat(conversion.factor(halfCrate.getId(), quarterCrate.getId())).hasValueSatisfying(factor ->
-                assertThat(factor).isEqualByComparingTo("2"));
-        assertThat(conversion.factor(quarterCrate.getId(), halfCrate.getId())).hasValueSatisfying(factor ->
-                assertThat(factor).isEqualByComparingTo("0.5"));
+        assertThat(conversion.factor(halfCrate.getId(), quarterCrate.getId())).contains(Fraction.whole(2));
+        assertThat(conversion.factor(quarterCrate.getId(), halfCrate.getId())).contains(new Fraction(1, 2));
+        assertThat(conversion.factor(halfCrate.getId(), thirdCrate.getId())).contains(new Fraction(3, 2));
     }
 
     @Test
     void containersWithoutACommonContainerCannotBeConverted() {
         assertThat(conversion.factor(bucket.getId(), crate.getId())).isEmpty();
-        assertThat(conversion.factor(deliTub.getId(), halfCrate.getId())).isEmpty();
+        assertThat(conversion.factor(halfCrate.getId(), bucket.getId())).isEmpty();
     }
 
     @Test
@@ -66,17 +61,26 @@ class ContainerConversionTests {
      */
     @Test
     void fourCratesMinusTwoCratesAndAHalfCrateLeavesOneAndAHalfAndABucketIsNotSubtracted() {
-        BigDecimal ordered = conversion.convert(2, crate.getId(), crate.getId()).orElseThrow()
-                .add(conversion.convert(1, halfCrate.getId(), crate.getId()).orElseThrow());
+        Fraction ordered = conversion.convert(2, crate.getId(), crate.getId()).orElseThrow()
+                .plus(conversion.convert(1, halfCrate.getId(), crate.getId()).orElseThrow());
 
         assertThat(conversion.convert(3, bucket.getId(), crate.getId())).isEmpty();
-        assertThat(BigDecimal.valueOf(4).subtract(ordered)).isEqualByComparingTo("1.5");
+        assertThat(Fraction.whole(4).minus(ordered)).isEqualTo(new Fraction(3, 2));
     }
 
+    /** The fraction is exact: three thirds of a crate are one crate, not 0.999. */
     @Test
-    void aThirdStoredWithThreeDecimalsIsCloseToOneWhenThreeAreConverted() {
-        assertThat(conversion.convert(3, deliTub.getId(), bucket.getId())).hasValueSatisfying(buckets ->
-                assertThat(buckets).isEqualByComparingTo("0.999"));
+    void threeThirdCratesAreExactlyOneCrateAndLeaveNothingOfAPlanOfOneCrate() {
+        Fraction ordered = conversion.convert(3, thirdCrate.getId(), crate.getId()).orElseThrow();
+
+        assertThat(ordered).isEqualTo(Fraction.ONE);
+        Fraction left = Fraction.whole(1).minus(ordered);
+        assertThat(left).isEqualTo(Fraction.ZERO);
+        assertThat(left.signum()).isZero();
+    }
+
+    private static CountsAs countsAs(Container container, int numerator, int denominator) {
+        return CountsAs.of(container.getId(), numerator, denominator);
     }
 
     private static Container container(String name, CountsAs countsAs) {

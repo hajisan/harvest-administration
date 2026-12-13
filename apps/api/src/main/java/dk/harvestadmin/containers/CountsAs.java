@@ -1,39 +1,36 @@
 package dk.harvestadmin.containers;
 
 import dk.harvestadmin.common.InvalidValueException;
-import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * That a container counts as a fraction of another container, e.g. "Half crate" as 0.5 "Crate"
- * (US-BE-01 AC14, D9 in docs/design/data-model.md). The fraction may be above 1, e.g. a double
- * crate as 2 "Crate".
+ * That a container counts as a fraction of another container, e.g. "Half crate" as ½ "Crate"
+ * (US-BE-01 AC14, D9 in docs/design/data-model.md). The fraction is exact and may be above 1, e.g.
+ * a double crate as 2 "Crate". It is kept reduced: 2/4 is stored as 1/2.
  */
-public record CountsAs(UUID containerId, BigDecimal fraction) {
+public record CountsAs(UUID containerId, Fraction fraction) {
 
-    static final int MAX_INTEGER_DIGITS = 2;
-    static final int MAX_DECIMALS = 3;
+    static final int MIN_TERM = 1;
 
-    /** Matches {@code numeric(5, 3)}: the largest fraction the column holds. */
-    static final BigDecimal MAX_FRACTION = new BigDecimal("99.999");
+    /** Small enough for any container the garden uses, and matches the column's CHECK. */
+    static final int MAX_TERM = 99;
 
     public CountsAs {
         Objects.requireNonNull(containerId, "Counting as another container needs that container");
-        if (fraction == null
-                || fraction.signum() <= 0
-                || fraction.compareTo(MAX_FRACTION) > 0
-                || fraction.stripTrailingZeros().scale() > MAX_DECIMALS) {
-            throw new InvalidValueException(
-                    "The fraction must be above 0 and at most " + MAX_FRACTION + ", with at most "
-                            + MAX_DECIMALS + " decimals");
-        }
-        fraction = plain(fraction);
+        Objects.requireNonNull(fraction, "Counting as another container needs a fraction");
     }
 
-    /** Without trailing zeros, and 10 as 10 rather than 1E+1, so the JSON number stays plain. */
-    static BigDecimal plain(BigDecimal value) {
-        BigDecimal stripped = value.stripTrailingZeros();
-        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
+    /** From the numerator and denominator the administrator chose, each from 1 to 99. */
+    static CountsAs of(UUID containerId, int numerator, int denominator) {
+        if (!inRange(numerator) || !inRange(denominator)) {
+            throw new InvalidValueException(
+                    "Numerator and denominator must each be from " + MIN_TERM + " to " + MAX_TERM);
+        }
+        return new CountsAs(containerId, new Fraction(numerator, denominator));
+    }
+
+    private static boolean inRange(int term) {
+        return term >= MIN_TERM && term <= MAX_TERM;
     }
 }

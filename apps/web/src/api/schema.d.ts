@@ -719,10 +719,17 @@ export interface components {
              */
             containerId: string;
             /**
-             * @description How many of that container this one counts as. Above 0, at most 3 decimals.
-             * @example 0.5
+             * Format: int32
+             * @description Denominator of the fraction, e.g. 3 in 1/3. Stored reduced: 2/4 becomes 1/2.
+             * @example 3
              */
-            fraction: number;
+            denominator: number;
+            /**
+             * Format: int32
+             * @description Numerator of the fraction, e.g. 1 in 1/3.
+             * @example 1
+             */
+            numerator: number;
         };
         ContainerRequest: {
             /** @description Leave out when the container counts as no other container. */
@@ -737,7 +744,7 @@ export interface components {
             tareGrams: number;
         };
         ContainerResponse: {
-            /** @description Null when the container counts as no other container. */
+            /** @description Missing when the container counts as no other container. */
             countsAs?: components["schemas"]["ContainerCountsAs"];
             /** @enum {string} */
             icon: "CRATE" | "LOW_CRATE" | "BUCKET" | "TUB" | "BAG";

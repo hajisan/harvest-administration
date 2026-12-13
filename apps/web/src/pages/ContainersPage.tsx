@@ -136,7 +136,15 @@ export function ContainersPage({ api = defaultContainersApi }: Props) {
 /** A new key after saving, so the form shows what was stored. */
 function formKey(container: Container): string {
   const { id, name, tareGrams, icon, countsAs } = container
-  return [id, name, tareGrams, icon, countsAs?.containerId, countsAs?.fraction].join('-')
+  return [
+    id,
+    name,
+    tareGrams,
+    icon,
+    countsAs?.containerId,
+    countsAs?.numerator,
+    countsAs?.denominator,
+  ].join('-')
 }
 
 /** "Tara 650 g", and ", tæller som ½ kasse" when it counts as another container. */
@@ -144,7 +152,7 @@ function containerSub(container: Container, containers: readonly Container[]): s
   const tare = `Tara ${container.tareGrams.toLocaleString('da-DK')} g`
   const target = containers.find((other) => other.id === container.countsAs?.containerId)
   if (!container.countsAs || !target) return tare
-  return `${tare}, tæller som ${fractionLabel(container.countsAs.fraction)} ${containerInText(target)}`
+  return `${tare}, tæller som ${fractionLabel(container.countsAs)} ${containerInText(target)}`
 }
 
 function byName(a: Container, b: Container) {

@@ -258,7 +258,7 @@ describe('a container that counts as a fraction of another (US-BE-01 AC14)', () 
         name: 'Halv kasse',
         icon: 'LOW_CRATE',
         tareGrams: 650,
-        countsAs: { containerId: crate.id, fraction: 0.5 },
+        countsAs: { containerId: crate.id, numerator: 1, denominator: 2 },
       }),
     )
     expect(
@@ -282,7 +282,10 @@ describe('a container that counts as a fraction of another (US-BE-01 AC14)', () 
   })
 
   it('choosing no other container removes the fraction', async () => {
-    const counting = { ...halfCrate, countsAs: { containerId: crate.id, fraction: 0.5 } }
+    const counting = {
+      ...halfCrate,
+      countsAs: { containerId: crate.id, numerator: 1, denominator: 2 },
+    }
     const api = fakeContainersApi([crate, counting])
     renderContainers(api)
 
@@ -303,7 +306,10 @@ describe('a container that counts as a fraction of another (US-BE-01 AC14)', () 
   })
 
   it('keeps it to one level: a container that others count as cannot count as another', async () => {
-    const counting = { ...halfCrate, countsAs: { containerId: crate.id, fraction: 0.5 } }
+    const counting = {
+      ...halfCrate,
+      countsAs: { containerId: crate.id, numerator: 1, denominator: 2 },
+    }
     renderContainers(fakeContainersApi([crate, counting]))
 
     const row = await screen.findByRole('listitem', { name: 'Kasse' })
@@ -320,7 +326,7 @@ describe('a container that counts as a fraction of another (US-BE-01 AC14)', () 
       name: 'Kvart kasse',
       icon: 'LOW_CRATE',
       tareGrams: 400,
-      countsAs: { containerId: crate.id, fraction: 0.25 },
+      countsAs: { containerId: crate.id, numerator: 1, denominator: 4 },
     }
     renderContainers(fakeContainersApi([crate, halfCrate, quarter]))
 

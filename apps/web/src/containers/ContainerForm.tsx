@@ -14,7 +14,7 @@ import type {
   ContainersResult,
 } from './containersApi'
 import { failureText } from './failureText'
-import { fractionChoices } from './fractions'
+import { fractionChoices, sameFraction, type Fraction } from './fractions'
 import { MAX_TARE_GRAMS, parseTare } from './tare'
 
 /** Matches the API's limit, so most mistakes are caught before the request. */
@@ -59,7 +59,7 @@ export function ContainerForm({
   const [tare, setTare] = useState(container ? String(container.tareGrams) : '')
   const [icon, setIcon] = useState<ContainerIconKey | null>(container?.icon ?? null)
   const [countsAsId, setCountsAsId] = useState(container?.countsAs?.containerId ?? NONE)
-  const [fraction, setFraction] = useState(container?.countsAs?.fraction)
+  const [fraction, setFraction] = useState<Fraction | undefined>(container?.countsAs)
   const [failure, setFailure] = useState<ContainersFailure | FormProblem | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const title = container ? `Ret ${container.name}` : 'Ny beholder'
@@ -85,7 +85,11 @@ export function ContainerForm({
     setFailure(null)
     const countsAs =
       countsAsId !== NONE && fraction !== undefined
-        ? { containerId: countsAsId, fraction }
+        ? {
+            containerId: countsAsId,
+            numerator: fraction.numerator,
+            denominator: fraction.denominator,
+          }
         : undefined
     const result = await save({ name: name.trim(), icon, tareGrams, countsAs })
     setSubmitting(false)
@@ -184,10 +188,10 @@ interface CountsAsProps {
   container: Container | undefined
   containers: readonly Container[]
   countsAsId: string
-  fraction: number | undefined
+  fraction: Fraction | undefined
   fractionMissing: boolean
   onChooseContainer(id: string): void
-  onChooseFraction(fraction: number): void
+  onChooseFraction(fraction: Fraction): void
 }
 
 /**
@@ -235,12 +239,25 @@ function CountsAs({
       {target && (
         <ChoiceChips
           label={`Andel af ${containerInText(target)}`}
-          options={fractionChoices}
-          value={fractionChoices.find((choice) => choice.value === fraction)?.value}
-          onChange={onChooseFraction}
+          options={fractionChoices.map((choice) => ({
+            value: fractionKey(choice),
+            label: choice.label,
+          }))}
+          value={fraction && fractionKey(fraction)}
+          onChange={(key) => {
+            const chosen = fractionChoices.find((choice) => fractionKey(choice) === key)
+            if (chosen) onChooseFraction(chosen)
+          }}
         />
       )}
       {target && fractionMissing && <FieldError>{problemText['fraction-missing']}</FieldError>}
     </>
   )
+}
+
+/** The same key for equal fractions, so a stored 1/2 marks the "½" chip. */
+function fractionKey(fraction: Fraction): string {
+  const choice = fractionChoices.find((candidate) => sameFraction(candidate, fraction))
+  const { numerator, denominator } = choice ?? fraction
+  return `${numerator}/${denominator}`
 }

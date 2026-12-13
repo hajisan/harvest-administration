@@ -7,7 +7,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,8 +46,11 @@ public class Container extends OrganisationOwnedEntity {
     @Column(name = "counts_as_container_id")
     private UUID countsAsContainerId;
 
-    @Column(name = "counts_as_fraction")
-    private BigDecimal countsAsFraction;
+    @Column(name = "counts_as_numerator")
+    private Integer countsAsNumerator;
+
+    @Column(name = "counts_as_denominator")
+    private Integer countsAsDenominator;
 
     protected Container() {
         // For JPA.
@@ -75,7 +77,8 @@ public class Container extends OrganisationOwnedEntity {
             throw new InvalidValueException("A container cannot count as itself");
         }
         countsAsContainerId = countsAs == null ? null : countsAs.containerId();
-        countsAsFraction = countsAs == null ? null : countsAs.fraction();
+        countsAsNumerator = countsAs == null ? null : Math.toIntExact(countsAs.fraction().numerator());
+        countsAsDenominator = countsAs == null ? null : Math.toIntExact(countsAs.fraction().denominator());
     }
 
     /** The name as it is stored, or an exception if it is missing or too long. */
@@ -114,6 +117,7 @@ public class Container extends OrganisationOwnedEntity {
     public Optional<CountsAs> getCountsAs() {
         return countsAsContainerId == null
                 ? Optional.empty()
-                : Optional.of(new CountsAs(countsAsContainerId, countsAsFraction));
+                : Optional.of(new CountsAs(
+                        countsAsContainerId, new Fraction(countsAsNumerator, countsAsDenominator)));
     }
 }
