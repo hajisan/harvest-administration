@@ -29,4 +29,12 @@ interface HarvestPlanItemRepository extends JpaRepository<HarvestPlanItem, UUID>
               and i.deletedAt is null
             """)
     Optional<HarvestPlanItem> findInPlanForUpdate(UUID organisationId, UUID planId, UUID id);
+
+    /** The item in the organisation, whatever plan it is on, locked like {@link #findInPlanForUpdate}. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from HarvestPlanItem i
+            where i.id = :id and i.organisationId = :organisationId and i.deletedAt is null
+            """)
+    Optional<HarvestPlanItem> findInOrganisationForUpdate(UUID organisationId, UUID id);
 }

@@ -20,6 +20,15 @@ export type HarvestPlansFailure = CommonFailure | 'conflict'
 export type HarvestPlansResult<T> = ApiResult<T, HarvestPlansFailure>
 
 /**
+ * Why removing a crop failed. A crop the kitchens have ordered cannot be removed (US-BE-01): the
+ * API answers 409 with its own text, which is told apart from a closed week.
+ */
+export type RemoveFailure = HarvestPlansFailure | 'has-orders'
+
+/** The API's text for a crop with orders, in apps/api HarvestPlanService. */
+const CROP_HAS_ORDERS = 'The crop has orders. Set it to FINISHED instead'
+
+/**
  * The week's harvest plan (US-HL-01) and its crops (US-HL-02). Every role reads plans, only
  * gardeners create them and change their crops.
  */
@@ -71,13 +80,18 @@ export function createHarvestPlansApi(client: Client<paths>) {
       ),
 
     /** Removes a crop from the plan. The API keeps it, marked deleted. */
-    removeItem: (planId: string, itemId: string): Promise<HarvestPlansResult<null>> =>
-      attempt(async () => {
-        const { response } = await client.DELETE('/api/v1/harvest-plans/{planId}/items/{itemId}', {
-          params: { path: { planId, itemId } },
-        })
+    removeItem: async (planId: string, itemId: string): Promise<ApiResult<null, RemoveFailure>> => {
+      let hasOrders = false
+      const result = await attempt(async () => {
+        const { error, response } = await client.DELETE(
+          '/api/v1/harvest-plans/{planId}/items/{itemId}',
+          { params: { path: { planId, itemId } } },
+        )
+        hasOrders = response.status === 409 && error?.detail === CROP_HAS_ORDERS
         return { data: response.ok ? null : undefined, response }
-      }, 'conflict'),
+      }, 'conflict')
+      return hasOrders ? { ok: false, reason: 'has-orders' } : result
+    },
   }
 }
 

@@ -1,6 +1,7 @@
 package dk.harvestadmin.prices;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,4 +35,12 @@ interface CropPriceRepository extends JpaRepository<CropPrice, UUID> {
               and p.validFrom <= :day and (p.validTo is null or p.validTo >= :day)
             """)
     Optional<CropPrice> findValidOn(UUID organisationId, UUID cropId, LocalDate day);
+
+    /** The prices valid on the day for the crops, at most one per crop. */
+    @Query("""
+            select p from CropPrice p
+            where p.organisationId = :organisationId and p.cropId in :cropIds
+              and p.validFrom <= :day and (p.validTo is null or p.validTo >= :day)
+            """)
+    List<CropPrice> findValidOnForCrops(UUID organisationId, Collection<UUID> cropIds, LocalDate day);
 }

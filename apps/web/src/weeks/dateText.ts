@@ -7,6 +7,7 @@ import { daysOfWeek, parseIsoDay, today, weekdayIndex, type Day } from './weeks'
  */
 
 const WEEKDAYS = ['man.', 'tir.', 'ons.', 'tor.', 'fre.', 'lør.', 'søn.']
+const WEEKDAY_NAMES = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag']
 const MONTHS = [
   'jan.',
   'feb.',
@@ -40,6 +41,21 @@ export function dayLabel(input: DayInput, current: Day = today()): string {
 export function dayInSentence(input: DayInput, current: Day = today()): string {
   const day = toDay(input)
   return `${WEEKDAYS[weekdayIndex(day)]} ${dateLabel(day, current)}`
+}
+
+/** "Tir." over the day of the month, as on a day's card in Bestilling on a phone. */
+export function weekdayLabel(input: DayInput): string {
+  return capitalise(WEEKDAYS[weekdayIndex(toDay(input))])
+}
+
+/** "Tir. 8." in a column heading of a week, where the month is in the page header. */
+export function weekdayAndDateLabel(input: DayInput): string {
+  return `${weekdayLabel(input)} ${toDay(input).day}.`
+}
+
+/** "torsdag" when the weekday stands alone in a sentence: "Tilføj til torsdag". */
+export function weekdayName(input: DayInput): string {
+  return WEEKDAY_NAMES[weekdayIndex(toDay(input))]
 }
 
 /** "Uge 50". */

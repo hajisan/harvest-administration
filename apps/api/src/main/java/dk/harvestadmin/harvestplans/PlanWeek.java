@@ -29,6 +29,10 @@ record PlanWeek(int isoYear, int isoWeek) {
         return new PlanWeek(IsoWeeks.yearOf(dayInPreviousWeek), IsoWeeks.weekOf(dayInPreviousWeek));
     }
 
+    LocalDate monday() {
+        return IsoWeeks.monday(isoYear, isoWeek);
+    }
+
     /**
      * Whether the week is over on the given day: its Sunday has passed. A closed week is read-only,
      * so the plan stays as it was sent to the kitchens (AC3). The current week is still open.

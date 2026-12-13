@@ -43,6 +43,11 @@ export function parseIsoDay(isoDay: string): Day {
   return { year, month, day }
 }
 
+/** A day as the API writes it: "2026-12-08". */
+export function isoDay({ year, month, day }: Day): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
 /** Today in the local time zone. */
 export function today(now = new Date()): Day {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }

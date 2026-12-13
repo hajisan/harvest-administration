@@ -446,6 +446,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/items/{itemId}/days/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the kitchen's own lines for a crop on a day
+         * @description Lines with an id are changed, lines without one are added, and the kitchen's own lines that are left out are cancelled. Ordering more than the plan is allowed. A crop that cannot be ordered this week only allows cancelling.
+         */
+        put: operations["saveOrderCell"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/weeks/{isoYear}/{isoWeek}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An ISO week as the kitchen orders in it
+         * @description The days Monday to Saturday and whether each is open, the harvest plan's crops with both kitchens' lines and what is left to order, and what has been delivered to the kitchen's customer so far.
+         */
+        get: operations["getOrderWeek"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organisation": {
         parameters: {
             query?: never;
@@ -999,6 +1039,125 @@ export interface components {
             email: string;
             password: string;
         };
+        OrderCellRequest: {
+            /**
+             * Format: uuid
+             * @description The customer to order for. Missing means the kitchen's own; another is rejected.
+             */
+            customerId?: string;
+            lines: components["schemas"]["OrderLineRequest"][];
+        };
+        OrderCropResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: uuid
+             * @description The crop's item on the harvest plan.
+             */
+            itemId: string;
+            /** @description Left to order in the plan's container for both kitchens together. Below zero when more is ordered than planned. Missing when the plan has no quantity. */
+            left?: components["schemas"]["QuantityLeftResponse"];
+            /** @description Both kitchens' lines in the week, in the order they were made. */
+            lines: components["schemas"]["OrderLineResponse"][];
+            /** @description The gardeners' note to the kitchens. Missing when there is none. */
+            note?: string;
+            /** @description New lines can be added and lines changed. Own lines can always be cancelled on an open day. */
+            orderable: boolean;
+            /**
+             * Format: int32
+             * @description The plan's number of containers. Missing when the plan has no quantity for the crop.
+             * @example 8
+             */
+            planContainerCount?: number;
+            /**
+             * Format: uuid
+             * @description The plan's container. Missing when the plan has no quantity for the crop.
+             */
+            planContainerId?: string;
+            /**
+             * @description The default price per kg on the week's Monday. Missing when the crop has none.
+             * @example 38.5
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        OrderDayResponse: {
+            /** Format: date */
+            date: string;
+            /** @description The kitchens can still order, change and cancel for the day. */
+            open: boolean;
+        };
+        OrderLineRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers.
+             * @example 2
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers.
+             */
+            containerId: string;
+            /**
+             * Format: uuid
+             * @description The line to change. Missing for a new line.
+             */
+            id?: string;
+            /** @description A note to the gardeners, e.g. about an agreement. Empty or missing for none. */
+            note?: string;
+        };
+        OrderLineResponse: {
+            /**
+             * Format: int32
+             * @example 2
+             */
+            containerCount: number;
+            /** Format: uuid */
+            containerId: string;
+            /**
+             * Format: uuid
+             * @description The kitchen's customer.
+             */
+            customerId: string;
+            /** Format: date */
+            deliveryDate: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Missing when there is none. */
+            note?: string;
+        };
+        OrderWeekResponse: {
+            /** @description The week is over: nothing can be ordered or changed. */
+            closed: boolean;
+            /** @description The plan's crops. Empty when the week has no plan. */
+            crops: components["schemas"]["OrderCropResponse"][];
+            /**
+             * Format: uuid
+             * @description The customer the kitchen orders for.
+             */
+            customerId: string;
+            /** @description Monday to Saturday. */
+            days: components["schemas"]["OrderDayResponse"][];
+            /**
+             * @description The week's weighings for the customer in kr. excluding VAT, so far.
+             * @example 374.6
+             */
+            deliveredSoFar: number;
+            /** @description The week has a harvest plan to order from. */
+            hasPlan: boolean;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+        };
         OrganicCertNumberRequest: {
             /** @example DK-ØKO-000 */
             organicCertNumber?: string;
@@ -1039,6 +1198,19 @@ export interface components {
             title?: string;
             /** Format: uri */
             type?: string;
+        };
+        QuantityLeftResponse: {
+            /**
+             * Format: int64
+             * @description Always above 0. The fraction is reduced.
+             * @example 2
+             */
+            denominator: number;
+            /**
+             * Format: int64
+             * @example 3
+             */
+            numerator: number;
         };
         ResetPasswordRequest: {
             temporaryPassword: string;
@@ -2727,7 +2899,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The week is closed. */
+            /** @description The week is closed, or kitchens have ordered the crop. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2735,6 +2907,120 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
+            };
+        };
+    };
+    saveOrderCell: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderCellRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. The crop's row with both kitchens' lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCropResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, the container is not one of the crop's, the day is a Sunday or not in the plan's week. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a kitchen, not linked to a customer that is not archived, or the CSRF token is missing. Or the lines are another customer's. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan item or order line in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The day is over, or the crop cannot be ordered this week. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getOrderWeek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                isoYear: number;
+                isoWeek: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderWeekResponse"];
+                };
+            };
+            /** @description The week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a kitchen, not linked to a customer that is not archived, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
