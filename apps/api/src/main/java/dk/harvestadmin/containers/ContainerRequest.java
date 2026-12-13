@@ -3,6 +3,7 @@ package dk.harvestadmin.containers;
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -20,4 +21,12 @@ public record ContainerRequest(
                 @NotNull
                 @Min(1)
                 @Max(Container.MAX_TARE_GRAMS)
-                Integer tareGrams) {}
+                Integer tareGrams,
+        @Schema(description = "Leave out when the container counts as no other container.") @Valid
+                ContainerCountsAs countsAs) {
+
+    /** The domain value, or {@code null} when the container counts as no other. */
+    CountsAs countsAsDomain() {
+        return countsAs == null ? null : countsAs.toDomain();
+    }
+}

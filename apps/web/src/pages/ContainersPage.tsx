@@ -9,6 +9,8 @@ import {
   type ContainersFailure,
 } from '../containers/containersApi'
 import { failureText } from '../containers/failureText'
+import { fractionLabel } from '../containers/fractions'
+import { containerInText } from '../harvestplans/planText'
 import { FailureBanner } from '../ui/Banner'
 import { AddButton } from '../ui/AddButton'
 import { EmptyState } from '../ui/EmptyState'
@@ -100,7 +102,7 @@ export function ContainersPage({ api = defaultContainersApi }: Props) {
                     </span>
                   }
                   title={container.name}
-                  sub={`Tara ${container.tareGrams.toLocaleString('da-DK')} g`}
+                  sub={containerSub(container, containers)}
                   selected={container.id === chosen}
                   onSelect={() => setChosen(container.id)}
                 />
@@ -109,12 +111,13 @@ export function ContainersPage({ api = defaultContainersApi }: Props) {
           }
           detail={
             chosen === 'new' ? (
-              <ContainerForm key="new" save={api.create} {...formProps} />
+              <ContainerForm key="new" containers={containers} save={api.create} {...formProps} />
             ) : selected ? (
               <div className="app-detail">
                 <ContainerForm
-                  key={`${selected.id}-${selected.name}-${selected.tareGrams}-${selected.icon}`}
+                  key={formKey(selected)}
                   container={selected}
+                  containers={containers}
                   save={(input) => api.change(selected.id, input)}
                   {...formProps}
                 />
@@ -128,6 +131,28 @@ export function ContainersPage({ api = defaultContainersApi }: Props) {
       )}
     </section>
   )
+}
+
+/** A new key after saving, so the form shows what was stored. */
+function formKey(container: Container): string {
+  const { id, name, tareGrams, icon, countsAs } = container
+  return [
+    id,
+    name,
+    tareGrams,
+    icon,
+    countsAs?.containerId,
+    countsAs?.numerator,
+    countsAs?.denominator,
+  ].join('-')
+}
+
+/** "Tara 650 g", and ", tæller som ½ kasse" when it counts as another container. */
+function containerSub(container: Container, containers: readonly Container[]): string {
+  const tare = `Tara ${container.tareGrams.toLocaleString('da-DK')} g`
+  const target = containers.find((other) => other.id === container.countsAs?.containerId)
+  if (!container.countsAs || !target) return tare
+  return `${tare}, tæller som ${fractionLabel(container.countsAs)} ${containerInText(target)}`
 }
 
 function byName(a: Container, b: Container) {

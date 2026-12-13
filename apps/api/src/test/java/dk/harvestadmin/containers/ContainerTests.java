@@ -3,11 +3,14 @@ package dk.harvestadmin.containers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dk.harvestadmin.common.InvalidValueException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** Business rules of a container (US-MD-03), without Spring or a database. */
 class ContainerTests {
@@ -77,5 +80,53 @@ class ContainerTests {
 
         assertThatThrownBy(() -> container.change("Crate", ContainerIcon.CRATE, 0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** US-BE-01 AC14: a container can count as a fraction of another container. */
+    @Test
+    void halfCrateCountsAsHalfACrate() {
+        UUID crate = UUID.randomUUID();
+        Container halfCrate = new Container(ORGANISATION, "Half crate", ContainerIcon.LOW_CRATE, 650);
+
+        halfCrate.countAs(CountsAs.of(crate, 1, 2));
+
+        assertThat(halfCrate.getCountsAs()).contains(new CountsAs(crate, new Fraction(1, 2)));
+    }
+
+    @Test
+    void fractionIsStoredReduced() {
+        assertThat(CountsAs.of(UUID.randomUUID(), 2, 4).fraction()).isEqualTo(new Fraction(1, 2));
+    }
+
+    @Test
+    void countingAsNoOtherContainerClearsTheFraction() {
+        Container halfCrate = new Container(ORGANISATION, "Half crate", ContainerIcon.LOW_CRATE, 650);
+        halfCrate.countAs(CountsAs.of(UUID.randomUUID(), 1, 2));
+
+        halfCrate.countAs(null);
+
+        assertThat(halfCrate.getCountsAs()).isEmpty();
+    }
+
+    @Test
+    void containerCannotCountAsItself() {
+        Container crate = new Container(ORGANISATION, "Crate", ContainerIcon.CRATE, 1800);
+        UUID id = UUID.randomUUID();
+        ReflectionTestUtils.setField(crate, "id", id);
+
+        assertThatThrownBy(() -> crate.countAs(CountsAs.of(id, 1, 1)))
+                .isInstanceOf(InvalidValueException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 2", "1, 0", "-1, 2", "100, 1", "1, 100"})
+    void numeratorOrDenominatorOutsideOneToNinetyNineIsRejected(int numerator, int denominator) {
+        assertThatThrownBy(() -> CountsAs.of(UUID.randomUUID(), numerator, denominator))
+                .isInstanceOf(InvalidValueException.class);
+    }
+
+    @Test
+    void doubleCrateCountsAsTwoCrates() {
+        assertThat(CountsAs.of(UUID.randomUUID(), 2, 1).fraction()).isEqualTo(Fraction.whole(2));
     }
 }

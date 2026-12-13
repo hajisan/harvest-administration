@@ -229,3 +229,112 @@ describe('containers (US-MD-03)', () => {
     )
   })
 })
+
+describe('a container that counts as a fraction of another (US-BE-01 AC14)', () => {
+  const halfCrate: Container = {
+    id: '00000000-0000-0000-0000-00000000000d',
+    name: 'Halv kasse',
+    icon: 'LOW_CRATE',
+    tareGrams: 650,
+  }
+
+  async function openHalfCrate() {
+    const row = await screen.findByRole('listitem', { name: 'Halv kasse' })
+    fireEvent.click(within(row).getByRole('button'))
+    return screen.getByRole('form', { name: 'Ret Halv kasse' })
+  }
+
+  it('an admin sets that "Halv kasse" counts as ½ "Kasse"', async () => {
+    const api = fakeContainersApi([crate, halfCrate])
+    renderContainers(api)
+
+    const form = await openHalfCrate()
+    await userEvent.selectOptions(within(form).getByLabelText('Tæller som (valgfri)'), crate.id)
+    fireEvent.click(within(form).getByRole('button', { name: '½' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem beholder' }))
+
+    await vi.waitFor(() =>
+      expect(api.change).toHaveBeenCalledWith(halfCrate.id, {
+        name: 'Halv kasse',
+        icon: 'LOW_CRATE',
+        tareGrams: 650,
+        countsAs: { containerId: crate.id, numerator: 1, denominator: 2 },
+      }),
+    )
+    expect(
+      await screen.findByText('Tara 650 g, tæller som ½ kasse', { exact: false }),
+    ).toBeInTheDocument()
+  })
+
+  it('asks for the fraction when only the container is chosen', async () => {
+    const api = fakeContainersApi([crate, halfCrate])
+    renderContainers(api)
+
+    const form = await openHalfCrate()
+    await userEvent.selectOptions(within(form).getByLabelText('Tæller som (valgfri)'), crate.id)
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem beholder' }))
+
+    expect(await within(form).findByText('Vælg, hvor meget den tæller som.')).toBeInTheDocument()
+    expect(api.change).not.toHaveBeenCalled()
+
+    fireEvent.click(within(form).getByRole('button', { name: '½' }))
+    expect(within(form).queryByText('Vælg, hvor meget den tæller som.')).not.toBeInTheDocument()
+  })
+
+  it('choosing no other container removes the fraction', async () => {
+    const counting = {
+      ...halfCrate,
+      countsAs: { containerId: crate.id, numerator: 1, denominator: 2 },
+    }
+    const api = fakeContainersApi([crate, counting])
+    renderContainers(api)
+
+    const form = await openHalfCrate()
+    expect(within(form).getByRole('button', { name: '½' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.selectOptions(within(form).getByLabelText('Tæller som (valgfri)'), '')
+    expect(within(form).queryByRole('button', { name: '½' })).not.toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem beholder' }))
+
+    await vi.waitFor(() =>
+      expect(api.change).toHaveBeenCalledWith(halfCrate.id, {
+        name: 'Halv kasse',
+        icon: 'LOW_CRATE',
+        tareGrams: 650,
+        countsAs: undefined,
+      }),
+    )
+  })
+
+  it('keeps it to one level: a container that others count as cannot count as another', async () => {
+    const counting = {
+      ...halfCrate,
+      countsAs: { containerId: crate.id, numerator: 1, denominator: 2 },
+    }
+    renderContainers(fakeContainersApi([crate, counting]))
+
+    const row = await screen.findByRole('listitem', { name: 'Kasse' })
+    fireEvent.click(within(row).getByRole('button'))
+    const form = screen.getByRole('form', { name: 'Ret Kasse' })
+
+    expect(within(form).queryByLabelText('Tæller som (valgfri)')).not.toBeInTheDocument()
+    expect(within(form).getByText(/Andre beholdere tæller som en del af kasse/)).toBeInTheDocument()
+  })
+
+  it('offers only containers that count as no other container', async () => {
+    const quarter: Container = {
+      id: '00000000-0000-0000-0000-00000000000e',
+      name: 'Kvart kasse',
+      icon: 'LOW_CRATE',
+      tareGrams: 400,
+      countsAs: { containerId: crate.id, numerator: 1, denominator: 4 },
+    }
+    renderContainers(fakeContainersApi([crate, halfCrate, quarter]))
+
+    const form = await openHalfCrate()
+    const options = within(within(form).getByLabelText('Tæller som (valgfri)')).getAllByRole(
+      'option',
+    )
+
+    expect(options.map((option) => option.textContent)).toEqual(['Ingen anden beholder', 'Kasse'])
+  })
+})

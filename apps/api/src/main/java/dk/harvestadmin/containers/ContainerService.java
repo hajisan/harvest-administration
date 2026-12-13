@@ -2,6 +2,7 @@ package dk.harvestadmin.containers;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.NotFoundException;
 import java.util.List;
 import java.util.Set;
@@ -23,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ContainerService {
 
     private static final String NAME_TAKEN = "A container with this name already exists";
+    static final String TARGET_COUNTS_AS_ANOTHER = "The container it counts as must not count as another container";
+    static final String COUNTED_AS_BY_OTHERS =
+            "Other containers count as this one, so it cannot count as another container";
 
     private final ContainerRepository containers;
 
@@ -59,24 +63,65 @@ public class ContainerService {
                 .getTareGrams();
     }
 
+    /**
+     * Converts numbers of one container to another in the user's organisation (D9), e.g. to work
+     * out what is left to order on the harvest plan (US-BE-01).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public ContainerConversion conversion(AuthenticatedUser user) {
+        return ContainerConversion.of(containers.findAllInOrganisation(user.organisationId()));
+    }
+
+    /** Creates a container, optionally counting as a fraction of another ({@code countsAs} may be null). */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
-    public Container create(AuthenticatedUser admin, String name, ContainerIcon icon, int tareGrams) {
+    public Container create(
+            AuthenticatedUser admin, String name, ContainerIcon icon, int tareGrams, CountsAs countsAs) {
         Container container = new Container(admin.organisationId(), name, icon, tareGrams);
         rejectTakenName(admin, container.getName(), null);
+        rejectInvalidCountsAs(admin, null, countsAs);
+        container.countAs(countsAs);
         return saveAndFlush(container);
     }
 
+    /**
+     * Replaces name, icon, tare and the container it counts as. {@code null} for {@code countsAs}
+     * means it counts as no other container (AC14).
+     */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
-    public Container change(AuthenticatedUser admin, UUID id, String name, ContainerIcon icon, int tareGrams) {
+    public Container change(
+            AuthenticatedUser admin, UUID id, String name, ContainerIcon icon, int tareGrams, CountsAs countsAs) {
         Container container = containers
                 .findByIdAndOrganisationId(id, admin.organisationId())
                 .orElseThrow(() -> new NotFoundException("Container"));
         // Checked before the change: the lookup would otherwise flush the changed name first.
         rejectTakenName(admin, Container.validName(name), id);
+        rejectInvalidCountsAs(admin, id, countsAs);
         container.change(name, icon, tareGrams);
+        container.countAs(countsAs);
         return saveAndFlush(container);
+    }
+
+    /**
+     * Keeps the fractions to one level (D9): the container counted as is in the organisation and
+     * counts as no other, and a container that others count as cannot itself count as another.
+     */
+    private void rejectInvalidCountsAs(AuthenticatedUser admin, UUID id, CountsAs countsAs) {
+        if (countsAs == null || countsAs.containerId().equals(id)) {
+            // Counting as itself is the entity's rule, with its own message.
+            return;
+        }
+        Container target = containers
+                .findByIdAndOrganisationId(countsAs.containerId(), admin.organisationId())
+                .orElseThrow(() -> new NotFoundException("Container"));
+        if (target.getCountsAs().isPresent()) {
+            throw new InvalidValueException(TARGET_COUNTS_AS_ANOTHER);
+        }
+        if (id != null && containers.isCountedAsByAnother(admin.organisationId(), id)) {
+            throw new InvalidValueException(COUNTED_AS_BY_OTHERS);
+        }
     }
 
     private void rejectTakenName(AuthenticatedUser admin, String name, UUID allowedId) {

@@ -22,4 +22,11 @@ interface ContainerRepository extends JpaRepository<Container, UUID> {
     /** How many of the given containers belong to the organisation, so others can be rejected. */
     @Query("select count(c) from Container c where c.organisationId = :organisationId and c.id in :ids")
     long countInOrganisation(UUID organisationId, Collection<UUID> ids);
+
+    /** Whether any container in the organisation counts as a fraction of the given one (D9). */
+    @Query("""
+            select count(c) > 0 from Container c
+            where c.organisationId = :organisationId and c.countsAsContainerId = :containerId
+            """)
+    boolean isCountedAsByAnother(UUID organisationId, UUID containerId);
 }

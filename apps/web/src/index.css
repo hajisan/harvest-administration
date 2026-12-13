@@ -166,6 +166,23 @@
   gap: var(--space-4);
 }
 
+/* A short text in a form instead of a field, e.g. why "Tæller som" cannot be chosen. */
+.app-form-hint {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+
+.app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A chip with only "½" on it is still at least as wide as it is high. */
+.app-chips .hv-chip {
+  min-width: var(--tap-lg);
+}
+
 .app-actions {
   display: flex;
   flex-wrap: wrap;
