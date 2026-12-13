@@ -36,6 +36,8 @@ const spinach = crop('spinach', 'Spinat', 'leaves', ['crate', 'half-crate'])
 const kale = crop('kale', 'Grønkål', 'cabbages')
 const dill = crop('dill', 'Dild', 'leaves', [])
 const chard = { ...crop('chard', 'Bladbede'), archived: true }
+const rocket = crop('rocket', 'Rucola', 'salads')
+const lettuce = crop('lettuce', 'Hjertesalat', 'salads')
 
 function item(id: string, cropId: string, status: HarvestPlanItem['status'], count?: number) {
   return count === undefined
@@ -114,9 +116,11 @@ function fakeAuthApi(user: CurrentUser): AuthApi {
   }
 }
 
-function fakeCropsApi(): CropsApi {
+const CROPS = [spinach, kale, dill, chard]
+
+function fakeCropsApi(crops: Crop[] = CROPS): CropsApi {
   return {
-    listCrops: vi.fn(async () => ({ ok: true as const, value: [spinach, kale, dill, chard] })),
+    listCrops: vi.fn(async () => ({ ok: true as const, value: crops })),
     createCrop: vi.fn(),
     changeCrop: vi.fn(),
     archiveCrop: vi.fn(),
@@ -126,6 +130,7 @@ function fakeCropsApi(): CropsApi {
       value: [
         { id: 'leaves', name: 'Bladgrønt' },
         { id: 'cabbages', name: 'Kål' },
+        { id: 'salads', name: 'Salater og blade' },
       ],
     })),
     createCategory: vi.fn(),
@@ -159,12 +164,16 @@ function organisationApi(organicCertNumber?: string): OrganisationApi {
   }
 }
 
-function renderPlan(api: HarvestPlansApi, certNumber: string | undefined = FICTIONAL_CERT_NUMBER) {
+function renderPlan(
+  api: HarvestPlansApi,
+  certNumber: string | undefined = FICTIONAL_CERT_NUMBER,
+  crops: Crop[] = CROPS,
+) {
   render(
     <MemoryRouter initialEntries={['/hoestliste']}>
       <App
         authApi={fakeAuthApi(gardener)}
-        cropsApi={fakeCropsApi()}
+        cropsApi={fakeCropsApi(crops)}
         containersApi={containersApi}
         organisationApi={organisationApi(certNumber)}
         harvestPlansApi={api}
@@ -602,5 +611,160 @@ describe('the week on a phone', () => {
 
     await userEvent.click(forward)
     expect(api.week).toHaveBeenCalledWith(2026, 51)
+  })
+})
+
+/** Week 50 with crops in three categories, for walking the field one section at a time. */
+function fieldWeek50() {
+  return fakeHarvestPlansApi([
+    plan(49, [item('old-rocket', rocket.id, 'IN_SEASON', 1)]),
+    plan(50, [
+      item('a', spinach.id, 'IN_SEASON', 3),
+      item('b', kale.id, 'NEW', 1),
+      item('c', rocket.id, 'IN_SEASON', 2),
+      item('d', lettuce.id, 'LAST_TIME', 4),
+    ]),
+    plan(51, [item('e', kale.id, 'IN_SEASON', 1), item('f', spinach.id, 'IN_SEASON', 2)]),
+  ])
+}
+
+/** The plan with the salads, which only these tests use. */
+function renderField(api: HarvestPlansApi) {
+  renderPlan(api, FICTIONAL_CERT_NUMBER, [...CROPS, rocket, lettuce])
+}
+
+function categoryFilter() {
+  return screen.getByRole('combobox', { name: 'Kategori' })
+}
+
+function shownCrops() {
+  return within(screen.getByRole('region', { name: 'Afgrøder' }))
+    .queryAllByRole('listitem')
+    .map((listItem) => listItem.querySelector('.hv-row-title')?.textContent)
+}
+
+function onPhone() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  )
+}
+
+describe('walk the field by category on a phone (US-HL-03)', () => {
+  it('AC1: choosing "Salater og blade" on a phone shows only those crops', async () => {
+    onPhone()
+    renderField(fieldWeek50())
+    await cropList()
+
+    await userEvent.selectOptions(categoryFilter(), 'Salater og blade (2)')
+
+    expect(shownCrops()).toEqual(['Hjertesalat', 'Rucola'])
+    expect(screen.getByText('Salater og blade', { selector: '.hv-menu-btn span' })).toBeVisible()
+  })
+
+  it('AC1: offers all categories and those on the week’s plan, with the number of crops', async () => {
+    renderField(fieldWeek50())
+    await cropList()
+
+    expect(
+      within(categoryFilter())
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Alle kategorier', 'Bladgrønt (1)', 'Kål (1)', 'Salater og blade (2)'])
+    expect(screen.getByText('Alle', { selector: '.hv-menu-btn span' })).toBeInTheDocument()
+  })
+
+  it('AC1: a crop in the chosen category can be edited on a phone', async () => {
+    onPhone()
+    const api = fieldWeek50()
+    renderField(api)
+    await cropList()
+    await userEvent.selectOptions(categoryFilter(), 'Salater og blade (2)')
+
+    const detail = await openCrop('Rucola')
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Pause' }))
+
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'c', {
+      status: 'PAUSE',
+      containerCount: 2,
+      containerId: 'crate',
+      note: undefined,
+    })
+  })
+
+  it('AC1: going back from a crop on a phone keeps the chosen category', async () => {
+    onPhone()
+    renderField(fieldWeek50())
+    await cropList()
+    await userEvent.selectOptions(categoryFilter(), 'Salater og blade (2)')
+
+    await openCrop('Rucola')
+    await userEvent.click(screen.getByRole('button', { name: 'Alle afgrøder' }))
+
+    expect(categoryFilter()).toHaveValue('salads')
+    expect(shownCrops()).toEqual(['Hjertesalat', 'Rucola'])
+  })
+
+  it('AC2: switching category sends the stepper’s waiting change at once', async () => {
+    const api = fieldWeek50()
+    renderField(api)
+    const detail = await openCrop('Rucola')
+
+    const quantity = within(detail).getByRole('group', { name: 'Antal × kasse' })
+    await userEvent.click(within(quantity).getByRole('button', { name: 'Flere' }))
+    await userEvent.selectOptions(categoryFilter(), 'Kål (1)')
+
+    // Well within the stepper's pause of 500 ms, so only switching category can have sent it.
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(1), { timeout: 200 })
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'c', {
+      status: 'IN_SEASON',
+      containerCount: 3,
+      containerId: 'crate',
+      note: undefined,
+    })
+    expect(screen.queryByRole('region', { name: 'Rucola' })).not.toBeInTheDocument()
+  })
+
+  it('AC2: a change is saved before switching category and shown when switching back', async () => {
+    const api = fieldWeek50()
+    renderField(api)
+    await cropList()
+    await userEvent.selectOptions(categoryFilter(), 'Salater og blade (2)')
+    const detail = await openCrop('Hjertesalat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Slut' }))
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(1))
+    await userEvent.selectOptions(categoryFilter(), 'Kål (1)')
+    await userEvent.selectOptions(categoryFilter(), 'Salater og blade (2)')
+
+    expect(within(row('Hjertesalat')).getByText('Slut')).toBeInTheDocument()
+  })
+
+  it('keeps the crop open when switching to its own category', async () => {
+    renderField(fieldWeek50())
+    await openCrop('Rucola')
+
+    await userEvent.selectOptions(categoryFilter(), 'Salater og blade (2)')
+
+    expect(screen.getByRole('region', { name: 'Rucola' })).toBeInTheDocument()
+  })
+
+  it('keeps the category in the next week, and shows all when that week has none in it', async () => {
+    renderField(fieldWeek50())
+    await cropList()
+    await userEvent.selectOptions(categoryFilter(), 'Kål (1)')
+
+    await goToWeek('Vis uge 51')
+    await waitFor(() => expect(shownCrops()).toEqual(['Grønkål']))
+    expect(categoryFilter()).toHaveValue('cabbages')
+
+    await goToWeek('Vis uge 50')
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: 'Kategori' }),
+      'Salater og blade (2)',
+    )
+    await goToWeek('Vis uge 51')
+    await waitFor(() => expect(shownCrops()).toEqual(['Spinat', 'Grønkål']))
+    expect(categoryFilter()).toHaveValue('')
   })
 })
