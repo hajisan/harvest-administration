@@ -98,8 +98,31 @@
         "required" : [ "roles" ],
         "type" : "object"
       },
+      "ContainerCountsAs" : {
+        "description" : "The container this one counts as a fraction of (US-BE-01 AC14).",
+        "properties" : {
+          "containerId" : {
+            "description" : "Another container in the organisation that counts as none.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fraction" : {
+            "description" : "How many of that container this one counts as. Above 0, at most 3 decimals.",
+            "example" : 0.5,
+            "exclusiveMinimum" : 0,
+            "maximum" : 99.999,
+            "type" : "number"
+          }
+        },
+        "required" : [ "containerId", "fraction" ],
+        "type" : "object"
+      },
       "ContainerRequest" : {
         "properties" : {
+          "countsAs" : {
+            "$ref" : "#/components/schemas/ContainerCountsAs",
+            "description" : "Leave out when the container counts as no other container."
+          },
           "icon" : {
             "enum" : [ "CRATE", "LOW_CRATE", "BUCKET", "TUB", "BAG" ],
             "type" : "string"
@@ -122,6 +145,10 @@
       },
       "ContainerResponse" : {
         "properties" : {
+          "countsAs" : {
+            "$ref" : "#/components/schemas/ContainerCountsAs",
+            "description" : "Null when the container counts as no other container."
+          },
           "icon" : {
             "enum" : [ "CRATE", "LOW_CRATE", "BUCKET", "TUB", "BAG" ],
             "type" : "string"
@@ -1222,6 +1249,7 @@
         "tags" : [ "Containers" ]
       },
       "post" : {
+        "description" : "It may count as a fraction of another container, e.g. a half crate as 0.5 crate.",
         "operationId" : "create_6",
         "requestBody" : {
           "content" : {
@@ -1252,13 +1280,23 @@
                 }
               }
             },
-            "description" : "A field is missing or invalid."
+            "description" : "A field is missing or invalid, or the container it counts as counts as another container, counts as itself, or others count as this one."
           },
           "401" : {
             "description" : "Not logged in."
           },
           "403" : {
             "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The container it counts as is not in the organisation."
           },
           "409" : {
             "content" : {
@@ -1277,7 +1315,7 @@
     },
     "/api/v1/containers/{id}" : {
       "put" : {
-        "description" : "Old weighings keep the tare they were weighed with.",
+        "description" : "Old weighings keep the tare they were weighed with. Without countsAs the container counts as no other container.",
         "operationId" : "change_3",
         "parameters" : [ {
           "in" : "path",
@@ -1317,7 +1355,7 @@
                 }
               }
             },
-            "description" : "A field is missing or invalid."
+            "description" : "A field is missing or invalid, or the container it counts as counts as another container, counts as itself, or others count as this one."
           },
           "401" : {
             "description" : "Not logged in."
@@ -1333,7 +1371,7 @@
                 }
               }
             },
-            "description" : "No such container in the organisation."
+            "description" : "No such container, or container it counts as, in the organisation."
           },
           "409" : {
             "content" : {
@@ -1346,7 +1384,7 @@
             "description" : "Another container has this name."
           }
         },
-        "summary" : "Change a container's name, icon and tare",
+        "summary" : "Change a container's name, icon, tare and the container it counts as",
         "tags" : [ "Containers" ]
       }
     },

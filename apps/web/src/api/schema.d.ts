@@ -123,7 +123,10 @@ export interface paths {
         /** Containers in the user's organisation, sorted by name */
         get: operations["list_6"];
         put?: never;
-        /** Create a container with its tare and icon */
+        /**
+         * Create a container with its tare and icon
+         * @description It may count as a fraction of another container, e.g. a half crate as 0.5 crate.
+         */
         post: operations["create_6"];
         delete?: never;
         options?: never;
@@ -140,8 +143,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Change a container's name, icon and tare
-         * @description Old weighings keep the tare they were weighed with.
+         * Change a container's name, icon, tare and the container it counts as
+         * @description Old weighings keep the tare they were weighed with. Without countsAs the container counts as no other container.
          */
         put: operations["change_3"];
         post?: never;
@@ -708,7 +711,22 @@ export interface components {
         ChangeRolesRequest: {
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
         };
+        /** @description The container this one counts as a fraction of (US-BE-01 AC14). */
+        ContainerCountsAs: {
+            /**
+             * Format: uuid
+             * @description Another container in the organisation that counts as none.
+             */
+            containerId: string;
+            /**
+             * @description How many of that container this one counts as. Above 0, at most 3 decimals.
+             * @example 0.5
+             */
+            fraction: number;
+        };
         ContainerRequest: {
+            /** @description Leave out when the container counts as no other container. */
+            countsAs?: components["schemas"]["ContainerCountsAs"];
             /** @enum {string} */
             icon: "CRATE" | "LOW_CRATE" | "BUCKET" | "TUB" | "BAG";
             name: string;
@@ -719,6 +737,8 @@ export interface components {
             tareGrams: number;
         };
         ContainerResponse: {
+            /** @description Null when the container counts as no other container. */
+            countsAs?: components["schemas"]["ContainerCountsAs"];
             /** @enum {string} */
             icon: "CRATE" | "LOW_CRATE" | "BUCKET" | "TUB" | "BAG";
             /** Format: uuid */
@@ -1514,7 +1534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContainerResponse"];
                 };
             };
-            /** @description A field is missing or invalid. */
+            /** @description A field is missing or invalid, or the container it counts as counts as another container, counts as itself, or others count as this one. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1536,6 +1556,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The container it counts as is not in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
             };
             /** @description A container with this name already exists. */
             409: {
@@ -1572,7 +1601,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContainerResponse"];
                 };
             };
-            /** @description A field is missing or invalid. */
+            /** @description A field is missing or invalid, or the container it counts as counts as another container, counts as itself, or others count as this one. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1595,7 +1624,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No such container in the organisation. */
+            /** @description No such container, or container it counts as, in the organisation. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -1,7 +1,10 @@
 import { useId, useState, type FormEvent } from 'react'
+import { containerInText } from '../harvestplans/planText'
 import { FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
+import { ChoiceChips } from '../ui/ChoiceChips'
 import { Field, FieldError } from '../ui/Field'
+import { SelectButton } from '../ui/SelectButton'
 import { ContainerIcon } from './ContainerIcon'
 import { containerIconKeys, containerIconLabels, type ContainerIconKey } from './containerIcons'
 import type {
@@ -11,33 +14,52 @@ import type {
   ContainersResult,
 } from './containersApi'
 import { failureText } from './failureText'
+import { fractionChoices } from './fractions'
 import { MAX_TARE_GRAMS, parseTare } from './tare'
 
 /** Matches the API's limit, so most mistakes are caught before the request. */
 const MAX_NAME_LENGTH = 40
 
-type FormProblem = 'name-missing' | 'tare-invalid' | 'icon-missing'
+type FormProblem = 'name-missing' | 'tare-invalid' | 'icon-missing' | 'fraction-missing'
 
 const problemText: Record<FormProblem, string> = {
   'name-missing': 'Skriv beholderens navn.',
   'tare-invalid': `Taraen skal være et helt antal gram fra 1 til ${MAX_TARE_GRAMS.toLocaleString('da-DK')}.`,
   'icon-missing': 'Vælg et ikon.',
+  'fraction-missing': 'Vælg, hvor meget den tæller som.',
 }
+
+/** The value of "Tæller som" when the container counts as no other. */
+const NONE = ''
 
 interface Props {
   /** The container being changed, or undefined for a new one. */
   container?: Container
+  /** Every container in the organisation, for "Tæller som". */
+  containers: readonly Container[]
   save(input: ContainerInput): Promise<ContainersResult<Container>>
   onSaved(container: Container): void
   onCancel(): void
   onSessionEnded(): void
 }
 
-/** Creates or changes a container: name, tare in grams and an icon from the fixed set. */
-export function ContainerForm({ container, save, onSaved, onCancel, onSessionEnded }: Props) {
+/**
+ * Creates or changes a container: name, tare in grams, an icon from the fixed set, and optionally
+ * the container it counts as a fraction of, e.g. a half crate as ½ crate (US-BE-01 AC14).
+ */
+export function ContainerForm({
+  container,
+  containers,
+  save,
+  onSaved,
+  onCancel,
+  onSessionEnded,
+}: Props) {
   const [name, setName] = useState(container?.name ?? '')
   const [tare, setTare] = useState(container ? String(container.tareGrams) : '')
   const [icon, setIcon] = useState<ContainerIconKey | null>(container?.icon ?? null)
+  const [countsAsId, setCountsAsId] = useState(container?.countsAs?.containerId ?? NONE)
+  const [fraction, setFraction] = useState(container?.countsAs?.fraction)
   const [failure, setFailure] = useState<ContainersFailure | FormProblem | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const title = container ? `Ret ${container.name}` : 'Ny beholder'
@@ -52,14 +74,20 @@ export function ContainerForm({ container, save, onSaved, onCancel, onSessionEnd
         ? 'tare-invalid'
         : !icon
           ? 'icon-missing'
-          : null
+          : countsAsId !== NONE && fraction === undefined
+            ? 'fraction-missing'
+            : null
     if (problem || tareGrams === null || !icon) {
       setFailure(problem)
       return
     }
     setSubmitting(true)
     setFailure(null)
-    const result = await save({ name: name.trim(), icon, tareGrams })
+    const countsAs =
+      countsAsId !== NONE && fraction !== undefined
+        ? { containerId: countsAsId, fraction }
+        : undefined
+    const result = await save({ name: name.trim(), icon, tareGrams, countsAs })
     setSubmitting(false)
     if (result.ok) onSaved(result.value)
     else if (result.reason === 'session-ended') onSessionEnded()
@@ -122,6 +150,21 @@ export function ContainerForm({ container, save, onSaved, onCancel, onSessionEnd
         </div>
         {failure === 'icon-missing' && <FieldError>{problemText['icon-missing']}</FieldError>}
       </div>
+      <CountsAs
+        container={container}
+        containers={containers}
+        countsAsId={countsAsId}
+        fraction={fraction}
+        fractionMissing={failure === 'fraction-missing'}
+        onChooseContainer={(id) => {
+          setCountsAsId(id)
+          if (id === NONE) setFraction(undefined)
+        }}
+        onChooseFraction={(chosen) => {
+          setFraction(chosen)
+          if (failure === 'fraction-missing') setFailure(null)
+        }}
+      />
       {failure && !(failure in problemText) && failure !== 'name-taken' && (
         <FailureBanner offline={failure === 'unavailable'}>
           {failureText[failure as ContainersFailure]}
@@ -134,5 +177,70 @@ export function ContainerForm({ container, save, onSaved, onCancel, onSessionEnd
         <Button onClick={onCancel}>Annuller</Button>
       </span>
     </form>
+  )
+}
+
+interface CountsAsProps {
+  container: Container | undefined
+  containers: readonly Container[]
+  countsAsId: string
+  fraction: number | undefined
+  fractionMissing: boolean
+  onChooseContainer(id: string): void
+  onChooseFraction(fraction: number): void
+}
+
+/**
+ * "Tæller som": the container this one counts as, and how much of it (D9). Only one level: a
+ * container that counts as another cannot be chosen, and a container that others count as cannot
+ * itself count as another.
+ */
+function CountsAs({
+  container,
+  containers,
+  countsAsId,
+  fraction,
+  fractionMissing,
+  onChooseContainer,
+  onChooseFraction,
+}: CountsAsProps) {
+  const countedAsByOthers =
+    container !== undefined &&
+    containers.some((other) => other.countsAs?.containerId === container.id)
+  if (countedAsByOthers) {
+    return (
+      <p className="app-form-hint">
+        Andre beholdere tæller som en del af {containerInText(container)}, så den kan ikke selv
+        tælle som en anden.
+      </p>
+    )
+  }
+  const choices = containers.filter(
+    (other) => other.id !== container?.id && (!other.countsAs || other.id === countsAsId),
+  )
+  const target = containers.find((other) => other.id === countsAsId)
+  return (
+    <>
+      <SelectButton
+        label="Tæller som (valgfri)"
+        name="countsAsContainerId"
+        value={countsAsId}
+        options={[
+          { value: NONE, label: 'Ingen anden beholder' },
+          ...choices.map((other) => ({ value: other.id, label: other.name })),
+        ]}
+        hint="Bruges til at regne ud, hvor meget der er tilbage at bestille. Fx tæller en halv kasse som ½ kasse."
+        onChange={onChooseContainer}
+      />
+      {target && (
+        <ChoiceChips
+          label={`Andel af ${containerInText(target)}`}
+          options={fractionChoices}
+          value={fractionChoices.find((choice) => choice.value === fraction)?.value}
+          onChange={onChooseFraction}
+        />
+      )}
+      {target && fractionMissing && <FieldError>{problemText['fraction-missing']}</FieldError>}
+    </>
   )
 }

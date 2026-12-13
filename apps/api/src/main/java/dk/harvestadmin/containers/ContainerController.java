@@ -28,6 +28,9 @@ import org.springframework.web.bind.annotation.RestController;
 @ApiResponse(responseCode = "401", description = "Not logged in.", content = @Content)
 class ContainerController {
 
+    private static final String INVALID = "A field is missing or invalid, or the container it counts as counts as"
+            + " another container, counts as itself, or others count as this one.";
+
     private final ContainerService service;
 
     ContainerController(ContainerService service) {
@@ -43,33 +46,13 @@ class ContainerController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create a container with its tare and icon")
+    @Operation(
+            summary = "Create a container with its tare and icon",
+            description = "It may count as a fraction of another container, e.g. a half crate as 0.5 crate.")
     @ApiResponse(responseCode = "201", description = "Created.")
     @ApiResponse(
             responseCode = "400",
-            description = "A field is missing or invalid.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Not an administrator, or the CSRF token is missing.",
-            content = @Content)
-    @ApiResponse(
-            responseCode = "409",
-            description = "A container with this name already exists.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    ContainerResponse create(
-            @AuthenticationPrincipal AuthenticatedUser admin, @Valid @RequestBody ContainerRequest request) {
-        return ContainerResponse.from(service.create(admin, request.name(), request.icon(), request.tareGrams()));
-    }
-
-    @PutMapping("/{id}")
-    @Operation(
-            summary = "Change a container's name, icon and tare",
-            description = "Old weighings keep the tare they were weighed with.")
-    @ApiResponse(responseCode = "200", description = "Changed.")
-    @ApiResponse(
-            responseCode = "400",
-            description = "A field is missing or invalid.",
+            description = INVALID,
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",
@@ -77,7 +60,35 @@ class ContainerController {
             content = @Content)
     @ApiResponse(
             responseCode = "404",
-            description = "No such container in the organisation.",
+            description = "The container it counts as is not in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "A container with this name already exists.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    ContainerResponse create(
+            @AuthenticationPrincipal AuthenticatedUser admin, @Valid @RequestBody ContainerRequest request) {
+        return ContainerResponse.from(service.create(
+                admin, request.name(), request.icon(), request.tareGrams(), request.countsAsDomain()));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(
+            summary = "Change a container's name, icon, tare and the container it counts as",
+            description = "Old weighings keep the tare they were weighed with. Without countsAs the container"
+                    + " counts as no other container.")
+    @ApiResponse(responseCode = "200", description = "Changed.")
+    @ApiResponse(
+            responseCode = "400",
+            description = INVALID,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "Not an administrator, or the CSRF token is missing.",
+            content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such container, or container it counts as, in the organisation.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
@@ -87,7 +98,7 @@ class ContainerController {
             @AuthenticationPrincipal AuthenticatedUser admin,
             @PathVariable UUID id,
             @Valid @RequestBody ContainerRequest request) {
-        return ContainerResponse.from(
-                service.change(admin, id, request.name(), request.icon(), request.tareGrams()));
+        return ContainerResponse.from(service.change(
+                admin, id, request.name(), request.icon(), request.tareGrams(), request.countsAsDomain()));
     }
 }

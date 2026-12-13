@@ -3,11 +3,14 @@ package dk.harvestadmin.containers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dk.harvestadmin.common.InvalidValueException;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** Business rules of a container (US-MD-03), without Spring or a database. */
 class ContainerTests {
@@ -77,5 +80,53 @@ class ContainerTests {
 
         assertThatThrownBy(() -> container.change("Crate", ContainerIcon.CRATE, 0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** US-BE-01 AC14: a container can count as a fraction of another container. */
+    @Test
+    void halfCrateCountsAsHalfACrate() {
+        UUID crate = UUID.randomUUID();
+        Container halfCrate = new Container(ORGANISATION, "Half crate", ContainerIcon.LOW_CRATE, 650);
+
+        halfCrate.countAs(new CountsAs(crate, new BigDecimal("0.500")));
+
+        assertThat(halfCrate.getCountsAs()).hasValueSatisfying(countsAs -> {
+            assertThat(countsAs.containerId()).isEqualTo(crate);
+            assertThat(countsAs.fraction()).isEqualByComparingTo("0.5");
+            assertThat(countsAs.fraction().toString()).isEqualTo("0.5");
+        });
+    }
+
+    @Test
+    void countingAsNoOtherContainerClearsTheFraction() {
+        Container halfCrate = new Container(ORGANISATION, "Half crate", ContainerIcon.LOW_CRATE, 650);
+        halfCrate.countAs(new CountsAs(UUID.randomUUID(), new BigDecimal("0.5")));
+
+        halfCrate.countAs(null);
+
+        assertThat(halfCrate.getCountsAs()).isEmpty();
+    }
+
+    @Test
+    void containerCannotCountAsItself() {
+        Container crate = new Container(ORGANISATION, "Crate", ContainerIcon.CRATE, 1800);
+        UUID id = UUID.randomUUID();
+        ReflectionTestUtils.setField(crate, "id", id);
+
+        assertThatThrownBy(() -> crate.countAs(new CountsAs(id, BigDecimal.ONE)))
+                .isInstanceOf(InvalidValueException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-0.5", "100", "0.0005"})
+    void fractionThatIsNotAboveZeroOrDoesNotFitIsRejected(String fraction) {
+        assertThatThrownBy(() -> new CountsAs(UUID.randomUUID(), new BigDecimal(fraction)))
+                .isInstanceOf(InvalidValueException.class);
+    }
+
+    @Test
+    void doubleCrateCountsAsTwoCratesWrittenPlainly() {
+        assertThat(new CountsAs(UUID.randomUUID(), new BigDecimal("2.000")).fraction().toString()).isEqualTo("2");
+        assertThat(new CountsAs(UUID.randomUUID(), new BigDecimal("10")).fraction().toString()).isEqualTo("10");
     }
 }

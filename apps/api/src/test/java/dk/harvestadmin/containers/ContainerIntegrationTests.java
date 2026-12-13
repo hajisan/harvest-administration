@@ -196,6 +196,142 @@ class ContainerIntegrationTests {
         }
     }
 
+    /** US-BE-01 AC14: an administrator sets that a container counts as a fraction of another. */
+    @Nested
+    class CountsAs {
+
+        @Test
+        void adminSetsThatHalfCrateCountsAsHalfACrateAndEveryRoleReadsIt() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+
+            HttpResponse<String> changed =
+                    adminBrowser.put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, crate, "0.5"));
+
+            assertThat(changed.statusCode()).isEqualTo(200);
+            JsonNode countsAs = json.readTree(changed.body()).get("countsAs");
+            assertThat(countsAs.get("containerId").asString()).isEqualTo(crate);
+            assertThat(countsAs.get("fraction").decimalValue()).isEqualByComparingTo("0.5");
+            for (Role role : Role.values()) {
+                JsonNode listed = byName(loggedIn(colleague(role)).get(CONTAINERS), "Half crate");
+                assertThat(listed.get("countsAs").get("fraction").decimalValue()).as(role.name())
+                        .isEqualByComparingTo("0.5");
+            }
+            assertThat(byName(adminBrowser.get(CONTAINERS), "Crate").get("countsAs").isNull()).isTrue();
+        }
+
+        @Test
+        void adminCreatesAContainerThatCountsAsAFractionOfAnother() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+
+            HttpResponse<String> created =
+                    adminBrowser.post(CONTAINERS, countingJson("Quarter crate", "LOW_CRATE", 400, crate, "0.25"));
+
+            assertThat(created.statusCode()).isEqualTo(201);
+            assertThat(json.readTree(created.body()).get("countsAs").get("fraction").decimalValue())
+                    .isEqualByComparingTo("0.25");
+        }
+
+        @Test
+        void changingWithoutCountsAsClearsIt() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+            adminBrowser.put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, crate, "0.5"));
+
+            HttpResponse<String> changed = adminBrowser.put(path(halfCrate), containerJson("Half crate", "LOW_CRATE", 650));
+
+            assertThat(changed.statusCode()).isEqualTo(200);
+            assertThat(byName(adminBrowser.get(CONTAINERS), "Half crate").get("countsAs").isNull()).isTrue();
+        }
+
+        @Test
+        void containerCannotCountAsItself() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+
+            assertThat(adminBrowser.put(path(crate), countingJson("Crate", "CRATE", 1800, crate, "1")).statusCode())
+                    .isEqualTo(400);
+        }
+
+        @Test
+        void zeroNegativeOrMissingFractionIsRejected() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+
+            for (String fraction : new String[] {"0", "-0.5", "0.0001", "100", "null"}) {
+                assertThat(adminBrowser
+                                .put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, crate, fraction))
+                                .statusCode())
+                        .as(fraction)
+                        .isEqualTo(400);
+            }
+            assertThat(byName(adminBrowser.get(CONTAINERS), "Half crate").get("countsAs").isNull()).isTrue();
+        }
+
+        @Test
+        void containerCountedAsMustNotCountAsAThirdContainer() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+            String quarterCrate = create("Quarter crate", "LOW_CRATE", 400);
+            adminBrowser.put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, crate, "0.5"));
+
+            HttpResponse<String> twoLevels = adminBrowser.put(
+                    path(quarterCrate), countingJson("Quarter crate", "LOW_CRATE", 400, halfCrate, "0.5"));
+
+            assertThat(twoLevels.statusCode()).isEqualTo(400);
+        }
+
+        @Test
+        void containerThatOthersCountAsCannotItselfCountAsAnother() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+            String pallet = create("Pallet", "CRATE", 9000);
+            adminBrowser.put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, crate, "0.5"));
+
+            HttpResponse<String> twoLevels =
+                    adminBrowser.put(path(crate), countingJson("Crate", "CRATE", 1800, pallet, "0.1"));
+
+            assertThat(twoLevels.statusCode()).isEqualTo(400);
+        }
+
+        @Test
+        void containerInAnotherOrganisationCannotBeCountedAs() throws Exception {
+            BrowserSession otherAdmin = loggedIn(testUsers.create("Other Admin", Role.ADMIN));
+            String othersCrate = json.readTree(otherAdmin
+                            .post(CONTAINERS, containerJson("Crate", "CRATE", 1800))
+                            .body())
+                    .get("id")
+                    .asString();
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+
+            HttpResponse<String> changed =
+                    adminBrowser.put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, othersCrate, "0.5"));
+
+            assertThat(changed.statusCode()).isEqualTo(404);
+        }
+
+        @Test
+        void kitchenAndGardenerWithoutAdminCannotSetIt() throws Exception {
+            String crate = create("Crate", "CRATE", 1800);
+            String halfCrate = create("Half crate", "LOW_CRATE", 650);
+            String body = countingJson("Half crate", "LOW_CRATE", 650, crate, "0.5");
+
+            assertThat(loggedIn(colleague(Role.KITCHEN)).put(path(halfCrate), body).statusCode())
+                    .isEqualTo(403);
+            assertThat(loggedIn(colleague(Role.GARDENER)).put(path(halfCrate), body).statusCode())
+                    .isEqualTo(403);
+            assertThat(byName(adminBrowser.get(CONTAINERS), "Half crate").get("countsAs").isNull()).isTrue();
+        }
+
+        private JsonNode byName(HttpResponse<String> list, String name) throws Exception {
+            for (JsonNode container : json.readTree(list.body())) {
+                if (container.get("name").asString().equals(name)) {
+                    return container;
+                }
+            }
+            throw new AssertionError("No container called " + name);
+        }
+    }
+
     /** AC6 and US-AU-04: only ADMIN changes containers, every role reads them. */
     @Nested
     class Roles {
@@ -322,6 +458,11 @@ class ContainerIntegrationTests {
 
     private static String path(String id) {
         return CONTAINERS + "/" + id;
+    }
+
+    private static String countingJson(String name, String icon, int tareGrams, String countsAsId, String fraction) {
+        return "{\"name\":\"" + name + "\",\"icon\":\"" + icon + "\",\"tareGrams\":" + tareGrams
+                + ",\"countsAs\":{\"containerId\":\"" + countsAsId + "\",\"fraction\":" + fraction + "}}";
     }
 
     private static String containerJson(String name, String icon, int tareGrams) {

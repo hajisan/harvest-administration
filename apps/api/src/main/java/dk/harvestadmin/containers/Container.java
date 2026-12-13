@@ -1,12 +1,15 @@
 package dk.harvestadmin.containers;
 
+import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -14,6 +17,10 @@ import java.util.UUID;
  * unit of quantity in the harvest plan and orders (docs/design/data-model.md, D5).
  *
  * <p>Changing the tare does not change old weighings: a weighing stores the tare it was weighed with.
+ *
+ * <p>A container can count as a fraction of another container (D9), which converts order lines to
+ * the harvest plan's container. Whether the other container exists and points at no third one
+ * depends on other rows, so {@link ContainerService} checks it.
  */
 @Entity
 @Table(name = "container")
@@ -37,6 +44,12 @@ public class Container extends OrganisationOwnedEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "counts_as_container_id")
+    private UUID countsAsContainerId;
+
+    @Column(name = "counts_as_fraction")
+    private BigDecimal countsAsFraction;
+
     protected Container() {
         // For JPA.
     }
@@ -51,6 +64,18 @@ public class Container extends OrganisationOwnedEntity {
         name = validName(newName);
         icon = Objects.requireNonNull(newIcon, "A container needs an icon");
         tareGrams = validTare(newTareGrams);
+    }
+
+    /**
+     * Sets the container it counts as a fraction of, or clears it with {@code null}. A container
+     * cannot count as itself.
+     */
+    void countAs(CountsAs countsAs) {
+        if (countsAs != null && countsAs.containerId().equals(getId())) {
+            throw new InvalidValueException("A container cannot count as itself");
+        }
+        countsAsContainerId = countsAs == null ? null : countsAs.containerId();
+        countsAsFraction = countsAs == null ? null : countsAs.fraction();
     }
 
     /** The name as it is stored, or an exception if it is missing or too long. */
@@ -83,5 +108,12 @@ public class Container extends OrganisationOwnedEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    /** The container it counts as a fraction of, if any. */
+    public Optional<CountsAs> getCountsAs() {
+        return countsAsContainerId == null
+                ? Optional.empty()
+                : Optional.of(new CountsAs(countsAsContainerId, countsAsFraction));
     }
 }
