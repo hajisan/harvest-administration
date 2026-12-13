@@ -6,11 +6,18 @@ import { Icon } from './Icon'
 export interface SelectOption {
   value: string
   label: string
+  /** Shown on the button instead of the label when chosen: "Alle" for "Alle kategorier". */
+  short?: string
   disabled?: boolean
 }
 
 interface Props {
   label: string
+  /**
+   * A filter over a list has no visible label, so it takes one row (Menu in the design system):
+   * the label is then the select's accessible name only.
+   */
+  labelHidden?: boolean
   name?: string
   value: string
   options: readonly SelectOption[]
@@ -24,7 +31,16 @@ interface Props {
  * system, the list is the phone's own: a native select lies invisibly over the button, so iPad and
  * iPhone open their wheel and screen readers meet an ordinary select (decided in #112).
  */
-export function SelectButton({ label, name, value, options, onChange, hint, error }: Props) {
+export function SelectButton({
+  label,
+  labelHidden = false,
+  name,
+  value,
+  options,
+  onChange,
+  hint,
+  error,
+}: Props) {
   const id = useId()
   const chosen = options.find((option) => option.value === value)
   const hintId = `${id}-hint`
@@ -32,16 +48,17 @@ export function SelectButton({ label, name, value, options, onChange, hint, erro
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ')
   return (
     <div className="hv-field">
-      <label htmlFor={id}>{label}</label>
+      {!labelHidden && <label htmlFor={id}>{label}</label>}
       <span className="hv-menu-wrap app-select">
         <span className="hv-menu-btn" aria-hidden="true">
-          <span>{chosen?.label ?? ''}</span>
+          <span>{chosen?.short ?? chosen?.label ?? ''}</span>
           <Icon icon={ChevronDown} />
         </span>
         <select
           id={id}
           name={name}
           value={value}
+          aria-label={labelHidden ? label : undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
           onChange={(event) => onChange(event.target.value)}

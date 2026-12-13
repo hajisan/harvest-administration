@@ -79,6 +79,23 @@ describe('SelectButton', () => {
     expect(container.querySelector('.hv-menu-btn')).toHaveTextContent('Rodfrugter')
   })
 
+  it('as a filter, has no visible label and shows the short text of the chosen value', () => {
+    const { container } = render(
+      <SelectButton
+        label="Kategori"
+        labelHidden
+        value=""
+        options={[{ value: '', label: 'Alle kategorier', short: 'Alle' }]}
+        onChange={vi.fn()}
+      />,
+    )
+
+    expect(container.querySelector('label')).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Kategori' })).toHaveValue('')
+    expect(container.querySelector('.hv-menu-btn')).toHaveTextContent('Alle')
+    expect(screen.getByRole('option')).toHaveTextContent('Alle kategorier')
+  })
+
   it('tells what to choose under the field', () => {
     render(
       <SelectButton

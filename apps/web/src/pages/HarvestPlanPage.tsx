@@ -47,6 +47,7 @@ import { ListDetail } from '../ui/ListDetail'
 import { ListGroup, ListRow } from '../ui/ListRow'
 import { Loading } from '../ui/Loading'
 import { PageHeader, WeekContext } from '../ui/PageHeader'
+import { SelectButton } from '../ui/SelectButton'
 import { StatusBadge } from '../ui/StatusBadge'
 import { useIsPhone } from '../shell/useIsPhone'
 import { useToast } from '../ui/toastContext'
@@ -86,6 +87,9 @@ interface ChangeFailure {
   offline: boolean
 }
 
+/** The category filter's value for all categories. */
+const ALL_CATEGORIES = ''
+
 /** A stepper tap is sent after this pause, so tapping 1 → 5 is one request (US-HL-02). */
 const STEPPER_PAUSE_MS = 500
 
@@ -93,7 +97,8 @@ const STEPPER_PAUSE_MS = 500
  * The week's harvest plan (US-HL-01, US-HL-02). It opens on the current week, and the arrows go to
  * the weeks before and after. A week without a plan offers to create it as a copy of the week
  * before. In an open week the gardener sets each crop's status, quantity and note, which are saved
- * at once, and adds and removes crops. A closed week is read-only.
+ * at once, and adds and removes crops. A closed week is read-only. The list can be narrowed to one
+ * category, so the gardener walks one section of the field at a time (US-HL-03).
  */
 export function HarvestPlanPage({
   api = defaultHarvestPlansApi,
@@ -116,6 +121,8 @@ export function HarvestPlanPage({
   const [changeFailure, setChangeFailure] = useState<ChangeFailure | null>(null)
   const [creating, setCreating] = useState(false)
   const [chosen, setChosen] = useState<Chosen>(NOTHING)
+  // Kept across weeks, so the gardener can walk the same section of the field the week after.
+  const [categoryId, setCategoryId] = useState(ALL_CATEGORIES)
 
   const failed = useCallback(
     (reason: HarvestPlansFailure, show: (reason: HarvestPlansFailure) => void) => {
@@ -350,6 +357,8 @@ export function HarvestPlanPage({
           lastWeekPlan={lastWeek?.plan ?? (lastWeek ? null : undefined)}
           previousWeek={previous.week}
           chosen={chosen}
+          categoryId={categoryId}
+          onCategory={setCategoryId}
           onChoose={(choice) => {
             setChangeFailure(null)
             setChosen(choice)
@@ -428,6 +437,9 @@ interface PlanListProps {
   lastWeekPlan: HarvestPlan | null | undefined
   previousWeek: number
   chosen: Chosen
+  /** The category the list is narrowed to, or `ALL_CATEGORIES`. */
+  categoryId: string
+  onCategory(categoryId: string): void
   onChoose(chosen: Chosen): void
   onAdd(): void
   api: HarvestPlansApi
@@ -439,13 +451,18 @@ interface PlanListProps {
   onRemoveFailed(reason: HarvestPlansFailure): void
 }
 
-/** The plan's crops by category, and the chosen crop, or the view to add one, next to them. */
+/**
+ * The plan's crops by category, and the chosen crop, or the view to add one, next to them. A filter
+ * over the list narrows it to one category (US-HL-03).
+ */
 function PlanList({
   plan,
   master,
   lastWeekPlan,
   previousWeek,
   chosen,
+  categoryId,
+  onCategory,
   onChoose,
   onAdd,
   ...actions
@@ -466,6 +483,22 @@ function PlanList({
       }))
       .filter((group) => group.items.length > 0)
   }, [plan, master])
+
+  // A category without crops this week, e.g. after moving to another week, shows them all.
+  const filter = groups.some((group) => group.category.id === categoryId)
+    ? categoryId
+    : ALL_CATEGORIES
+  const shownGroups =
+    filter === ALL_CATEGORIES ? groups : groups.filter((group) => group.category.id === filter)
+
+  function chooseCategory(next: string) {
+    onCategory(next)
+    // A crop outside the category closes, which also sends the stepper's waiting change (AC2).
+    const open = chosen.kind === 'item' ? plan.items.find((item) => item.id === chosen.id) : null
+    if (open && next !== ALL_CATEGORIES && master.crops.get(open.cropId)?.categoryId !== next) {
+      onChoose(NOTHING)
+    }
+  }
 
   if (plan.items.length === 0 && chosen.kind !== 'add') {
     return (
@@ -530,9 +563,29 @@ function PlanList({
   return (
     <ListDetail
       listLabel="Afgrøder"
+      listTop={
+        groups.length > 1 && (
+          <div className="app-list-top">
+            <SelectButton
+              label="Kategori"
+              labelHidden
+              value={filter}
+              options={[
+                { value: ALL_CATEGORIES, label: 'Alle kategorier', short: 'Alle' },
+                ...groups.map(({ category, items }) => ({
+                  value: category.id,
+                  label: `${category.name} (${items.length})`,
+                  short: category.name,
+                })),
+              ]}
+              onChange={chooseCategory}
+            />
+          </div>
+        )
+      }
       list={
         <ul className="hv-list">
-          {groups.map(({ category, items }) => [
+          {shownGroups.map(({ category, items }) => [
             <ListGroup key={category.id} label={category.name} count={items.length} />,
             ...items.map((item) => {
               const crop = master.crops.get(item.cropId)

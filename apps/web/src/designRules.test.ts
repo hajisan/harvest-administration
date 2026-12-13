@@ -59,4 +59,30 @@ describe('design rules in apps/web/src', () => {
     })
     expect(offenders).toEqual([])
   })
+
+  // Safari on iPhone zooms in on a field under 16 px when it gets focus, and the gardener then has
+  // to zoom out again in the field (US-HL-03 AC1).
+  it('gives form fields at least 16 px, so an iPhone does not zoom in on them', () => {
+    const fieldRules = cssRules().filter(({ selector }) => FORM_FIELD.test(selector))
+    expect(fieldRules.map(({ selector }) => selector)).toEqual(
+      expect.arrayContaining(['.hv-input,\n.hv-select', '.app-select select']),
+    )
+    const tooSmall = fieldRules.filter(({ body }) =>
+      [...body.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].some(([, size]) => Number(size) < 16),
+    )
+    expect(tooSmall).toEqual([])
+  })
 })
+
+const FORM_FIELD = /(?:^|[\s,>+~])(?:input|select|textarea)\b|\.hv-input\b|\.hv-select\b/
+
+/** The innermost rules of every CSS file: selector and declarations, also inside media queries. */
+function cssRules(): { file: string; selector: string; body: string }[] {
+  return Object.entries(sources)
+    .filter(([path]) => path.endsWith('.css'))
+    .flatMap(([file, text]) =>
+      [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+        ([, selector, body]) => ({ file, selector: selector.trim(), body }),
+      ),
+    )
+}
