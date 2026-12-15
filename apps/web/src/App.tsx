@@ -118,6 +118,7 @@ export default function App({
                 paths.weighing,
                 <WeighingPage
                   api={weighingsApi}
+                  harvestApi={todaysHarvestApi}
                   cropsApi={cropsApi}
                   customersApi={customersApi}
                   containersApi={containersApi}

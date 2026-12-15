@@ -877,6 +877,94 @@ button.hv-row {
   }
 }
 
+/* Vejning's list (US-VE-04): the customer and «Vejet 2 af 3» on line 2, the time before a weighing. */
+/* Two classes, so the flex row wins over the one-line `.hv-row-sub` further down. */
+.hv-row-sub.app-weigh-row-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-weigh-row-sub .hv-badge {
+  flex: 0 0 auto;
+}
+
+.app-weigh-time {
+  flex: 0 0 auto;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Vejet i dag» gathers what is done: a tick in the status colour before the label. */
+.app-list-group-done .app-list-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-list-group-done .hv-icon {
+  color: var(--success);
+}
+
+.app-weigh-close-line {
+  align-self: flex-start;
+}
+
+.app-weighing-sheet .hv-history {
+  flex: 0 0 auto;
+}
+
+/* Dialog (Dialog in the design system): icon and text side by side, the buttons under them. */
+.app-dialog {
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+}
+
+.app-dialog-body {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.app-dialog-text,
+.app-dialog-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.app-dialog-details p {
+  color: var(--on-surface-variant);
+}
+
+.app-dialog-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+@media (max-width: 699px) {
+  .app-dialog {
+    width: 100%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+  }
+
+  .app-dialog .hv-sheet-actions .hv-btn {
+    flex: 1;
+  }
+}
+
 /* The weighing sheet on a phone (WeighingSheet in the design system): compact, keys of 48 px. */
 .app-weighing-sheet {
   max-width: none;

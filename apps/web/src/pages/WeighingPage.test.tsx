@@ -1,13 +1,19 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser } from '../auth/authApi'
 import type { ContainersApi } from '../containers/containersApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
 import type { CustomersApi } from '../customers/customersApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
+import type {
+  LineFailure,
+  LineWeighingInput,
+  ToWeighLine,
+  TodaysHarvestApi,
+} from '../todaysharvest/todaysHarvestApi'
 import type {
   Weighing,
   WeighingInput,
@@ -74,6 +80,7 @@ const containersApi: ContainersApi = {
     value: [
       { id: 'crate', name: 'Kasse', icon: 'CRATE' as const, tareGrams: 900 },
       { id: 'tub', name: 'Kondibøtte', icon: 'TUB' as const, tareGrams: 130 },
+      { id: 'half-crate', name: 'Halv kasse', icon: 'LOW_CRATE' as const, tareGrams: 500 },
     ],
   })),
   create: vi.fn(),
@@ -117,21 +124,159 @@ function fakeWeighingsApi(
   return { api, register }
 }
 
-function renderWeighing(api: WeighingsApi) {
-  render(
-    <MemoryRouter initialEntries={['/vejning']}>
-      <App
-        authApi={authApi}
-        cropsApi={cropsApi}
-        customersApi={customersApi}
-        containersApi={containersApi}
-        organisationApi={organisationApi}
-        weighingsApi={api}
-        weighingToday={TODAY}
-      />
-    </MemoryRouter>,
+const TARE: Record<string, number> = { tub: 130, crate: 900, 'half-crate': 500 }
+
+/** A weighing as the API answers it, priced or missing a price. */
+function weighingOf(
+  input: { cropId: string; customerId: string } & Omit<LineWeighingInput, 'weighedOn'>,
+  id: string,
+  pricePerKg?: number,
+): Weighing {
+  const tare = input.containerId ? TARE[input.containerId] : 0
+  const netGrams = input.grossGrams - tare * (input.containerCount ?? 0)
+  return {
+    id,
+    cropId: input.cropId,
+    customerId: input.customerId,
+    weighedOn: TODAY,
+    ...(input.containerId ? { containerId: input.containerId } : {}),
+    containerCount: input.containerCount ?? 0,
+    tareGramsEach: tare,
+    grossGrams: input.grossGrams,
+    netGrams,
+    ...(pricePerKg ? { pricePerKg } : {}),
+    priceStatus: pricePerKg ? 'PRICED' : 'MISSING',
+    amount: pricePerKg ? (netGrams * pricePerKg) / 1000 : 0,
+    createdAt: `${TODAY}T09:41:00Z`,
+  }
+}
+
+/** A harvested line, nothing weighed on it yet. */
+function harvested(
+  id: string,
+  customerId: string,
+  cropId: string,
+  containerCount: number,
+  containerId: string,
+  extra: Partial<ToWeighLine> = {},
+): ToWeighLine {
+  return {
+    id,
+    customerId,
+    cropId,
+    deliveryDate: TODAY,
+    containerCount,
+    containerId,
+    state: 'NOT_WEIGHED',
+    weighed: { numerator: 0, denominator: 1 },
+    closed: false,
+    weighings: [],
+    ...extra,
+  }
+}
+
+/** "Halv kasse" counts as ½ "Kasse", as the API converts it (D9). */
+function inOrdered(count: number, containerId: string | undefined, ordered: string): number {
+  if (containerId === ordered) return count
+  if (containerId === 'half-crate' && ordered === 'crate') return count / 2
+  return 0
+}
+
+/**
+ * Answers like the API: a weighing on a line adds what is weighed in the ordered container, and the
+ * line is weighed when it reaches the order. Closing a line with weighings weighs it.
+ */
+function fakeHarvestApi(options: { lines?: ToWeighLine[]; failure?: LineFailure } = {}) {
+  const lines = new Map((options.lines ?? []).map((line) => [line.id, line]))
+  const weighLine = vi.fn(async (lineId: string, input: LineWeighingInput) => {
+    if (options.failure) return { ok: false as const, reason: options.failure }
+    const line = lines.get(lineId) as ToWeighLine
+    const weighing = weighingOf(
+      { ...input, cropId: line.cropId, customerId: line.customerId },
+      `line-weighing-${weighLine.mock.calls.length}`,
+    )
+    const weighed =
+      line.weighed.numerator / line.weighed.denominator +
+      inOrdered(input.containerCount ?? 0, input.containerId, line.containerId)
+    const after: ToWeighLine = {
+      ...line,
+      state: weighed >= line.containerCount ? 'WEIGHED' : 'PARTLY_WEIGHED',
+      weighed: { numerator: weighed * 2, denominator: 2 },
+      weighings: [
+        ...line.weighings,
+        {
+          id: weighing.id,
+          ...(input.containerId ? { containerId: input.containerId } : {}),
+          containerCount: input.containerCount ?? 0,
+          netGrams: weighing.netGrams,
+          createdAt: weighing.createdAt,
+        },
+      ],
+    }
+    lines.set(lineId, after)
+    return { ok: true as const, value: { weighing, line: after } }
+  })
+  const setClosed = vi.fn(async (lineId: string, closed: boolean) => {
+    if (options.failure) return { ok: false as const, reason: options.failure }
+    const line = lines.get(lineId) as ToWeighLine
+    const after: ToWeighLine = {
+      ...line,
+      closed,
+      state: closed ? 'WEIGHED' : 'PARTLY_WEIGHED',
+    }
+    lines.set(lineId, after)
+    return { ok: true as const, value: after }
+  })
+  const toWeigh = vi.fn(async () => ({
+    ok: true as const,
+    value: [...lines.values()].filter((line) => line.state !== 'WEIGHED'),
+  }))
+  const api: TodaysHarvestApi = {
+    onDay: vi.fn(async (day: string) => ({ ok: true as const, value: { day, lines: [] } })),
+    setHarvested: vi.fn(),
+    toWeigh,
+    weighLine,
+    setClosed,
+  }
+  return { api, weighLine, setClosed, toWeigh }
+}
+
+function renderWeighing(api: WeighingsApi, harvestApi: TodaysHarvestApi = fakeHarvestApi().api) {
+  // A data router as in the app, so leaving Vejning can be stopped (US-VE-04 AC3).
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <App
+            authApi={authApi}
+            cropsApi={cropsApi}
+            customersApi={customersApi}
+            containersApi={containersApi}
+            organisationApi={organisationApi}
+            weighingsApi={api}
+            weighingToday={TODAY}
+            todaysHarvestApi={harvestApi}
+            todaysHarvestToday={TODAY}
+          />
+        ),
+      },
+    ],
+    { initialEntries: ['/vejning'] },
+  )
+  render(<RouterProvider router={router} />)
+}
+
+function onPhone() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
   )
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 /** "Tilføj", "Ny vejning uden bestilling", the crop and the customer, then "Start vejning". */
 async function startDirectWeighing(cropName: string, customerName: string) {
@@ -374,5 +519,323 @@ describe('register a weighing with container tare (US-VE-01)', () => {
     expect(row).toHaveTextContent('Restaurant A')
     expect(row).toHaveTextContent('2.350 g')
     expect(api.onDay).toHaveBeenCalledWith(TODAY)
+  })
+})
+
+/** Spinat for Restaurant A as 3 × kasse and grønkål for the farm shop as 2 × kondibøtte, both harvested. */
+function harvestedToday() {
+  return [
+    harvested('a-spinach', 'restaurant-a', 'spinach', 3, 'crate'),
+    harvested('shop-kale', 'farm-shop', 'kale', 2, 'tub'),
+  ]
+}
+
+function notWeighedList() {
+  return screen.getByRole('list', { name: 'Ikke vejet' })
+}
+
+/** Waits until the page has read today's lines and weighings. */
+async function listsLoaded() {
+  await screen.findByRole('list', { name: 'Ikke vejet' })
+}
+
+function weighedTodayList() {
+  return screen.getByRole('list', { name: 'Vejet i dag' })
+}
+
+describe('weigh what was harvested today (US-VE-04)', () => {
+  it('AC1: the harvested lines are listed per customer, and a line is weighed with its customer and crop filled in', async () => {
+    const harvest = fakeHarvestApi({ lines: harvestedToday() })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    await listsLoaded()
+
+    const spinach = within(notWeighedList()).getByRole('listitem', { name: 'Spinat' })
+    expect(spinach).toHaveTextContent('Restaurant A')
+    expect(spinach).toHaveTextContent('3 × kasse')
+    const kale = within(notWeighedList()).getByRole('listitem', { name: 'Grønkål' })
+    expect(kale).toHaveTextContent('Gårdbutik')
+    expect(kale).toHaveTextContent('2 × kondibøtte')
+    expect(harvest.toWeigh).toHaveBeenCalledWith(TODAY)
+
+    // The first line is open on an iPad, with the ordered container first and «Bestilt».
+    const line = screen.getByRole('region', { name: 'Spinat' })
+    expect(within(line).getByText('Til Restaurant A, bestilt 3 × kasse')).toBeInTheDocument()
+    const containers = within(line).getAllByRole('radio')
+    expect(containers[0]).toHaveAccessibleName(/Kasse/)
+    expect(containers[0]).toHaveTextContent('Bestilt')
+    expect(containers[0]).toHaveAttribute('aria-checked', 'true')
+    expect(within(line).getByRole('group', { name: 'Antal på vægten' })).toHaveTextContent(
+      'Bestilt 3',
+    )
+
+    await typeOnKeypad('7000')
+    await saveTo('Restaurant A')
+
+    expect(harvest.weighLine).toHaveBeenCalledWith('a-spinach', {
+      containerId: 'crate',
+      containerCount: 3,
+      grossGrams: 7000,
+    })
+    expect(
+      await screen.findByText('4.300 g spinat til Restaurant A er gemt, mangler pris'),
+    ).toBeInTheDocument()
+  })
+
+  it('AC1: the list is filtered on one customer', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Gårdbutik, 1 ikke vejet' }))
+
+    expect(
+      within(notWeighedList()).queryByRole('listitem', { name: 'Spinat' }),
+    ).not.toBeInTheDocument()
+    expect(within(notWeighedList()).getByRole('listitem', { name: 'Grønkål' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Grønkål' })).toBeInTheDocument()
+  })
+
+  it('AC2: 2 of 3 crates weighed keeps the line on the list as partly weighed, and the line stays open with what is left', async () => {
+    const harvest = fakeHarvestApi({ lines: harvestedToday() })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Færre' }))
+    await typeOnKeypad('4000')
+    await saveTo('Restaurant A')
+
+    expect(harvest.weighLine).toHaveBeenCalledWith('a-spinach', {
+      containerId: 'crate',
+      containerCount: 2,
+      grossGrams: 4000,
+    })
+    const row = await within(notWeighedList()).findByRole('listitem', { name: 'Spinat' })
+    expect(row).toHaveTextContent('Vejet 2 af 3')
+    const line = screen.getByRole('region', { name: 'Spinat' })
+    expect(within(line).getByText('Vejet tidligere i dag')).toBeInTheDocument()
+    expect(within(line).getByText('2 × kasse')).toBeInTheDocument()
+    const count = within(line).getByRole('group', { name: 'Antal på vægten' })
+    expect(count).toHaveTextContent('Bestilt 3, vejet 2')
+    expect(within(count).getByRole('status')).toHaveTextContent('1')
+  })
+
+  it('AC2: the last crate weighed as two half crates weighs the line, and it moves to «Vejet i dag» (AC4)', async () => {
+    const partly = harvested('a-spinach', 'restaurant-a', 'spinach', 3, 'crate', {
+      state: 'PARTLY_WEIGHED',
+      weighed: { numerator: 2, denominator: 1 },
+    })
+    const harvest = fakeHarvestApi({ lines: [partly] })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    const line = await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(within(line).getByRole('radio', { name: /Halv kasse/ }))
+    await userEvent.click(within(line).getByRole('button', { name: 'Flere' }))
+    await typeOnKeypad('2000')
+    await saveTo('Restaurant A')
+
+    expect(harvest.weighLine).toHaveBeenCalledWith('a-spinach', {
+      containerId: 'half-crate',
+      containerCount: 2,
+      grossGrams: 2000,
+    })
+    expect(
+      await within(weighedTodayList()).findByRole('listitem', { name: 'Spinat' }),
+    ).toHaveTextContent('2 × halv kasse')
+    expect(
+      within(notWeighedList()).queryByRole('listitem', { name: 'Spinat' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(notWeighedList()).getByText('Ingen høstede varer venter på vejning.'),
+    ).toBeInTheDocument()
+  })
+
+  it('AC4: weighed and not weighed are grouped apart and told apart by colour, not only by text', async () => {
+    const lines = [
+      harvested('a-spinach', 'restaurant-a', 'spinach', 3, 'crate', {
+        state: 'PARTLY_WEIGHED',
+        weighed: { numerator: 1, denominator: 2 },
+      }),
+    ]
+    const earlier = weighingOf(
+      {
+        cropId: 'kale',
+        customerId: 'farm-shop',
+        containerId: 'tub',
+        containerCount: 2,
+        grossGrams: 2600,
+      },
+      'earlier',
+    )
+    renderWeighing(fakeWeighingsApi({ earlier: [earlier] }).api, fakeHarvestApi({ lines }).api)
+    await listsLoaded()
+
+    const partly = within(notWeighedList()).getByRole('listitem', { name: 'Spinat' })
+    const badge = within(partly).getByText('Vejet ½ af 3')
+    expect(badge.closest('.hv-badge')).toHaveClass('hv-badge-warn')
+
+    const done = weighedTodayList()
+    const heading = within(done).getByText('Vejet i dag').closest('.hv-list-group')
+    expect(heading).toHaveClass('app-list-group-done')
+    expect(heading?.querySelector('svg')).not.toBeNull()
+    const row = within(done).getByRole('listitem', { name: 'Grønkål' })
+    expect(row).toHaveTextContent('10.41')
+    expect(row).toHaveTextContent('2 × kondibøtte')
+    expect(row).toHaveTextContent('2.340 g')
+  })
+
+  it('a partly weighed line is closed with «Afslut linjen», and «Fortryd» opens it again', async () => {
+    const partly = harvested('a-spinach', 'restaurant-a', 'spinach', 3, 'crate', {
+      state: 'PARTLY_WEIGHED',
+      weighed: { numerator: 2, denominator: 1 },
+      weighings: [
+        {
+          id: 'w1',
+          containerId: 'crate',
+          containerCount: 2,
+          netGrams: 2200,
+          createdAt: `${TODAY}T07:42:00Z`,
+        },
+      ],
+    })
+    const harvest = fakeHarvestApi({ lines: [partly] })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    const line = await screen.findByRole('region', { name: 'Spinat' })
+    expect(within(line).getByText('08.42')).toBeInTheDocument()
+
+    await userEvent.click(within(line).getByRole('button', { name: 'Afslut linjen' }))
+
+    expect(harvest.setClosed).toHaveBeenCalledWith('a-spinach', true)
+    expect(
+      await screen.findByText('Linjen med spinat til Restaurant A er afsluttet'),
+    ).toBeInTheDocument()
+    expect(
+      within(notWeighedList()).queryByRole('listitem', { name: 'Spinat' }),
+    ).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fortryd' }))
+
+    expect(harvest.setClosed).toHaveBeenLastCalledWith('a-spinach', false)
+    expect(
+      await within(notWeighedList()).findByRole('listitem', { name: 'Spinat' }),
+    ).toHaveTextContent('Vejet 2 af 3')
+  })
+
+  it('a line with nothing weighed has no «Afslut linjen»', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api)
+
+    const line = await screen.findByRole('region', { name: 'Spinat' })
+    expect(within(line).queryByRole('button', { name: 'Afslut linjen' })).not.toBeInTheDocument()
+  })
+
+  it('a line the kitchen has cancelled is read again and the message says so', async () => {
+    const harvest = fakeHarvestApi({ lines: harvestedToday(), failure: 'not-found' })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await typeOnKeypad('5000')
+    await saveTo('Restaurant A')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Vejningen er ikke gemt. Køkkenet har annulleret bestillingen, så den er fjernet fra listen.',
+    )
+    expect(harvest.toWeigh).toHaveBeenCalledTimes(2)
+  })
+
+  it('on a phone a line opens as a sheet, which closes when the weighing is saved', async () => {
+    onPhone()
+    const harvest = fakeHarvestApi({ lines: harvestedToday() })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    await listsLoaded()
+
+    await userEvent.click(within(notWeighedList()).getByRole('button', { name: /Grønkål/ }))
+    const sheet = screen.getByRole('dialog', { name: /Grønkål/ })
+    expect(within(sheet).getByText('Til Gårdbutik, bestilt 2 × kondibøtte')).toBeInTheDocument()
+
+    await typeOnKeypad('1000')
+    await saveTo('Gårdbutik')
+
+    expect(harvest.weighLine).toHaveBeenCalledWith('shop-kale', {
+      containerId: 'tub',
+      containerCount: 2,
+      grossGrams: 1000,
+    })
+    expect(
+      await screen.findByText('740 g grønkål til Gårdbutik er gemt, mangler pris'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('AC3: leaving with harvested lines not weighed shows a warning, and «Vej færdigt» stays', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Dagens høst' }))
+
+    const warning = screen.getByRole('alertdialog', { name: '2 høstede varer er ikke vejet' })
+    expect(warning).toHaveTextContent('Spinat, Restaurant A')
+    expect(warning).toHaveTextContent('Grønkål, Gårdbutik')
+    expect(warning).toHaveTextContent('De bliver på listen, til de er vejet.')
+    expect(within(warning).getByRole('button', { name: 'Vej færdigt' })).toHaveFocus()
+
+    await userEvent.click(within(warning).getByRole('button', { name: 'Vej færdigt' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Vejning', level: 1 })).toBeInTheDocument()
+  })
+
+  it('AC3: «Forlad Vejning» leaves for the page that was chosen', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Dagens høst' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Forlad Vejning' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Dagens høst', level: 1 }),
+    ).toBeInTheDocument()
+  })
+
+  it('AC3: Esc chooses «Vej færdigt»', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Dagens høst' }))
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Vejning', level: 1 })).toBeInTheDocument()
+  })
+
+  it('AC3: with everything weighed the page is left without a warning', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: [] }).api)
+    await screen.findByText('Ingen høstede varer venter på vejning.')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Dagens høst' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Dagens høst', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('AC3: logging out is never stopped by the warning', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Profil: Test Gardener' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Log ud' }))
+
+    expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('AC3: a session that ends is never stopped by the warning', async () => {
+    const harvest = fakeHarvestApi({ lines: harvestedToday(), failure: 'session-ended' })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    await screen.findByRole('region', { name: 'Spinat' })
+
+    await typeOnKeypad('5000')
+    await saveTo('Restaurant A')
+
+    expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 })

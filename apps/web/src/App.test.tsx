@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
+import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import type { AuthApi, CurrentUser, LoginResult, Role } from './auth/authApi'
@@ -34,12 +35,14 @@ function fakeAuthApi(overrides: Partial<AuthApi> = {}): AuthApi {
   }
 }
 
+/** A data router with one route for the whole app, as in `main.tsx`. */
+function renderInRouter(path: string, element: ReactNode) {
+  const router = createMemoryRouter([{ path: '*', element }], { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
+}
+
 function renderAt(path: string, authApi: AuthApi) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App authApi={authApi} />
-    </MemoryRouter>,
-  )
+  renderInRouter(path, <App authApi={authApi} />)
 }
 
 /** "Log ud" is in the profile menu behind the user's initials (US-AU-05 AC1). */
@@ -241,8 +244,9 @@ const exampleOrganisationApi: OrganisationApi = {
 }
 
 function renderAs(user: CurrentUser, path: string) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
+  renderInRouter(
+    path,
+    <>
       <App
         authApi={fakeAuthApi({ currentUser: vi.fn(async () => user) })}
         usersApi={emptyUsersApi}
@@ -254,7 +258,7 @@ function renderAs(user: CurrentUser, path: string) {
         weighingsApi={emptyWeighingsApi}
       />
       <CurrentPath />
-    </MemoryRouter>,
+    </>,
   )
 }
 

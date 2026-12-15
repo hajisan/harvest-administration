@@ -137,6 +137,9 @@ function fakeApi(
       },
     })),
     setHarvested,
+    toWeigh: vi.fn(),
+    weighLine: vi.fn(),
+    setClosed: vi.fn(),
   }
   return { api, setHarvested }
 }
@@ -273,6 +276,19 @@ describe('mark today’s harvest per customer (US-DH-01)', () => {
     expect(spinach).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Spinat til Restaurant A er ikke markeret som høstet. Der er ingen forbindelse.',
+    )
+  })
+
+  it('US-VE-04: a line with weighings stays harvested, and the message says it is weighed', async () => {
+    onPhone()
+    renderPage(fakeApi({ failure: 'day-closed' }).api)
+
+    const kale = await screen.findByRole('checkbox', { name: 'Grønkål til Restaurant A høstet' })
+    await userEvent.click(kale)
+
+    expect(kale).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Grønkål til Restaurant A er stadig markeret som høstet. Der er vejet på den under Vejning.',
     )
   })
 

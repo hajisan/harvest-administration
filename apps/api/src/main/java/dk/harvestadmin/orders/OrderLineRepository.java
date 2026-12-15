@@ -5,7 +5,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 /** Order lines that are not marked deleted, in one organisation (ADR-0005). */
@@ -55,4 +57,15 @@ interface OrderLineRepository extends JpaRepository<OrderLine, UUID> {
             where l.id = :id and l.organisationId = :organisationId and l.deletedAt is null
             """)
     Optional<OrderLine> findInOrganisation(UUID organisationId, UUID id);
+
+    /**
+     * A line that is not marked deleted, in the organisation, locked until the transaction ends, so
+     * weighing a line and undoing its harvested mark cannot pass each other (US-VE-04).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from OrderLine l
+            where l.id = :id and l.organisationId = :organisationId and l.deletedAt is null
+            """)
+    Optional<OrderLine> lockInOrganisation(UUID organisationId, UUID id);
 }

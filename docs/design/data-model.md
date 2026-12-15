@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention), and 2026-12-15 with the weighing source and the rounding from US-IM-01. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention), and 2026-12-15 with the weighing source and the rounding from US-IM-01, and with weighing against an order line and closing a line from US-VE-04. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -15,6 +15,7 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 | D7 | When are two crops the same? | Name and variety together are unique per organisation, regardless of letter case. A missing variety counts as empty. "Kale, Red Russian" is stored as name "Kale" and variety "Red Russian", so "Kale, Nero di Toscana" can exist next to it. Archived crops keep their name. |
 | D8 | What must a crop have? | A name and a category. Plant family is optional, and so are the expected weeks, but the weeks come in pairs: both or neither. A crop can be saved without containers. The spreadsheet data has neither plant families nor containers, so the import (US-IM-01) must be able to create crops without them. |
 | D9 | How is "left to order" counted across containers? | A container can point at another container with a fraction, e.g. "Half crate" counts as 1/2 "Crate". The fraction is stored exactly as numerator and denominator, so 3 × 1/3 "Crate" is exactly 1 "Crate" (decided 2026-12-13). What is left is the plan's quantity minus the week's order lines converted to the plan's container. A line in a container that cannot be converted is not subtracted (US-BE-01). |
+| D10 | How is a harvested line weighed? | A weighing in Vejning can point at the order line it weighs and gets the line's crop, customer and day. What is weighed is the weighings' containers converted to the ordered container as in D9, so 2 × "Half crate" counts as 1 "Crate". A weighing without a container, or in a container that cannot be converted, counts no containers, but the line is partly weighed. The gardener can close a partly weighed line when less was harvested than ordered, and undo it (decided 2026-12-15, US-VE-04). |
 
 ## Rules the diagram cannot show
 
@@ -23,6 +24,7 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or containers do not change old weighings (US-VE-01 AC10 and AC11). Exception: weighings with a missing price get the price when one is created for their date.
 - **Net weight:** `gross_grams - container_count * tare_grams_each`, with `CHECK (net_grams > 0)`.
 - **Amount:** net weight in kg × the weighing's price per kg, rounded to øre (half up) on each weighing. Totals and statement lines add up the rounded amounts, so a line always adds up to its weighings and the statement to its lines (BR-06, decided 2026-12-15).
+- **Weighing against an order line:** `weighing.order_line_id` is set when the weighing is made on a harvested line in Vejning and null for a direct registration and for an imported weighing. Only a line that is harvested, not closed and for today or yesterday can be weighed (409 otherwise). The weighing gets the line's crop, customer and delivery date. A line with weighings cannot be marked not harvested (409). A closed line counts as weighed. Only a line with weighings can be closed, and closing is undone by reopening it (`closed_at` and `closed_by` cleared). What happens to the weighings when a kitchen changes or cancels a line after it is harvested is not decided: today the line's state is worked out again from the new quantity, and a weighing on a cancelled line stays and counts.
 - **Weighing source:** `SCALE` for a weighing registered in Vejning, `SPREADSHEET` for one imported from the farm's spreadsheet (US-IM-01). An imported weighing is one day cell of a week sheet: no container, gross equal to net, and the price typed on its row, or `MISSING` if the row has none or 0. `UNIQUE (organisation_id, customer_id, crop_id, weighed_on) WHERE source = 'SPREADSHEET'`, so running the import again finds the weighing instead of creating another. The rule that a weighing is dated today or yesterday only applies in Vejning.
 - **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
 - **History:** every change to a weighing writes a row to `weighing_revision` in the same transaction. Weighings are soft-deleted.
@@ -189,7 +191,8 @@ erDiagram
         uuid entered_by FK
         timestamptz harvested_at "nullable"
         uuid harvested_by FK "nullable"
-        timestamptz closed_at "nullable, weighed in full"
+        timestamptz closed_at "nullable, closed by the gardener"
+        uuid closed_by FK "nullable"
     }
     weighing {
         uuid id PK
@@ -272,17 +275,18 @@ erDiagram
 
 ## Order line states
 
-The state is not stored as a column. It is derived from `harvested_at`, `closed_at` and what has been weighed against the line (number of containers).
+The state is not stored as a column. It is derived from `harvested_at`, `closed_at` and what has been weighed against the line, as a number of the ordered container (D10).
 
 ```mermaid
 stateDiagram-v2
     [*] --> Ordered : kitchen orders
     Ordered --> Harvested : gardener marks harvested
-    Harvested --> Ordered : undo
+    Harvested --> Ordered : undo, only without weighings
     Harvested --> PartlyWeighed : weighing, less than ordered
     Harvested --> Weighed : weighing, all or more than ordered
     PartlyWeighed --> Weighed : the rest is weighed
     PartlyWeighed --> Weighed : gardener closes the line (less harvested than ordered)
+    Weighed --> PartlyWeighed : gardener reopens a closed line
     Weighed --> PartlyWeighed : a weighing is deleted
     Ordered --> [*] : order deleted
     Weighed --> [*]

@@ -23,6 +23,18 @@ const MONTHS = [
   'dec.',
 ]
 
+/** Danish time, where the farm is, so a weighing shows the time on the scale's wall clock. */
+const clockFormat = new Intl.DateTimeFormat('da-DK', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Copenhagen',
+})
+
+/** "10.41": the time of a moment from the API, e.g. when a weighing was saved. */
+export function timeLabel(instant: string): string {
+  return clockFormat.format(new Date(instant))
+}
+
 /** A day given as a `Day` or an ISO date from the API. */
 export type DayInput = Day | string
 

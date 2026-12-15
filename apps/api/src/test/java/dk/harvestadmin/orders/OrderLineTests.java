@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The rules an order line keeps about its own values (US-BE-01). */
+/** The rules an order line keeps about its own values (US-BE-01, US-DH-01, US-VE-04). */
 class OrderLineTests {
 
     private static final UUID CRATE = UUID.randomUUID();
@@ -89,6 +89,19 @@ class OrderLineTests {
 
         assertThat(line.getHarvestedBy()).isEqualTo(first);
         assertThat(line.getHarvestedAt()).isEqualTo(firstAt);
+    }
+
+    /** US-VE-04: closing a partly weighed line, and undoing it. */
+    @Test
+    void closingALineCanBeUndoneAndClosingTwiceChangesNothing() {
+        OrderLine line = line(new Quantity(3, CRATE), null);
+
+        line.setClosed(true, UUID.randomUUID(), Instant.parse("2030-07-31T09:00:00Z"));
+        line.setClosed(true, UUID.randomUUID(), Instant.parse("2030-07-31T09:05:00Z"));
+        assertThat(line.isClosed()).isTrue();
+
+        line.setClosed(false, UUID.randomUUID(), Instant.parse("2030-07-31T09:10:00Z"));
+        assertThat(line.isClosed()).isFalse();
     }
 
     private static OrderLine line(Quantity quantity, String note) {

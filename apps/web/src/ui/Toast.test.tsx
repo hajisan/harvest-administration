@@ -20,7 +20,34 @@ function renderWithToast(message = 'Kasse er gemt') {
   )
 }
 
+function CloseButton({ onUndo }: { onUndo(): void }) {
+  const showToast = useToast()
+  return (
+    <button
+      type="button"
+      onClick={() => showToast('Spinat er afsluttet', { label: 'Fortryd', onSelect: onUndo })}
+    >
+      Afslut
+    </button>
+  )
+}
+
 describe('Toast', () => {
+  it('offers «Fortryd» when the action can be undone, and closes when it is chosen', () => {
+    const undo = vi.fn()
+    render(
+      <ToastProvider>
+        <CloseButton onUndo={undo} />
+      </ToastProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Afslut' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fortryd' }))
+
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   beforeEach(() => {
     vi.useFakeTimers()
   })

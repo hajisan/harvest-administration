@@ -48,6 +48,7 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Ugens dage inden for en måned | «7–13. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Ugens dage over et månedsskifte | «30. nov. – 6. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Periode over nytår | «Vinter 2026/27» | `yearsLabel` |
+| Klokkeslæt (dansk tid) | «10.41» | `timeLabel` |
 
 - **Midterprikken bruges ikke som skilletegn nogen steder.** Brug komma, eller sæt tingene hver for sig. En test i `apps/web/src/designRules.test.ts` fejler, hvis tegnet findes i `apps/web/src`.
 - Sidehoveder om én dag (Dagens høst, Vejning): datoen «Tir. 8. dec.» og ugen som et lille, dæmpet mærke ved siden af («Uge 50»), uden tegn imellem.

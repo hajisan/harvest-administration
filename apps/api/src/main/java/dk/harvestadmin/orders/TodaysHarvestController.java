@@ -9,18 +9,25 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Today's harvest (US-DH-01). Only {@code GARDENER} reads the day's orders and marks them harvested. */
+/**
+ * Today's harvest (US-DH-01) and weighing it (US-VE-04). Only {@code GARDENER} reads the day's
+ * orders, marks them harvested and weighs them.
+ */
 @RestController
 @RequestMapping("/api/v1/todays-harvest")
 @Tag(name = "Today's harvest")
@@ -65,12 +72,83 @@ class TodaysHarvestController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The line is not for today or yesterday.",
+            description = "The line is not for today or yesterday, or it has weighings and cannot be marked not"
+                    + " harvested.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     TodaysHarvestLineResponse setHarvested(
             @AuthenticationPrincipal AuthenticatedUser gardener,
             @PathVariable UUID lineId,
             @Valid @RequestBody HarvestedRequest request) {
         return TodaysHarvestLineResponse.from(service.setHarvested(gardener, lineId, request.harvested()));
+    }
+
+    @GetMapping("/to-weigh")
+    @Operation(
+            operationId = "getLinesToWeigh",
+            summary = "The day's harvested order lines that are not weighed in full",
+            description = "Each line with how much of the ordered container is weighed and the weighings made on"
+                    + " it. Lines not harvested, and lines weighed in full or closed, are left out.")
+    @ApiResponse(responseCode = "200", description = "OK.")
+    @ApiResponse(responseCode = "403", description = "Not a gardener.", content = @Content)
+    List<ToWeighLineResponse> toWeigh(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @Parameter(description = "The day on the device, e.g. 2026-12-08.") @RequestParam LocalDate day) {
+        return service.toWeigh(gardener, day).stream().map(ToWeighLineResponse::from).toList();
+    }
+
+    @PostMapping("/lines/{lineId}/weighings")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(
+            operationId = "weighLine",
+            summary = "Register a weighing on a harvested order line",
+            description = "The weighing gets the line's crop, customer and day. The tare and the price per kg valid"
+                    + " on the day are copied onto it, as for a weighing without an order.")
+    @ApiResponse(responseCode = "201", description = "Registered. The weighing and the line as it is now.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, or the net weight is not above 0 g.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such order line or container in the organisation, or the line has been cancelled.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The line is not harvested, is closed, or is not for today or yesterday.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    LineWeighingResponse weigh(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID lineId,
+            @Valid @RequestBody LineWeighingRequest request) {
+        return LineWeighingResponse.from(service.weigh(
+                gardener, lineId, request.containerId(), request.containerCount(), request.grossGrams()));
+    }
+
+    @PutMapping("/lines/{lineId}/closed")
+    @Operation(
+            operationId = "setClosed",
+            summary = "Close a partly weighed order line, or reopen it",
+            description = "A closed line counts as weighed although less was weighed than ordered, e.g. when less"
+                    + " was harvested. Only a line with weighings can be closed.")
+    @ApiResponse(responseCode = "200", description = "Saved. The line as it is now.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The field is missing.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such order line in the organisation, or it has been cancelled.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The line has no weighings, or it is not for today or yesterday.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    ToWeighLineResponse setClosed(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID lineId,
+            @Valid @RequestBody ClosedRequest request) {
+        return ToWeighLineResponse.from(service.setClosed(gardener, lineId, request.closed()));
     }
 }

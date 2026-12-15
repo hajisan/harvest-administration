@@ -62,6 +62,12 @@ class OrderLine extends OrganisationOwnedEntity {
     @Column(name = "harvested_by")
     private UUID harvestedBy;
 
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "closed_by")
+    private UUID closedBy;
+
     protected OrderLine() {
         // For JPA.
     }
@@ -113,6 +119,21 @@ class OrderLine extends OrganisationOwnedEntity {
         } else if (harvestedAt == null) {
             harvestedBy = Objects.requireNonNull(userId);
             harvestedAt = Objects.requireNonNull(at);
+        }
+    }
+
+    /**
+     * Closes the line, so it counts as weighed although less was weighed than ordered, or reopens it
+     * (US-VE-04). Closing a closed line keeps who closed it first, so a request sent twice changes
+     * nothing. The service checks that the line has weighings.
+     */
+    void setClosed(boolean closed, UUID userId, Instant at) {
+        if (!closed) {
+            closedAt = null;
+            closedBy = null;
+        } else if (closedAt == null) {
+            closedBy = Objects.requireNonNull(userId);
+            closedAt = Objects.requireNonNull(at);
         }
     }
 
@@ -178,5 +199,9 @@ class OrderLine extends OrganisationOwnedEntity {
     /** Who marked the line harvested, or {@code null} when it is not. */
     UUID getHarvestedBy() {
         return harvestedBy;
+    }
+
+    boolean isClosed() {
+        return closedAt != null;
     }
 }

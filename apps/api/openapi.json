@@ -98,6 +98,16 @@
         "required" : [ "roles" ],
         "type" : "object"
       },
+      "ClosedRequest" : {
+        "properties" : {
+          "closed" : {
+            "description" : "True closes the line, so it counts as weighed. False reopens it.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "closed" ],
+        "type" : "object"
+      },
       "ContainerCountsAs" : {
         "description" : "The container this one counts as a fraction of (US-BE-01 AC14).",
         "properties" : {
@@ -618,6 +628,46 @@
         "required" : [ "harvested" ],
         "type" : "object"
       },
+      "LineWeighingRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers on the scale. Sent together with containerId, or neither.",
+            "example" : 2,
+            "format" : "int32",
+            "maximum" : 99,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container on the scale. Missing when weighed without one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grossGrams" : {
+            "description" : "What the scale shows, containers included.",
+            "example" : 4750,
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "grossGrams" ],
+        "type" : "object"
+      },
+      "LineWeighingResponse" : {
+        "properties" : {
+          "line" : {
+            "$ref" : "#/components/schemas/ToWeighLineResponse",
+            "description" : "WEIGHED when the line is weighed in full."
+          },
+          "weighing" : {
+            "$ref" : "#/components/schemas/WeighingResponse"
+          }
+        },
+        "required" : [ "line", "weighing" ],
+        "type" : "object"
+      },
       "LinkCustomerRequest" : {
         "properties" : {
           "customerId" : {
@@ -1025,6 +1075,63 @@
         "required" : [ "endsOn", "fromWeek", "id", "name", "spansNewYear", "startsOn", "toWeek", "year" ],
         "type" : "object"
       },
+      "ToWeighLineResponse" : {
+        "properties" : {
+          "closed" : {
+            "description" : "Closed by the gardener with less weighed than ordered.",
+            "type" : "boolean"
+          },
+          "containerCount" : {
+            "description" : "The ordered number.",
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The ordered container.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "The order line.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "The kitchen's note. Missing when there is none.",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "NOT_WEIGHED", "PARTLY_WEIGHED", "WEIGHED" ],
+            "type" : "string"
+          },
+          "weighed" : {
+            "$ref" : "#/components/schemas/WeighedCountResponse",
+            "description" : "How many of the ordered container are weighed, exact. Weighings in other containers are converted where the containers count as each other, the rest count 0."
+          },
+          "weighings" : {
+            "description" : "The weighings made on the line, the oldest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/WeighingOnLineResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "closed", "containerCount", "containerId", "cropId", "customerId", "deliveryDate", "id", "state", "weighed", "weighings" ],
+        "type" : "object"
+      },
       "TodaysHarvestLineResponse" : {
         "properties" : {
           "containerCount" : {
@@ -1129,6 +1236,53 @@
           }
         },
         "required" : [ "active", "email", "id", "mustChangePassword", "name", "roles" ],
+        "type" : "object"
+      },
+      "WeighedCountResponse" : {
+        "properties" : {
+          "denominator" : {
+            "description" : "Always above 0. The fraction is reduced.",
+            "example" : 1,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "numerator" : {
+            "example" : 2,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "denominator", "numerator" ],
+        "type" : "object"
+      },
+      "WeighingOnLineResponse" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "0 when weighed without a container.",
+            "example" : 2,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container on the scale. Missing when weighed without one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 2350,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "containerCount", "createdAt", "id", "netGrams" ],
         "type" : "object"
       },
       "WeighingRequest" : {
@@ -3379,6 +3533,81 @@
         "tags" : [ "Today's harvest" ]
       }
     },
+    "/api/v1/todays-harvest/lines/{lineId}/closed" : {
+      "put" : {
+        "description" : "A closed line counts as weighed although less was weighed than ordered, e.g. when less was harvested. Only a line with weighings can be closed.",
+        "operationId" : "setClosed",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClosedRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ToWeighLineResponse"
+                }
+              }
+            },
+            "description" : "Saved. The line as it is now."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The field is missing."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such order line in the organisation, or it has been cancelled."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The line has no weighings, or it is not for today or yesterday."
+          }
+        },
+        "summary" : "Close a partly weighed order line, or reopen it",
+        "tags" : [ "Today's harvest" ]
+      }
+    },
     "/api/v1/todays-harvest/lines/{lineId}/harvested" : {
       "put" : {
         "description" : "The mark stores no quantity: what is weighed is what is invoiced. Only lines for today or yesterday can be marked.",
@@ -3447,10 +3676,124 @@
                 }
               }
             },
-            "description" : "The line is not for today or yesterday."
+            "description" : "The line is not for today or yesterday, or it has weighings and cannot be marked not harvested."
           }
         },
         "summary" : "Mark an order line harvested, or undo the mark",
+        "tags" : [ "Today's harvest" ]
+      }
+    },
+    "/api/v1/todays-harvest/lines/{lineId}/weighings" : {
+      "post" : {
+        "description" : "The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order.",
+        "operationId" : "weighLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LineWeighingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineWeighingResponse"
+                }
+              }
+            },
+            "description" : "Registered. The weighing and the line as it is now."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or the net weight is not above 0 g."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such order line or container in the organisation, or the line has been cancelled."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The line is not harvested, is closed, or is not for today or yesterday."
+          }
+        },
+        "summary" : "Register a weighing on a harvested order line",
+        "tags" : [ "Today's harvest" ]
+      }
+    },
+    "/api/v1/todays-harvest/to-weigh" : {
+      "get" : {
+        "description" : "Each line with how much of the ordered container is weighed and the weighings made on it. Lines not harvested, and lines weighed in full or closed, are left out.",
+        "operationId" : "getLinesToWeigh",
+        "parameters" : [ {
+          "description" : "The day on the device, e.g. 2026-12-08.",
+          "in" : "query",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ToWeighLineResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener."
+          }
+        },
+        "summary" : "The day's harvested order lines that are not weighed in full",
         "tags" : [ "Today's harvest" ]
       }
     },

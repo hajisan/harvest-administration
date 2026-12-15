@@ -1,6 +1,7 @@
 package dk.harvestadmin.weighing;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,4 +42,12 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
               and w.weighedOn between :from and :to
             """)
     List<Weighing> findFromSpreadsheetBetween(UUID organisationId, LocalDate from, LocalDate to);
+
+    /** The weighings made against the order lines, the oldest first (ADR-0005). */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId and w.orderLineId in :orderLineIds
+            order by w.createdAt, w.id
+            """)
+    List<Weighing> findOnOrderLines(UUID organisationId, Collection<UUID> orderLineIds);
 }
