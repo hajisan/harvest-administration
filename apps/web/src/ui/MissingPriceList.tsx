@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useId } from 'react'
+import type { TaggedCustomer } from '../customers/tagColours'
 import { CustomerLetter } from './CustomerTag'
 import { Icon } from './Icon'
 import { Popover } from './Popover'
@@ -8,7 +9,7 @@ import { Popover } from './Popover'
 export interface MissingPriceItem {
   key: string
   title: string
-  weighings: { key: string; customerName: string; text: string }[]
+  weighings: { key: string; customer: TaggedCustomer | undefined; text: string }[]
 }
 
 interface Props {
@@ -50,7 +51,7 @@ export function MissingPriceList({ items, anchor, isPhone, onChoose, onClose }: 
               <span key={weighing.key} className="app-missing-line">
                 {/* The name is in the text, so the disc is only for the eye. */}
                 <span aria-hidden="true">
-                  <CustomerLetter name={weighing.customerName} />
+                  <CustomerLetter customer={weighing.customer} />
                 </span>
                 {weighing.text}
               </span>

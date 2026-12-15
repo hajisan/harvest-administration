@@ -452,6 +452,11 @@
             "maxLength" : 60,
             "minLength" : 0,
             "type" : "string"
+          },
+          "tagColour" : {
+            "description" : "The tag's colour, which no other active customer may have. Without it, a new customer gets the first free colour and a changed one keeps its own.",
+            "enum" : [ "BLAABAER", "KOBBER", "HINDBAER", "FJORD", "LYNG", "MULD", "HIMMEL", "SOLSIKKE" ],
+            "type" : "string"
           }
         },
         "required" : [ "invoiced", "name" ],
@@ -473,9 +478,14 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "tagColour" : {
+            "description" : "The colour of the customer's tag, unique among active customers.",
+            "enum" : [ "BLAABAER", "KOBBER", "HINDBAER", "FJORD", "LYNG", "MULD", "HIMMEL", "SOLSIKKE" ],
+            "type" : "string"
           }
         },
-        "required" : [ "archived", "id", "invoiced", "name" ],
+        "required" : [ "archived", "id", "invoiced", "name", "tagColour" ],
         "type" : "object"
       },
       "CustomerTotalsResponse" : {
@@ -2509,7 +2519,7 @@
                 }
               }
             },
-            "description" : "A customer with this name already exists."
+            "description" : "A customer with this name already exists, another active customer has the colour, or the organisation already has eight active customers."
           }
         },
         "summary" : "Create a customer",
@@ -2583,10 +2593,10 @@
                 }
               }
             },
-            "description" : "Another customer has this name."
+            "description" : "Another customer has this name, or another active customer has the colour."
           }
         },
-        "summary" : "Change a customer's name and whether it is invoiced",
+        "summary" : "Change a customer's name, whether it is invoiced, and the colour of its tag",
         "tags" : [ "Customers" ]
       }
     },
@@ -2637,6 +2647,7 @@
     },
     "/api/v1/customers/{id}/restore" : {
       "post" : {
+        "description" : "It keeps its tag colour if no active customer has taken it, else it gets the first free one.",
         "operationId" : "restore",
         "parameters" : [ {
           "in" : "path",
@@ -2673,6 +2684,16 @@
               }
             },
             "description" : "No such customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The organisation already has eight active customers."
           }
         },
         "summary" : "Make an archived customer available again",

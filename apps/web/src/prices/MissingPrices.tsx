@@ -4,7 +4,7 @@ import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
 import { cropLabel } from '../crops/cropText'
 import type { Crop, CropsApi } from '../crops/cropsApi'
-import type { CustomersApi } from '../customers/customersApi'
+import type { Customer, CustomersApi } from '../customers/customersApi'
 import { useIsPhone } from '../shell/useIsPhone'
 import { Banner, FailureBanner } from '../ui/Banner'
 import { MissingPriceList, type MissingPriceItem } from '../ui/MissingPriceList'
@@ -39,7 +39,7 @@ interface Props {
 interface Loaded {
   missing: MissingPriceCrop[]
   crops: Map<string, Crop>
-  customers: Map<string, string>
+  customers: Map<string, Customer>
 }
 
 /**
@@ -82,7 +82,7 @@ export function MissingPrices({
         setLoaded({
           missing: missing.value,
           crops: new Map(crops.value.map((crop) => [crop.id, crop])),
-          customers: new Map(customers.value.map((customer) => [customer.id, customer.name])),
+          customers: new Map(customers.value.map((customer) => [customer.id, customer])),
         })
         setFailure(null)
         return
@@ -135,10 +135,11 @@ export function MissingPrices({
           key: group.cropId,
           title: `${crop ? cropLabel(crop) : '–'}, ${weighingsCount(group.weighings.length)}`,
           weighings: group.weighings.map((weighing) => {
-            const customerName = loaded.customers.get(weighing.customerId) ?? '–'
+            const customer = loaded.customers.get(weighing.customerId)
+            const customerName = customer?.name ?? '–'
             return {
               key: weighing.id,
-              customerName,
+              customer,
               text: aboutWeighing(customerName, weighing.weighedOn, weighing.netGrams, current),
             }
           }),
@@ -199,7 +200,7 @@ export function MissingPrices({
           key={oldest.id}
           weighing={{ ...oldest, cropId: chosen.cropId }}
           crop={chosenCrop}
-          customerName={loaded.customers.get(oldest.customerId) ?? '–'}
+          customerName={loaded.customers.get(oldest.customerId)?.name ?? '–'}
           current={current}
           anchor={anchor}
           isPhone={isPhone}

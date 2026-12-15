@@ -312,6 +312,243 @@ class CustomerIntegrationTests {
         }
     }
 
+    /** US-MD-07: each active customer has its own tag colour from the palette of eight (BR-14). */
+    @Nested
+    class TagColours {
+
+        /** AC1: the administrator chooses the colour when creating and when changing a customer. */
+        @Test
+        void adminChoosesTagColourOnCreateAndChange() throws Exception {
+            HttpResponse<String> created =
+                    adminBrowser.post(CUSTOMERS, customerJson("Restaurant A", true, "FJORD"));
+            assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+            assertThat(colour(json.readTree(created.body()))).isEqualTo("FJORD");
+            String id = json.readTree(created.body()).get("id").asString();
+
+            HttpResponse<String> changed = adminBrowser.put(path(id), customerJson("Restaurant A", true, "LYNG"));
+
+            assertThat(changed.statusCode()).isEqualTo(200);
+            assertThat(colour(json.readTree(adminBrowser.get(CUSTOMERS).body()).get(0))).isEqualTo("LYNG");
+        }
+
+        /** AC1: every role reads the colour, because the tag is shown everywhere the customer is. */
+        @Test
+        void everyRoleReadsTheTagColour() throws Exception {
+            createWithColour("Restaurant A", true, "MULD");
+
+            for (Role role : Role.values()) {
+                JsonNode list = json.readTree(loggedIn(colleague(role)).get(CUSTOMERS).body());
+                assertThat(colour(list.get(0))).as(role.name()).isEqualTo("MULD");
+            }
+        }
+
+        @Test
+        void changeWithoutColourKeepsTheCustomersOwn() throws Exception {
+            String id = createWithColour("Restaurant A", true, "HIMMEL");
+
+            HttpResponse<String> changed = adminBrowser.put(path(id), customerJson("Restaurant C", true));
+
+            assertThat(colour(json.readTree(changed.body()))).isEqualTo("HIMMEL");
+        }
+
+        @Test
+        void unknownColourIsRejected() throws Exception {
+            assertThat(adminBrowser.post(CUSTOMERS, customerJson("Restaurant A", true, "GREEN")).statusCode())
+                    .isEqualTo(400);
+            assertThat(json.readTree(adminBrowser.get(ALL_CUSTOMERS).body())).isEmpty();
+        }
+
+        /** AC2: without a chosen colour, the first one in palette order that no active customer has. */
+        @Test
+        void customerWithoutColourGetsFirstFreeColour() throws Exception {
+            createWithColour("Restaurant A", true, "BLAABAER");
+            createWithColour("Restaurant B", true, "HINDBAER");
+
+            HttpResponse<String> created = adminBrowser.post(CUSTOMERS, customerJson("Farm shop", false));
+
+            assertThat(colour(json.readTree(created.body()))).isEqualTo("KOBBER");
+        }
+
+        /** AC2: an archived customer does not occupy its colour. */
+        @Test
+        void archivedCustomersColourIsFreeForANewCustomer() throws Exception {
+            String archived = createWithColour("Restaurant A", true, "BLAABAER");
+            adminBrowser.post(path(archived) + "/archive", "");
+
+            assertThat(colour(json.readTree(adminBrowser.post(CUSTOMERS, customerJson("Restaurant B", true)).body())))
+                    .isEqualTo("BLAABAER");
+            assertThat(adminBrowser.post(CUSTOMERS, customerJson("Farm shop", false, "BLAABAER")).statusCode())
+                    .isEqualTo(409);
+        }
+
+        /** AC3: a colour another active customer has is rejected with a clear message. */
+        @Test
+        void takenColourIsRejectedWithConflict() throws Exception {
+            createWithColour("Restaurant A", true, "KOBBER");
+            String restaurantB = createWithColour("Restaurant B", true, "FJORD");
+
+            HttpResponse<String> newOne = adminBrowser.post(CUSTOMERS, customerJson("Farm shop", false, "KOBBER"));
+            HttpResponse<String> changed = adminBrowser.put(path(restaurantB), customerJson("Restaurant B", true, "KOBBER"));
+
+            assertThat(newOne.statusCode()).isEqualTo(409);
+            assertThat(detail(newOne)).isEqualTo(CustomerService.COLOUR_TAKEN);
+            assertThat(changed.statusCode()).isEqualTo(409);
+            assertThat(detail(changed)).isEqualTo(CustomerService.COLOUR_TAKEN);
+            assertThat(colour(json.readTree(adminBrowser.get(CUSTOMERS).body()).get(1))).isEqualTo("FJORD");
+        }
+
+        @Test
+        void customerMayKeepItsOwnColourWhenChanged() throws Exception {
+            String id = createWithColour("Restaurant A", true, "KOBBER");
+
+            assertThat(adminBrowser.put(path(id), customerJson("Restaurant A", false, "KOBBER")).statusCode())
+                    .isEqualTo(200);
+        }
+
+        /** AC4: eight active customers take every colour, so a ninth is rejected. */
+        @Test
+        void ninthActiveCustomerIsRejected() throws Exception {
+            createEightActiveCustomers();
+
+            HttpResponse<String> ninth = adminBrowser.post(CUSTOMERS, customerJson("Restaurant 9", true));
+            HttpResponse<String> ninthWithColour =
+                    adminBrowser.post(CUSTOMERS, customerJson("Restaurant 10", true, "SOLSIKKE"));
+
+            assertThat(ninth.statusCode()).isEqualTo(409);
+            assertThat(detail(ninth)).isEqualTo(CustomerService.TOO_MANY_ACTIVE);
+            assertThat(ninthWithColour.statusCode()).isEqualTo(409);
+            assertThat(detail(ninthWithColour)).isEqualTo(CustomerService.TOO_MANY_ACTIVE);
+            assertThat(json.readTree(adminBrowser.get(ALL_CUSTOMERS).body())).hasSize(8);
+        }
+
+        /** AC4: archiving one of eight makes room for a new customer. */
+        @Test
+        void archivingOneOfEightMakesRoomForANewCustomer() throws Exception {
+            List<String> eight = createEightActiveCustomers();
+            adminBrowser.post(path(eight.get(2)) + "/archive", "");
+
+            HttpResponse<String> created = adminBrowser.post(CUSTOMERS, customerJson("Restaurant 9", true));
+
+            assertThat(created.statusCode()).isEqualTo(201);
+            assertThat(colour(json.readTree(created.body()))).isEqualTo("HINDBAER");
+        }
+
+        /** Restoring: the customer keeps its colour while it is free. */
+        @Test
+        void restoredCustomerKeepsItsColourWhenFree() throws Exception {
+            String id = createWithColour("Restaurant A", true, "LYNG");
+            adminBrowser.post(path(id) + "/archive", "");
+
+            HttpResponse<String> restored = adminBrowser.post(path(id) + "/restore", "");
+
+            assertThat(colour(json.readTree(restored.body()))).isEqualTo("LYNG");
+        }
+
+        /** Restoring: another customer has taken the colour, so it gets the first free one. */
+        @Test
+        void restoredCustomerGetsFirstFreeColourWhenItsOwnIsTaken() throws Exception {
+            createWithColour("Restaurant B", true, "BLAABAER");
+            String id = createWithColour("Restaurant A", true, "LYNG");
+            adminBrowser.post(path(id) + "/archive", "");
+            createWithColour("Farm shop", false, "LYNG");
+
+            HttpResponse<String> restored = adminBrowser.post(path(id) + "/restore", "");
+
+            assertThat(restored.statusCode()).isEqualTo(200);
+            assertThat(colour(json.readTree(restored.body()))).isEqualTo("KOBBER");
+        }
+
+        /** Restoring: with eight active customers there is no room, and the customer stays archived. */
+        @Test
+        void restoringWhenEightAreActiveIsRejected() throws Exception {
+            String archived = create("Restaurant 0", true);
+            adminBrowser.post(path(archived) + "/archive", "");
+            createEightActiveCustomers();
+
+            HttpResponse<String> restored = adminBrowser.post(path(archived) + "/restore", "");
+
+            assertThat(restored.statusCode()).isEqualTo(409);
+            assertThat(detail(restored)).isEqualTo(CustomerService.TOO_MANY_ACTIVE);
+            JsonNode all = json.readTree(adminBrowser.get(ALL_CUSTOMERS).body());
+            assertThat(all.get(0).get("archived").asBoolean()).isTrue();
+        }
+
+        /** AC5: only an administrator changes the tag. */
+        @Test
+        void kitchenCannotChangeTag() throws Exception {
+            assertCannotChangeTag(loggedIn(colleague(Role.KITCHEN)));
+        }
+
+        /** AC5: a gardener without the administrator role cannot either. */
+        @Test
+        void gardenerWithoutAdminCannotChangeTag() throws Exception {
+            assertCannotChangeTag(loggedIn(colleague(Role.GARDENER)));
+        }
+
+        /** AC5: a customer in another organisation is not found. */
+        @Test
+        void otherOrganisationsCustomerTagCannotBeChanged() throws Exception {
+            BrowserSession otherAdmin = loggedIn(testUsers.create("Other Admin", Role.ADMIN));
+            String othersId = json.readTree(otherAdmin
+                            .post(CUSTOMERS, customerJson("Other restaurant", true, "KOBBER"))
+                            .body())
+                    .get("id")
+                    .asString();
+
+            assertThat(adminBrowser.put(path(othersId), customerJson("Other restaurant", true, "FJORD")).statusCode())
+                    .isEqualTo(404);
+            assertThat(colour(json.readTree(otherAdmin.get(CUSTOMERS).body()).get(0))).isEqualTo("KOBBER");
+        }
+
+        /** AC5: another organisation's colours do not count when colours are given in mine. */
+        @Test
+        void otherOrganisationsColoursDoNotCount() throws Exception {
+            BrowserSession otherAdmin = loggedIn(testUsers.create("Other Admin", Role.ADMIN));
+            for (String colour : List.of("BLAABAER", "KOBBER", "HINDBAER")) {
+                otherAdmin.post(CUSTOMERS, customerJson("Other " + colour, true, colour));
+            }
+
+            HttpResponse<String> first = adminBrowser.post(CUSTOMERS, customerJson("Restaurant A", true));
+            HttpResponse<String> chosen = adminBrowser.post(CUSTOMERS, customerJson("Restaurant B", true, "KOBBER"));
+
+            assertThat(colour(json.readTree(first.body()))).isEqualTo("BLAABAER");
+            assertThat(chosen.statusCode()).isEqualTo(201);
+        }
+
+        private void assertCannotChangeTag(BrowserSession browser) throws Exception {
+            String id = createWithColour("Restaurant A", true, "FJORD");
+
+            assertThat(browser.put(path(id), customerJson("Restaurant A", true, "LYNG")).statusCode())
+                    .isEqualTo(403);
+            assertThat(browser.post(CUSTOMERS, customerJson("Restaurant B", true, "MULD")).statusCode())
+                    .isEqualTo(403);
+            assertThat(colour(json.readTree(adminBrowser.get(ALL_CUSTOMERS).body()).get(0))).isEqualTo("FJORD");
+            assertThat(json.readTree(adminBrowser.get(ALL_CUSTOMERS).body())).hasSize(1);
+        }
+
+        private List<String> createEightActiveCustomers() throws Exception {
+            List<String> ids = new ArrayList<>();
+            for (int number = 1; number <= 8; number++) {
+                ids.add(create("Restaurant " + number, true));
+            }
+            return ids;
+        }
+
+        private String createWithColour(String name, boolean invoiced, String colour) throws Exception {
+            HttpResponse<String> created = adminBrowser.post(CUSTOMERS, customerJson(name, invoiced, colour));
+            assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+            return json.readTree(created.body()).get("id").asString();
+        }
+
+        private String detail(HttpResponse<String> response) {
+            return json.readTree(response.body()).get("detail").asString();
+        }
+
+        private static String colour(JsonNode customer) {
+            return customer.get("tagColour").asString();
+        }
+    }
+
     private String create(String name, boolean invoiced) throws Exception {
         HttpResponse<String> created = adminBrowser.post(CUSTOMERS, customerJson(name, invoiced));
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
@@ -355,6 +592,10 @@ class CustomerIntegrationTests {
 
     private static String customerJson(String name, boolean invoiced) {
         return "{\"name\":\"" + name + "\",\"invoiced\":" + invoiced + "}";
+    }
+
+    private static String customerJson(String name, boolean invoiced, String tagColour) {
+        return "{\"name\":\"" + name + "\",\"invoiced\":" + invoiced + ",\"tagColour\":\"" + tagColour + "\"}";
     }
 
     private static String customerIdJson(String customerId) {

@@ -1,8 +1,10 @@
-import { customerLetter } from '../customers/customerText'
+import type { TagColour } from '../customers/tagColours'
+import { CustomerDisc } from './CustomerTag'
 
 export interface FilterCustomer {
   id: string
   name: string
+  tagColour: TagColour
   /** The number on the button, e.g. lines not harvested yet. */
   count: number
 }
@@ -18,8 +20,7 @@ interface Props {
 
 /**
  * Filters a list on one customer (CustomerFilter in the design system): «Alle» and one button per
- * customer with the letter disc and a number. Customers have no colour yet (US-MD-07), so the disc
- * is neutral.
+ * customer with the letter disc in the customer's colour and a number.
  */
 export function CustomerFilter({ customers, chosen, onChoose, countLabel }: Props) {
   return (
@@ -35,9 +36,7 @@ export function CustomerFilter({ customers, chosen, onChoose, countLabel }: Prop
           aria-label={countLabel(customer)}
           onClick={() => onChoose(customer.id)}
         >
-          <span className="hv-cust-letter app-disc-neutral" aria-hidden="true">
-            {customerLetter(customer.name)}
-          </span>
+          <CustomerDisc customer={customer} />
           {customer.count}
         </button>
       ))}

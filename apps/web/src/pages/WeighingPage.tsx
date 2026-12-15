@@ -178,7 +178,7 @@ export function WeighingPage({
     lines.forEach((line) => counts.set(line.customerId, (counts.get(line.customerId) ?? 0) + 1))
     return [...counts].flatMap(([id, count]) => {
       const customer = customers.get(id)
-      return customer ? [{ id, name: customer.name, count }] : []
+      return customer ? [{ id, name: customer.name, tagColour: customer.tagColour, count }] : []
     })
   }, [lines, customers])
   // A customer whose lines are all weighed leaves the filter, and the list shows everyone again.
@@ -390,13 +390,13 @@ export function WeighingPage({
                     <span className="hv-row-sub app-weigh-row-sub">
                       {line.state === 'PARTLY_WEIGHED' ? (
                         <>
-                          <CustomerLetter name={customerName(line.customerId)} />
+                          <CustomerLetter customer={customers.get(line.customerId)} />
                           <StatusBadge tone="warn" icon={Scale}>
                             {partlyWeighedText(line)}
                           </StatusBadge>
                         </>
                       ) : (
-                        <CustomerTag name={customerName(line.customerId)} />
+                        <CustomerTag customer={customers.get(line.customerId)} />
                       )}
                     </span>
                   }
@@ -425,7 +425,7 @@ export function WeighingPage({
                   title={nameOf(weighing.cropId)}
                   sub={
                     <span className="hv-row-sub app-weigh-row-sub">
-                      <CustomerLetter name={customerName(weighing.customerId)} />
+                      <CustomerLetter customer={customers.get(weighing.customerId)} />
                       {containersText(weighing.containerCount, weighing.containerId, containers)}
                       {weighing.priceStatus === 'MISSING' &&
                         (canSetPrices ? (
@@ -530,7 +530,7 @@ export function WeighingPage({
           <ul className="app-dialog-list">
             {lines.map((line) => (
               <li key={line.id}>
-                <CustomerLetter name={customerName(line.customerId)} />
+                <CustomerLetter customer={customers.get(line.customerId)} />
                 {nameOf(line.cropId)}, {customerName(line.customerId)}
               </li>
             ))}

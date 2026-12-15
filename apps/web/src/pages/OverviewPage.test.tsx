@@ -105,8 +105,20 @@ const customersApi: CustomersApi = {
   list: vi.fn(async () => ({
     ok: true as const,
     value: [
-      { id: 'restaurant-a', name: 'Restaurant A', invoiced: true, archived: false },
-      { id: 'restaurant-b', name: 'Restaurant B', invoiced: true, archived: false },
+      {
+        id: 'restaurant-a',
+        name: 'Restaurant A',
+        invoiced: true,
+        archived: false,
+        tagColour: 'BLAABAER' as const,
+      },
+      {
+        id: 'restaurant-b',
+        name: 'Restaurant B',
+        invoiced: true,
+        archived: false,
+        tagColour: 'KOBBER' as const,
+      },
     ],
   })),
   create: vi.fn(),
@@ -186,6 +198,14 @@ function card(name: string | RegExp) {
 }
 
 describe('Overblik (US-OV-01)', () => {
+  it("US-MD-07 AC1: each customer's tag has the customer's colour", async () => {
+    renderOverview()
+    await screen.findByText('1.480,00 kr.')
+
+    expect(card('Restaurant A').querySelector('.hv-cust')).toHaveClass('hv-cust-blaabaer')
+    expect(card('Restaurant B').querySelector('.hv-cust')).toHaveClass('hv-cust-kobber')
+  })
+
   it('AC1: shows kg and kr. per customer and in total for the running month', async () => {
     const { api } = renderOverview()
 

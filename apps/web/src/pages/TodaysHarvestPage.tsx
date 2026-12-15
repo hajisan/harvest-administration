@@ -18,6 +18,7 @@ import {
   type CustomersApi,
 } from '../customers/customersApi'
 import { customerLetter } from '../customers/customerText'
+import { tagClass } from '../customers/tagColours'
 import { todayIso } from '../prices/priceText'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
@@ -39,7 +40,7 @@ import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { CheckRow } from '../ui/CheckRow'
 import { CustomerFilter } from '../ui/CustomerFilter'
-import { CustomerTag } from '../ui/CustomerTag'
+import { CustomerDisc, CustomerTag } from '../ui/CustomerTag'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { LineHeader } from '../ui/LineHeader'
@@ -222,6 +223,7 @@ export function TodaysHarvestPage({
       customers={groups.map((group) => ({
         id: group.customer.id,
         name: group.customer.name,
+        tagColour: group.customer.tagColour,
         count: group.lines.length - group.harvested,
       }))}
       chosen={filter}
@@ -235,9 +237,7 @@ export function TodaysHarvestPage({
       <ul className="hv-list" key={group.customer.id} aria-label={group.customer.name}>
         <li className="hv-list-group app-harvest-group" role="presentation">
           <span className="app-harvest-group-name">
-            <span className="hv-cust-letter app-disc-neutral" aria-hidden="true">
-              {customerLetter(group.customer.name)}
-            </span>
+            <CustomerDisc customer={group.customer} />
             {group.customer.name}
           </span>
           <span>
@@ -318,7 +318,7 @@ export function TodaysHarvestPage({
             <LineDetail
               line={selected}
               crop={master.crops.get(selected.cropId)}
-              customer={customerOf(selected)?.name ?? '–'}
+              customer={customerOf(selected)}
               container={master.containers.get(selected.containerId)}
               ordered={orderedText(selected, master.containers)}
             />
@@ -338,7 +338,7 @@ export function TodaysHarvestPage({
                 total={group.lines.length}
               >
                 <span className="hv-progress-meta">
-                  <CustomerTag name={group.customer.name} />
+                  <CustomerTag customer={group.customer} />
                   <span>
                     {group.harvested} af {group.lines.length}
                   </span>
@@ -355,7 +355,7 @@ export function TodaysHarvestPage({
                 <span className="app-harvest-mark-text">
                   {selected.harvested ? 'Markér som ikke høstet' : 'Markér som høstet'}
                 </span>
-                <MarkCustomer name={customerOf(selected)?.name ?? '–'} />
+                <MarkCustomer customer={customerOf(selected)} />
               </Button>
             )}
           </section>
@@ -369,9 +369,11 @@ export function TodaysHarvestPage({
  * The customer on the mark button, as on the save button in Vejning (CustomerTag). The name is
  * shortened with "…" when the button text needs the room.
  */
-function MarkCustomer({ name }: { name: string }) {
+function MarkCustomer({ customer }: { customer: Customer | undefined }) {
+  const name = customer?.name ?? '–'
+  const colour = customer ? tagClass(customer.tagColour) : 'app-cust-neutral'
   return (
-    <span className="hv-cust app-cust-neutral app-harvest-mark-cust">
+    <span className={`hv-cust ${colour} app-harvest-mark-cust`}>
       <span className="hv-cust-letter" aria-hidden="true">
         {customerLetter(name)}
       </span>
@@ -403,19 +405,21 @@ function rowSub(line: HarvestLine, isPhone: boolean) {
 interface DetailProps {
   line: HarvestLine
   crop: Crop | undefined
-  customer: string
+  customer: Customer | undefined
   container: Container | undefined
   ordered: string
 }
 
 /** The chosen line on an iPad: what to harvest for whom, in which container, and the note. */
 function LineDetail({ line, crop, customer, container, ordered }: DetailProps) {
+  const name = customer?.name ?? '–'
   return (
     <section className="app-harvest-detail" aria-label="Valgt bestilling">
       <LineHeader
         title={crop ? cropLabel(crop) : '–'}
-        context={`Til ${customer}, bestilt ${ordered}`}
-        letter={customerLetter(customer)}
+        context={`Til ${name}, bestilt ${ordered}`}
+        letter={customerLetter(name)}
+        colour={customer?.tagColour}
       />
       {line.planStatus === 'LAST_TIME' && (
         <Banner tone="warn" icon={Hourglass}>
@@ -431,7 +435,7 @@ function LineDetail({ line, crop, customer, container, ordered }: DetailProps) {
         <div className="app-harvest-note-box">
           <Icon icon={MessageSquareText} />
           <div>
-            <b>Note fra {customer}</b>
+            <b>Note fra {name}</b>
             <p>{line.note}</p>
           </div>
         </div>

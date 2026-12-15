@@ -1,10 +1,13 @@
+import { TriangleAlert } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { FailureBanner } from '../ui/Banner'
+import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Switch } from '../ui/Switch'
+import { TagColourPicker } from '../ui/TagColourPicker'
 import type { Customer, CustomerInput, CustomersFailure, CustomersResult } from './customersApi'
 import { failureText } from './failureText'
+import { firstFreeColour, type TaggedCustomer } from './tagColours'
 
 /** Matches the API's limit, so most mistakes are caught before the request. */
 const MAX_NAME_LENGTH = 60
@@ -12,17 +15,23 @@ const MAX_NAME_LENGTH = 60
 interface Props {
   /** The customer being changed, or undefined for a new one. */
   customer?: Customer
+  /** The other active customers, whose colours cannot be chosen (US-MD-07). */
+  others: readonly TaggedCustomer[]
   save(input: CustomerInput): Promise<CustomersResult<Customer>>
   onSaved(customer: Customer): void
   onCancel(): void
   onSessionEnded(): void
 }
 
-/** Creates or changes a customer: its name and whether it is invoiced. */
-export function CustomerForm({ customer, save, onSaved, onCancel, onSessionEnded }: Props) {
+/** Creates or changes a customer: its name, whether it is invoiced, and its tag's colour. */
+export function CustomerForm({ customer, others, save, onSaved, onCancel, onSessionEnded }: Props) {
   const [name, setName] = useState(customer?.name ?? '')
   // Most customers are invoiced, so a new one starts as invoiced.
   const [invoiced, setInvoiced] = useState(customer?.invoiced ?? true)
+  // A new customer is offered the first free colour, as the API would give it.
+  const [tagColour, setTagColour] = useState(
+    () => customer?.tagColour ?? firstFreeColour(others.map((other) => other.tagColour)),
+  )
   const [failure, setFailure] = useState<CustomersFailure | 'name-missing' | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const title = customer ? `Ret ${customer.name}` : 'Ny kunde'
@@ -35,7 +44,7 @@ export function CustomerForm({ customer, save, onSaved, onCancel, onSessionEnded
     }
     setSubmitting(true)
     setFailure(null)
-    const result = await save({ name: name.trim(), invoiced })
+    const result = await save({ name: name.trim(), invoiced, tagColour })
     setSubmitting(false)
     if (result.ok) onSaved(result.value)
     else if (result.reason === 'session-ended') onSessionEnded()
@@ -48,6 +57,12 @@ export function CustomerForm({ customer, save, onSaved, onCancel, onSessionEnded
       : failure === 'name-taken'
         ? failureText['name-taken']
         : null
+
+  // The name's own problems stand at the field, and «too many» already stands where the colours are.
+  const bannerFailure =
+    failure === 'name-missing' || nameError || (failure === 'too-many' && !tagColour)
+      ? null
+      : failure
 
   return (
     <form onSubmit={handleSubmit} className="app-form" aria-label={title} noValidate>
@@ -68,8 +83,17 @@ export function CustomerForm({ customer, save, onSaved, onCancel, onSessionEnded
         </Switch>
         <small className="app-muted">Kun kunder, der faktureres, får en månedsopgørelse.</small>
       </div>
-      {failure && failure !== 'name-missing' && !nameError && (
-        <FailureBanner offline={failure === 'unavailable'}>{failureText[failure]}</FailureBanner>
+      {tagColour ? (
+        <TagColourPicker name={name} value={tagColour} onChange={setTagColour} others={others} />
+      ) : (
+        <Banner tone="warn" icon={TriangleAlert}>
+          {failureText['too-many']}
+        </Banner>
+      )}
+      {bannerFailure && (
+        <FailureBanner offline={bannerFailure === 'unavailable'}>
+          {failureText[bannerFailure]}
+        </FailureBanner>
       )}
       <span className="app-actions">
         <Button type="submit" variant="primary" disabled={submitting}>

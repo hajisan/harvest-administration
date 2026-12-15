@@ -227,7 +227,7 @@ class SpreadsheetImportIntegrationTests {
                     .query(UUID.class)
                     .single();
             UUID restaurantA = insert(
-                    "INSERT INTO customer (organisation_id, name, invoiced) VALUES (?, 'restaurant a', false) RETURNING id");
+                    "INSERT INTO customer (organisation_id, name, invoiced, tag_colour) VALUES (?, 'restaurant a', false, 'BLAABAER') RETURNING id");
 
             Run run = importAs(admin, "--import-commit");
 

@@ -15,4 +15,8 @@ public record CustomerRequest(
                 String name,
         @Schema(requiredMode = REQUIRED, description = "Gets a monthly statement to invoice from.")
                 @NotNull
-                Boolean invoiced) {}
+                Boolean invoiced,
+        @Schema(
+                        description = "The tag's colour, which no other active customer may have. Without it, a new "
+                                + "customer gets the first free colour and a changed one keeps its own.")
+                TagColour tagColour) {}

@@ -3,6 +3,7 @@ package dk.harvestadmin.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.customers.CustomerResponse;
+import dk.harvestadmin.customers.TagColour;
 import dk.harvestadmin.weighing.PeriodTotal;
 import java.math.BigDecimal;
 import java.util.List;
@@ -76,7 +77,7 @@ class PeriodTotalsTests {
     }
 
     private static CustomerResponse customer(String name, boolean invoiced, boolean archived) {
-        return new CustomerResponse(UUID.randomUUID(), name, invoiced, archived);
+        return new CustomerResponse(UUID.randomUUID(), name, invoiced, archived, TagColour.BLAABAER);
     }
 
     private static PeriodTotal total(CustomerResponse customer, long grams, String amount, long missingGrams) {

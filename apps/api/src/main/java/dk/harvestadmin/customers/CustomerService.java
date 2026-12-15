@@ -4,7 +4,9 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -15,13 +17,25 @@ import org.springframework.transaction.annotation.Transactional;
  * weighing and prices use them. Only {@code ADMIN} creates, changes and archives them (US-AU-04).
  * Every method only sees the user's own organisation (ADR-0005).
  *
+ * <p>Each active customer has its own tag colour from a palette of eight, so an organisation has at
+ * most eight active customers (US-MD-07, BR-14). Archived customers keep their colour but do not
+ * occupy it. The unique index on active customers' colours enforces the same in the database.
+ *
  * <p>Public, because other features check customers through this service and never through the
  * repository (ADR-0009).
  */
 @Service
 public class CustomerService {
 
-    private static final String NAME_TAKEN = "A customer with this name already exists";
+    /** The API's texts for the three conflicts, which the web app tells apart. */
+    static final String NAME_TAKEN = "A customer with this name already exists";
+
+    static final String COLOUR_TAKEN = "Another active customer has this tag colour";
+    static final String TOO_MANY_ACTIVE =
+            "The organisation already has eight active customers. Archive one first";
+
+    /** The partial unique index from V17, named when two administrators take a colour at once. */
+    private static final String COLOUR_INDEX = "customer_organisation_tag_colour_key";
 
     private final CustomerRepository customers;
 
@@ -90,24 +104,40 @@ public class CustomerService {
     public ImportedCustomer findOrCreate(AuthenticatedUser admin, String name) {
         return customers.findByName(admin.organisationId(), Customer.validName(name))
                 .map(existing -> new ImportedCustomer(existing.getId(), false))
-                .orElseGet(() -> new ImportedCustomer(create(admin, name, true).getId(), true));
+                .orElseGet(() -> new ImportedCustomer(create(admin, name, true, null).getId(), true));
     }
 
+    /**
+     * A new active customer. Without a colour it gets the first free one in palette order (AC2). A
+     * ninth active customer is rejected, because there is no colour left for it (AC4).
+     */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
-    public Customer create(AuthenticatedUser admin, String name, boolean invoiced) {
-        Customer customer = new Customer(admin.organisationId(), name, invoiced);
-        rejectTakenName(admin, customer.getName(), null);
-        return saveAndFlush(customer);
+    public Customer create(AuthenticatedUser admin, String name, boolean invoiced, TagColour tagColour) {
+        String validName = Customer.validName(name);
+        rejectTakenName(admin, validName, null);
+        Set<TagColour> taken = coloursOfActiveCustomers(admin, null);
+        TagColour colour = tagColour == null ? firstFree(taken) : free(tagColour, taken);
+        return saveAndFlush(new Customer(admin.organisationId(), validName, invoiced, colour));
     }
 
+    /**
+     * Changes name, invoicing and, when given, the tag colour. Without a colour the customer keeps
+     * its own. An archived customer occupies no colour, so any colour can be stored for it.
+     */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
-    public Customer change(AuthenticatedUser admin, UUID id, String name, boolean invoiced) {
+    public Customer change(AuthenticatedUser admin, UUID id, String name, boolean invoiced, TagColour tagColour) {
         Customer customer = find(admin, id);
-        // Checked before the change: the lookup would otherwise flush the changed name first.
+        // Checked before the change: the lookups would otherwise flush the changed customer first.
         rejectTakenName(admin, Customer.validName(name), id);
+        if (tagColour != null && !customer.isArchived()) {
+            free(tagColour, coloursOfActiveCustomers(admin, id));
+        }
         customer.change(name, invoiced);
+        if (tagColour != null) {
+            customer.changeTagColour(tagColour);
+        }
         return saveAndFlush(customer);
     }
 
@@ -119,18 +149,53 @@ public class CustomerService {
         return customer;
     }
 
+    /**
+     * Makes an archived customer active again. It keeps its colour when no active customer has
+     * taken it meanwhile, else it gets the first free one, and with eight active customers it is
+     * rejected.
+     */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Customer restore(AuthenticatedUser admin, UUID id) {
         Customer customer = find(admin, id);
+        if (!customer.isArchived()) {
+            return customer;
+        }
+        Set<TagColour> taken = coloursOfActiveCustomers(admin, id);
+        if (taken.contains(customer.getTagColour())) {
+            customer.changeTagColour(firstFree(taken));
+        }
         customer.restore();
-        return customer;
+        return saveAndFlush(customer);
     }
 
     private Customer find(AuthenticatedUser user, UUID id) {
         return customers
                 .findByIdAndOrganisationId(id, user.organisationId())
                 .orElseThrow(() -> new NotFoundException("Customer"));
+    }
+
+    /** The colours the organisation's active customers occupy, apart from the given customer's. */
+    private Set<TagColour> coloursOfActiveCustomers(AuthenticatedUser admin, UUID exceptId) {
+        return customers.findAllInOrganisation(admin.organisationId(), false).stream()
+                .filter(customer -> !customer.getId().equals(exceptId))
+                .map(Customer::getTagColour)
+                .collect(Collectors.toSet());
+    }
+
+    private static TagColour firstFree(Set<TagColour> taken) {
+        return TagColour.firstFree(taken).orElseThrow(() -> new ConflictException(TOO_MANY_ACTIVE));
+    }
+
+    /** The colour, if another active customer does not have it. All eight taken means too many. */
+    private static TagColour free(TagColour colour, Set<TagColour> taken) {
+        if (taken.size() >= TagColour.values().length) {
+            throw new ConflictException(TOO_MANY_ACTIVE);
+        }
+        if (taken.contains(colour)) {
+            throw new ConflictException(COLOUR_TAKEN);
+        }
+        return colour;
     }
 
     private void rejectTakenName(AuthenticatedUser admin, String name, UUID allowedId) {
@@ -146,8 +211,10 @@ public class CustomerService {
         try {
             return customers.saveAndFlush(customer);
         } catch (DataIntegrityViolationException e) {
-            // Two administrators saved the same name at the same moment: the unique index decides.
-            throw new ConflictException(NAME_TAKEN);
+            // Two administrators saved the same name or colour at the same moment: the unique
+            // indexes decide, and the index's name tells which one.
+            String cause = String.valueOf(e.getMostSpecificCause().getMessage());
+            throw new ConflictException(cause.contains(COLOUR_INDEX) ? COLOUR_TAKEN : NAME_TAKEN);
         }
     }
 }

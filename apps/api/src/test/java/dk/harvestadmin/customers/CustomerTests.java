@@ -17,7 +17,7 @@ class CustomerTests {
 
     @Test
     void newCustomerKeepsNameAndInvoicedAndIsNotArchived() {
-        Customer restaurantA = new Customer(ORGANISATION, " Restaurant A ", true);
+        Customer restaurantA = new Customer(ORGANISATION, " Restaurant A ", true, TagColour.BLAABAER);
 
         assertThat(restaurantA.getName()).isEqualTo("Restaurant A");
         assertThat(restaurantA.isInvoiced()).isTrue();
@@ -26,7 +26,7 @@ class CustomerTests {
 
     @Test
     void customerCanBeMarkedInvoicedOrNotInvoiced() {
-        Customer farmShop = new Customer(ORGANISATION, "Farm shop", true);
+        Customer farmShop = new Customer(ORGANISATION, "Farm shop", true, TagColour.BLAABAER);
 
         farmShop.change("Farm shop", false);
         assertThat(farmShop.isInvoiced()).isFalse();
@@ -39,19 +39,21 @@ class CustomerTests {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     void missingNameIsRejected(String name) {
-        assertThatThrownBy(() -> new Customer(ORGANISATION, name, true)).isInstanceOf(InvalidValueException.class);
+        assertThatThrownBy(() -> new Customer(ORGANISATION, name, true, TagColour.BLAABAER))
+                .isInstanceOf(InvalidValueException.class);
     }
 
     @Test
     void tooLongNameIsRejected() {
         String tooLong = "R".repeat(Customer.MAX_NAME_LENGTH + 1);
 
-        assertThatThrownBy(() -> new Customer(ORGANISATION, tooLong, true)).isInstanceOf(InvalidValueException.class);
+        assertThatThrownBy(() -> new Customer(ORGANISATION, tooLong, true, TagColour.BLAABAER))
+                .isInstanceOf(InvalidValueException.class);
     }
 
     @Test
     void archivedCustomerKeepsNameAndInvoicedAndCanBeRestored() {
-        Customer restaurantB = new Customer(ORGANISATION, "Restaurant B", true);
+        Customer restaurantB = new Customer(ORGANISATION, "Restaurant B", true, TagColour.BLAABAER);
 
         restaurantB.archive();
         assertThat(restaurantB.isArchived()).isTrue();
@@ -60,5 +62,26 @@ class CustomerTests {
 
         restaurantB.restore();
         assertThat(restaurantB.isArchived()).isFalse();
+    }
+
+    /** US-MD-07 AC1: the colour is stored as chosen, and a customer always has one. */
+    @Test
+    void customerKeepsItsChosenTagColour() {
+        Customer restaurantA = new Customer(ORGANISATION, "Restaurant A", true, TagColour.FJORD);
+
+        restaurantA.changeTagColour(TagColour.LYNG);
+
+        assertThat(restaurantA.getTagColour()).isEqualTo(TagColour.LYNG);
+        assertThatThrownBy(() -> restaurantA.changeTagColour(null)).isInstanceOf(NullPointerException.class);
+    }
+
+    /** US-MD-07: an archived customer keeps its colour, so it can get it back when restored. */
+    @Test
+    void archivedCustomerKeepsItsTagColour() {
+        Customer restaurantB = new Customer(ORGANISATION, "Restaurant B", true, TagColour.KOBBER);
+
+        restaurantB.archive();
+
+        assertThat(restaurantB.getTagColour()).isEqualTo(TagColour.KOBBER);
     }
 }

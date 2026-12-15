@@ -10,6 +10,7 @@ import type {
   CustomersApi,
   CustomersResult,
 } from '../customers/customersApi'
+import { tagColours, type TagColour } from '../customers/tagColours'
 
 const me: CurrentUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -19,8 +20,13 @@ const me: CurrentUser = {
   mustChangePassword: false,
 }
 
-function customer(name: string, invoiced = true, archived = false): Customer {
-  return { id: idOf(name), name, invoiced, archived }
+function customer(
+  name: string,
+  invoiced = true,
+  archived = false,
+  tagColour: TagColour = 'BLAABAER',
+): Customer {
+  return { id: idOf(name), name, invoiced, archived, tagColour }
 }
 
 /** Without spaces, because the card's accessible name comes from aria-labelledby with this id. */
@@ -47,13 +53,19 @@ function fakeCustomersApi(
 ): CustomersApi {
   const byId = (id: string) => existing.find((c) => c.id === id) ?? customer(id)
   return {
-    list: vi.fn(async () => ok(existing)),
+    list: vi.fn(async () => ({ ok: true as const, value: existing })),
     create: vi.fn(async (input: CustomerInput) =>
-      ok<Customer>({ id: crypto.randomUUID(), archived: false, ...input }),
+      ok<Customer>({
+        id: crypto.randomUUID(),
+        archived: false,
+        ...input,
+        tagColour: input.tagColour ?? 'BLAABAER',
+      }),
     ),
-    change: vi.fn(async (id: string, input: CustomerInput) =>
-      ok<Customer>({ ...byId(id), ...input }),
-    ),
+    change: vi.fn(async (id: string, input: CustomerInput) => {
+      const current = byId(id)
+      return ok<Customer>({ ...current, ...input, tagColour: input.tagColour ?? current.tagColour })
+    }),
     archive: vi.fn(async (id: string) => ok<Customer>({ ...byId(id), archived: true })),
     restore: vi.fn(async (id: string) => ok<Customer>({ ...byId(id), archived: false })),
     ...overrides,
@@ -110,6 +122,7 @@ describe('customers (US-MD-02)', () => {
     expect(api.change).toHaveBeenCalledWith(idOf('Restaurant A'), {
       name: 'Restaurant A',
       invoiced: false,
+      tagColour: 'BLAABAER',
     })
     const card = await screen.findByRole('listitem', { name: 'Restaurant A' })
     expect(within(card).getByText('Faktureres ikke')).toBeInTheDocument()
@@ -125,7 +138,11 @@ describe('customers (US-MD-02)', () => {
     fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: ' Restaurant C ' } })
     await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
 
-    expect(api.create).toHaveBeenCalledWith({ name: 'Restaurant C', invoiced: true })
+    expect(api.create).toHaveBeenCalledWith({
+      name: 'Restaurant C',
+      invoiced: true,
+      tagColour: 'BLAABAER',
+    })
     expect(await screen.findByRole('status')).toHaveTextContent('Restaurant C er gemt')
     expect(screen.getByRole('listitem', { name: 'Restaurant C' })).toBeInTheDocument()
   })
@@ -185,5 +202,142 @@ describe('customers (US-MD-02)', () => {
       '/admin/kunder',
     )
     expect(screen.getByRole('heading', { name: 'Kunder' })).toBeInTheDocument()
+  })
+})
+
+describe('customer tag (US-MD-07)', () => {
+  const restaurantA = customer('Restaurant A', true, false, 'BLAABAER')
+  const restaurantB = customer('Restaurant B', true, false, 'KOBBER')
+
+  function colourRadio(name: string) {
+    return within(screen.getByRole('radiogroup', { name: 'Mærke' })).getByRole('radio', { name })
+  }
+
+  it('AC1: an admin chooses the colour of a new customer', async () => {
+    const api = fakeCustomersApi([restaurantA, restaurantB])
+    renderCustomers(api)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
+    const form = screen.getByRole('form', { name: 'Ny kunde' })
+    fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'Gårdbutik' } })
+    await userEvent.click(colourRadio('Lyng'))
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
+
+    expect(api.create).toHaveBeenCalledWith({
+      name: 'Gårdbutik',
+      invoiced: true,
+      tagColour: 'LYNG',
+    })
+  })
+
+  it("AC1: an admin changes a customer's colour, and the tag shows its letter in that colour", async () => {
+    const api = fakeCustomersApi([restaurantA, restaurantB])
+    renderCustomers(api)
+
+    await chooseCustomer('Restaurant A')
+    const form = screen.getByRole('form', { name: 'Ret Restaurant A' })
+    expect(colourRadio('Blåbær')).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(colourRadio('Muld'))
+    expect(colourRadio('Muld')).toHaveAttribute('aria-checked', 'true')
+    expect(form.querySelector('.hv-cust-lg')).toHaveClass('hv-cust-muld')
+    expect(form.querySelector('.hv-cust-lg')).toHaveTextContent('RRestaurant A')
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
+
+    expect(api.change).toHaveBeenCalledWith(idOf('Restaurant A'), {
+      name: 'Restaurant A',
+      invoiced: true,
+      tagColour: 'MULD',
+    })
+  })
+
+  it("AC1: the list shows each customer's disc in its colour", async () => {
+    renderCustomers(fakeCustomersApi([restaurantA, restaurantB]))
+
+    const row = await screen.findByRole('listitem', { name: 'Restaurant B' })
+    expect(row.querySelector('.hv-disc-kobber')).toHaveTextContent('R')
+  })
+
+  it('AC2: a new customer is offered the first free colour', async () => {
+    renderCustomers(
+      fakeCustomersApi([restaurantA, customer('Restaurant B', true, false, 'HINDBAER')]),
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
+
+    expect(colourRadio('Kobber')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('AC3: colours other active customers have are listed, not offered', async () => {
+    const archived = customer('Old restaurant', true, true, 'FJORD')
+    renderCustomers(fakeCustomersApi([restaurantA, restaurantB, archived]))
+
+    await chooseCustomer('Restaurant A')
+
+    const radios = within(screen.getByRole('radiogroup', { name: 'Mærke' })).getAllByRole('radio')
+    expect(radios.map((radio) => radio.textContent)).toEqual([
+      'RBlåbær',
+      'RHindbær',
+      'RFjord',
+      'RLyng',
+      'RMuld',
+      'RHimmel',
+      'RSolsikke',
+    ])
+    const taken = screen.getByRole('list', { name: 'Bruges af andre kunder' })
+    expect(
+      within(taken)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['RKobberRestaurant B'])
+  })
+
+  it('AC3: a colour taken in the meantime is rejected with a clear message', async () => {
+    const api = fakeCustomersApi([restaurantA], {
+      create: vi.fn(async () => ({ ok: false as const, reason: 'colour-taken' as const })),
+    })
+    renderCustomers(api)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
+    const form = screen.getByRole('form', { name: 'Ny kunde' })
+    fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'Restaurant C' } })
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'En anden kunde har lige fået den farve. Vælg en anden.',
+    )
+  })
+
+  it('AC4: with eight active customers, a new one cannot get a colour', async () => {
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+    const eight = names.map((letter, index) =>
+      customer(`Restaurant ${letter}`, true, false, tagColours[index].key),
+    )
+    const api = fakeCustomersApi(eight, {
+      create: vi.fn(async () => ({ ok: false as const, reason: 'too-many' as const })),
+    })
+    renderCustomers(api)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
+    const form = screen.getByRole('form', { name: 'Ny kunde' })
+
+    expect(within(form).queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(within(form).getByRole('status')).toHaveTextContent(
+      'Der kan højst være otte aktive kunder. Arkivér en kunde først.',
+    )
+  })
+
+  it('AC4: restoring a ninth active customer is rejected with a clear message', async () => {
+    const api = fakeCustomersApi([restaurantA, customer('Old restaurant', true, true)], {
+      restore: vi.fn(async () => ({ ok: false as const, reason: 'too-many' as const })),
+    })
+    renderCustomers(api)
+
+    await userEvent.click(await screen.findByRole('switch', { name: 'Vis arkiverede (1)' }))
+    await chooseCustomer('Old restaurant')
+    await userEvent.click(screen.getByRole('button', { name: 'Genskab Old restaurant' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Der kan højst være otte aktive kunder. Arkivér en kunde først.',
+    )
   })
 })

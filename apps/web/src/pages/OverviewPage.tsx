@@ -3,7 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
 import { cropsApi as defaultCropsApi, type CropsApi } from '../crops/cropsApi'
-import { customersApi as defaultCustomersApi, type CustomersApi } from '../customers/customersApi'
+import {
+  customersApi as defaultCustomersApi,
+  type Customer,
+  type CustomersApi,
+} from '../customers/customersApi'
 import { amountLabel } from '../orders/orderText'
 import {
   overviewApi as defaultOverviewApi,
@@ -81,6 +85,9 @@ export function OverviewPage({
   const [totals, setTotals] = useState<OverviewTotals | null>(null)
   const [failure, setFailure] = useState<Exclude<CommonFailure, 'session-ended'> | null>(null)
   const [reloads, setReloads] = useState(0)
+  // The totals name each customer, and the tag's colour is the customer's own (US-MD-07).
+  const [customers, setCustomers] = useState<Map<string, Customer> | null>(null)
+  const [customersFailure, setCustomersFailure] = useState<typeof failure>(null)
 
   const chosen = useMemo(
     () => chosenPeriod(dayOrNull(chosenFrom), dayOrNull(chosenTo)),
@@ -112,6 +119,19 @@ export function OverviewPage({
     }
   }, [api, show, from, to, reloads])
 
+  useEffect(() => {
+    let cancelled = false
+    void customersApi.list(true).then((result) => {
+      if (cancelled) return
+      if (result.ok) setCustomers(new Map(result.value.map((customer) => [customer.id, customer])))
+      else if (result.reason === 'session-ended') sessionEnded('session-ended')
+      else setCustomersFailure(result.reason)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [customersApi, sessionEnded])
+
   function choose(next: PeriodKind) {
     setKind(next)
     if (next !== 'chosen') setShown(periodContaining(next, current))
@@ -120,7 +140,9 @@ export function OverviewPage({
   const shownText = kind === 'chosen' ? null : periodText(shown, current)
   const isRunning = kind !== 'chosen' && includesDay(shown, current)
   // The totals on screen belong to the period that is asked for. Older ones are not shown.
-  const shownTotals = totals && totals.from === from && totals.to === to ? totals : null
+  const shownFailure = failure ?? customersFailure
+  const shownTotals =
+    customers && totals && totals.from === from && totals.to === to ? totals : null
 
   return (
     <main className="app-page">
@@ -184,18 +206,18 @@ export function OverviewPage({
             onPricesChanged={() => setReloads((count) => count + 1)}
           />
         )}
-        {failure && (
-          <FailureBanner offline={failure === 'unavailable'}>
-            {totalsFailureText[failure]}
+        {shownFailure && (
+          <FailureBanner offline={shownFailure === 'unavailable'}>
+            {totalsFailureText[shownFailure]}
           </FailureBanner>
         )}
-        {period && !shownTotals && !failure && <Loading text="Henter tallene …" rows={0} />}
+        {period && !shownTotals && !shownFailure && <Loading text="Henter tallene …" rows={0} />}
         {period && shownTotals && (
           <section className="hv-kpis" aria-label="Høstet og solgt i perioden">
             {shownTotals.customers.map((line) => (
               <KpiTile
                 key={line.customerId}
-                label={<CustomerTag name={line.name} />}
+                label={<CustomerTag customer={customers?.get(line.customerId) ?? line} />}
                 value={amountLabel(Number(line.totals.amount))}
                 sub={kgText(line.totals, line.invoiced)}
               />

@@ -223,8 +223,20 @@ const customersApi: CustomersApi = {
   list: vi.fn(async () => ({
     ok: true as const,
     value: [
-      { id: RESTAURANT_A, name: 'Restaurant A', archived: false, invoiced: true },
-      { id: RESTAURANT_B, name: 'Restaurant B', archived: false, invoiced: true },
+      {
+        id: RESTAURANT_A,
+        name: 'Restaurant A',
+        archived: false,
+        invoiced: true,
+        tagColour: 'BLAABAER' as const,
+      },
+      {
+        id: RESTAURANT_B,
+        name: 'Restaurant B',
+        archived: false,
+        invoiced: true,
+        tagColour: 'KOBBER' as const,
+      },
     ],
   })),
   create: vi.fn(),
@@ -275,6 +287,16 @@ async function openCell(crop: string, day: RegExp) {
 }
 
 describe('the week grid on an iPad (US-BE-01)', () => {
+  it("US-MD-07 AC1: the other kitchen's letter has that customer's colour", async () => {
+    renderOrders()
+    await grid()
+
+    const cell = screen.getByRole('button', { name: /^Spinat, tor\. 10\. dec\./ })
+    const letters = cell.querySelectorAll('.app-order-other .hv-cust')
+    expect(letters).toHaveLength(2)
+    expect([...letters].every((letter) => letter.classList.contains('hv-cust-kobber'))).toBe(true)
+  })
+
   it('AC1: shows the plan’s crops by category with Monday to Saturday as columns', async () => {
     renderOrders()
     const table = await grid()

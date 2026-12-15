@@ -11,10 +11,16 @@ public record CustomerResponse(
         @Schema(requiredMode = REQUIRED) String name,
         @Schema(requiredMode = REQUIRED, description = "Gets a monthly statement to invoice from.") boolean invoiced,
         @Schema(requiredMode = REQUIRED, description = "No longer delivered to. Hidden from choices.")
-                boolean archived) {
+                boolean archived,
+        @Schema(requiredMode = REQUIRED, description = "The colour of the customer's tag, unique among active customers.")
+                TagColour tagColour) {
 
     static CustomerResponse from(Customer customer) {
         return new CustomerResponse(
-                customer.getId(), customer.getName(), customer.isInvoiced(), customer.isArchived());
+                customer.getId(),
+                customer.getName(),
+                customer.isInvoiced(),
+                customer.isArchived(),
+                customer.getTagColour());
     }
 }

@@ -245,7 +245,7 @@ export function OrderPage({
             </span>
           )
         }
-        actions={ownCustomer && <CustomerTag name={ownCustomer.name} />}
+        actions={ownCustomer && <CustomerTag customer={ownCustomer} />}
         controls={
           isPhone && (
             <>
@@ -333,7 +333,7 @@ export function OrderPage({
                     </span>
                     {others.map((customer) => (
                       <span key={customer.id} className="app-order-legend-item">
-                        <CustomerLetter name={customer.name} />
+                        <CustomerLetter customer={customer} />
                         <span aria-hidden="true">2 × kasse: {customer.name}</span>
                       </span>
                     ))}
