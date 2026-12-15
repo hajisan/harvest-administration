@@ -2,6 +2,7 @@ package dk.harvestadmin.weighing;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -23,4 +24,21 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
               and w.weighedOn between :from and :to
             """)
     List<Weighing> findForCustomerBetween(UUID organisationId, UUID customerId, LocalDate from, LocalDate to);
+
+    /** The weighing imported from the spreadsheet cell of the crop, customer and day, if any. */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId and w.customerId = :customerId and w.cropId = :cropId
+              and w.weighedOn = :day and w.source = dk.harvestadmin.weighing.WeighingSource.SPREADSHEET
+            """)
+    Optional<Weighing> findSpreadsheetCell(UUID organisationId, UUID customerId, UUID cropId, LocalDate day);
+
+    /** The weighings imported from the spreadsheet from one day to another, both included. */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId
+              and w.source = dk.harvestadmin.weighing.WeighingSource.SPREADSHEET
+              and w.weighedOn between :from and :to
+            """)
+    List<Weighing> findFromSpreadsheetBetween(UUID organisationId, LocalDate from, LocalDate to);
 }

@@ -33,3 +33,4 @@ coverage/
 *.ods
 **/data/**/*.csv
 **/data/**/*.json
+import-*.json
