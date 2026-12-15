@@ -70,6 +70,10 @@ public class Weighing extends OrganisationOwnedEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(nullable = false, updatable = false)
+    @Enumerated(EnumType.STRING)
+    private WeighingSource source;
+
     protected Weighing() {
         // For JPA.
     }
@@ -89,6 +93,32 @@ public class Weighing extends OrganisationOwnedEntity {
             BigDecimal pricePerKg,
             UUID createdBy,
             Instant createdAt) {
+        this(
+                organisationId,
+                cropId,
+                customerId,
+                weighedOn,
+                tare,
+                validGross(grossGrams),
+                netOf(grossGrams, tare),
+                pricePerKg,
+                createdBy,
+                createdAt,
+                WeighingSource.SCALE);
+    }
+
+    private Weighing(
+            UUID organisationId,
+            UUID cropId,
+            UUID customerId,
+            LocalDate weighedOn,
+            Tare tare,
+            int grossGrams,
+            int netGrams,
+            BigDecimal pricePerKg,
+            UUID createdBy,
+            Instant createdAt,
+            WeighingSource source) {
         super(organisationId);
         this.cropId = Objects.requireNonNull(cropId);
         this.customerId = Objects.requireNonNull(customerId);
@@ -96,12 +126,40 @@ public class Weighing extends OrganisationOwnedEntity {
         this.containerId = tare.containerId();
         this.containerCount = tare.containerCount();
         this.tareGramsEach = tare.gramsEach();
-        this.grossGrams = validGross(grossGrams);
-        this.netGrams = netOf(grossGrams, tare);
+        this.grossGrams = grossGrams;
+        this.netGrams = netGrams;
         this.pricePerKg = pricePerKg;
         this.priceStatus = pricePerKg == null ? PriceStatus.MISSING : PriceStatus.PRICED;
         this.createdBy = Objects.requireNonNull(createdBy);
         this.createdAt = Objects.requireNonNull(createdAt);
+        this.source = source;
+    }
+
+    /**
+     * A weighing read from a day cell of the farm's spreadsheet (US-IM-01). The cell holds the net
+     * grams of the day, weighed without a known container, so nothing is subtracted. The price is
+     * the one typed in the sheet for the week, kept as it was so the totals match the sheet (BR-04),
+     * or {@code null} if the sheet has none (AC3).
+     *
+     * <p>The limit on a single weighing at the scale does not apply: a cell is the whole day's
+     * harvest of the crop for the customer, which can be more than one weighing.
+     */
+    static Weighing fromSpreadsheet(UUID organisationId, SpreadsheetWeighing cell, UUID createdBy, Instant createdAt) {
+        if (cell.netGrams() <= 0) {
+            throw new InvalidValueException(NET_NOT_ABOVE_ZERO);
+        }
+        return new Weighing(
+                organisationId,
+                cell.cropId(),
+                cell.customerId(),
+                cell.weighedOn(),
+                Tare.none(),
+                cell.netGrams(),
+                cell.netGrams(),
+                cell.pricePerKg(),
+                createdBy,
+                createdAt,
+                WeighingSource.SPREADSHEET);
     }
 
     private static int validGross(int grossGrams) {
@@ -180,5 +238,9 @@ public class Weighing extends OrganisationOwnedEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public WeighingSource getSource() {
+        return source;
     }
 }

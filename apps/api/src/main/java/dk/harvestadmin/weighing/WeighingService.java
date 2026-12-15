@@ -3,6 +3,7 @@ package dk.harvestadmin.weighing;
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.InvalidValueException;
+import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.containers.ContainerService;
 import dk.harvestadmin.crops.CropService;
 import dk.harvestadmin.customers.CustomerService;
@@ -11,7 +12,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -99,6 +104,76 @@ public class WeighingService {
         return weighings.findForCustomerBetween(user.organisationId(), customerId, from, to).stream()
                 .map(Weighing::amount)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+
+    /**
+     * Imports one day cell of the farm's spreadsheet as a weighing (US-IM-01). Only the import calls
+     * it, as an administrator, so the rule that a weighing is dated today or yesterday does not apply:
+     * the sheet holds the whole year. A cell that was imported before is not created again (AC5), and
+     * one whose weight or price has changed since is reported, not changed.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public SpreadsheetWeighingResult importFromSpreadsheet(AuthenticatedUser admin, SpreadsheetWeighing cell) {
+        if (!crops.isInOrganisation(admin, cell.cropId())) {
+            throw new NotFoundException("Crop");
+        }
+        if (!customers.isInOrganisation(admin, cell.customerId())) {
+            throw new NotFoundException("Customer");
+        }
+        return weighings
+                .findSpreadsheetCell(admin.organisationId(), cell.customerId(), cell.cropId(), cell.weighedOn())
+                .map(stored -> alreadyImported(stored, cell))
+                .orElseGet(() -> {
+                    weighings.save(
+                            Weighing.fromSpreadsheet(admin.organisationId(), cell, admin.id(), Instant.now(clock)));
+                    return new SpreadsheetWeighingResult(SpreadsheetWeighingResult.Outcome.CREATED, cell.netGrams(),
+                            cell.pricePerKg());
+                });
+    }
+
+    /**
+     * The weighings imported from the spreadsheet from {@code from} to {@code to}, both included, per
+     * customer, so the import can compare them with the sheet's control figures (US-IM-01 AC2).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CustomerTotal> spreadsheetTotals(AuthenticatedUser admin, LocalDate from, LocalDate to) {
+        Map<UUID, List<Weighing>> byCustomer = new LinkedHashMap<>();
+        for (Weighing weighing : weighings.findFromSpreadsheetBetween(admin.organisationId(), from, to)) {
+            byCustomer.computeIfAbsent(weighing.getCustomerId(), id -> new ArrayList<>()).add(weighing);
+        }
+        return byCustomer.entrySet().stream()
+                .map(entry -> totalOf(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    private static SpreadsheetWeighingResult alreadyImported(Weighing stored, SpreadsheetWeighing cell) {
+        boolean same = stored.getNetGrams() == cell.netGrams()
+                && samePrice(stored.getPricePerKg(), cell.pricePerKg());
+        return new SpreadsheetWeighingResult(
+                same
+                        ? SpreadsheetWeighingResult.Outcome.ALREADY_IMPORTED
+                        : SpreadsheetWeighingResult.Outcome.CHANGED_SINCE_IMPORT,
+                stored.getNetGrams(),
+                stored.getPricePerKg());
+    }
+
+    /** 45 and 45.00 are the same price. */
+    private static boolean samePrice(BigDecimal stored, BigDecimal read) {
+        if (stored == null || read == null) {
+            return Objects.equals(stored, read);
+        }
+        return stored.compareTo(read) == 0;
+    }
+
+    /** Every weighing is rounded to øre before the amounts are added up (BR-06). */
+    private static CustomerTotal totalOf(UUID customerId, List<Weighing> ofCustomer) {
+        return new CustomerTotal(
+                customerId,
+                ofCustomer.size(),
+                ofCustomer.stream().mapToLong(Weighing::getNetGrams).sum(),
+                ofCustomer.stream().map(Weighing::amount).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add));
     }
 
     /**

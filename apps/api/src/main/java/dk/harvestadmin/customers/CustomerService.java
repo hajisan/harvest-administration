@@ -60,6 +60,26 @@ public class CustomerService {
                 .isPresent();
     }
 
+    /** Whether the customer exists in the user's organisation. Archived customers count. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public boolean isInOrganisation(AuthenticatedUser user, UUID id) {
+        return customers.findByIdAndOrganisationId(id, user.organisationId()).isPresent();
+    }
+
+    /**
+     * The customer with the name, regardless of letter case and also if archived, or a new invoiced
+     * customer with it. The spreadsheet import (US-IM-01) uses it, so the restaurants the farm has
+     * already created are reused, and a second import creates no duplicates (AC5).
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public ImportedCustomer findOrCreate(AuthenticatedUser admin, String name) {
+        return customers.findByName(admin.organisationId(), Customer.validName(name))
+                .map(existing -> new ImportedCustomer(existing.getId(), false))
+                .orElseGet(() -> new ImportedCustomer(create(admin, name, true).getId(), true));
+    }
+
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Customer create(AuthenticatedUser admin, String name, boolean invoiced) {

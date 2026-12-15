@@ -6,6 +6,7 @@ import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.containers.ContainerService;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -74,6 +75,33 @@ public class CropService {
         rejectForeignReferences(admin, details);
         rejectTakenName(admin, crop.getName(), crop.getVariety(), null);
         return saveAndFlush(crop);
+    }
+
+    /**
+     * The crop with the name and variety, regardless of letter case and also if archived, or a new
+     * one in the category with the name, which is created if it does not exist (D7, D8 in
+     * docs/design/data-model.md). The spreadsheet import (US-IM-01) uses it, so crops and categories
+     * the farm already has are reused, and a second import creates no duplicates (AC5). The category
+     * of an existing crop is not changed.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public ImportedCrop findOrCreate(AuthenticatedUser admin, String categoryName, String name, String variety) {
+        String validName = Crop.validName(name);
+        String validVariety = Crop.validVariety(variety);
+        Optional<Crop> existing = crops.findByNameAndVariety(
+                admin.organisationId(), validName, validVariety == null ? "" : validVariety);
+        if (existing.isPresent()) {
+            return new ImportedCrop(existing.get().getId(), false, false);
+        }
+        String validCategory = Category.validName(categoryName);
+        Optional<Category> category = categories.findByName(admin.organisationId(), validCategory);
+        Category categoryToUse =
+                category.orElseGet(() -> categories.saveAndFlush(new Category(admin.organisationId(), validCategory)));
+        Crop crop = saveAndFlush(new Crop(
+                admin.organisationId(),
+                new CropDetails(validName, validVariety, categoryToUse.getId(), null, null, null, Set.of())));
+        return new ImportedCrop(crop.getId(), true, category.isEmpty());
     }
 
     @Transactional

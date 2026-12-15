@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention). Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention), and 2026-12-15 with the weighing source and the rounding from US-IM-01. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -22,6 +22,8 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Price periods:** `crop_price` stores `valid_from` and `valid_to` as plain dates, both included, so JPA maps them without an extra library. `valid_period` is a generated column, `daterange(valid_from, valid_to, '[]')`, and the exclusion constraint works on it (ADR-0004). A missing `valid_to` means the price is valid until a new one starts. A default price is set from Monday of an ISO week and runs until the next price of the crop starts. The price valid on that Monday ends the day before (US-PR-01 AC2). A second price from the same day overlaps and is rejected by the constraint with 409 (AC3). Correcting a price changes only the amount. Deleting a price gives its period to the price that ended the day before, so deleting undoes adding. `customer_price` gets the same columns in US-PR-03.
 - **Price at weighing:** customer price for (crop, customer, date), else default price for (crop, date), else `price_status = MISSING`. The price and tare used are copied onto the weighing, so later changes to prices or containers do not change old weighings (US-VE-01 AC10 and AC11). Exception: weighings with a missing price get the price when one is created for their date.
 - **Net weight:** `gross_grams - container_count * tare_grams_each`, with `CHECK (net_grams > 0)`.
+- **Amount:** net weight in kg × the weighing's price per kg, rounded to øre (half up) on each weighing. Totals and statement lines add up the rounded amounts, so a line always adds up to its weighings and the statement to its lines (BR-06, decided 2026-12-15).
+- **Weighing source:** `SCALE` for a weighing registered in Vejning, `SPREADSHEET` for one imported from the farm's spreadsheet (US-IM-01). An imported weighing is one day cell of a week sheet: no container, gross equal to net, and the price typed on its row, or `MISSING` if the row has none or 0. `UNIQUE (organisation_id, customer_id, crop_id, weighed_on) WHERE source = 'SPREADSHEET'`, so running the import again finds the weighing instead of creating another. The rule that a weighing is dated today or yesterday only applies in Vejning.
 - **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
 - **History:** every change to a weighing writes a row to `weighing_revision` in the same transaction. Weighings are soft-deleted.
 - **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing, a line without a weighing or a delivery fee in a sent month changes, a new version can be created and compared with the previous one.
@@ -202,6 +204,7 @@ erDiagram
         int net_grams "CHECK > 0"
         numeric price_per_kg "copied, nullable"
         text price_status "PRICED, MISSING, FREE"
+        text source "SCALE, SPREADSHEET"
         uuid created_by FK
         timestamptz created_at
         timestamptz deleted_at "nullable, soft delete"

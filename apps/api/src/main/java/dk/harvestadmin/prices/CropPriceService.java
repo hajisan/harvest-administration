@@ -7,6 +7,7 @@ import dk.harvestadmin.crops.CropService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -104,6 +105,28 @@ public class CropPriceService {
             saveAndFlush(previous);
         });
         return saveAndFlush(created);
+    }
+
+    /**
+     * Saves the price history of a crop read from the spreadsheet (US-IM-01), oldest first, but only
+     * if the crop has no prices yet: prices the farm has set in the app are never overwritten, and a
+     * second import creates no duplicates (AC5). Returns whether the history was saved. Periods that
+     * overlap are rejected by the database, as when prices are set by hand.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public boolean importHistory(AuthenticatedUser admin, UUID cropId, List<ImportedPrice> history) {
+        if (!crops.isInOrganisation(admin, cropId)) {
+            throw new NotFoundException("Crop");
+        }
+        if (!prices.findByCrop(admin.organisationId(), cropId).isEmpty()) {
+            return false;
+        }
+        history.stream()
+                .sorted(Comparator.comparing(ImportedPrice::validFrom))
+                .forEach(price -> saveAndFlush(new CropPrice(
+                        admin.organisationId(), cropId, price.validFrom(), price.validTo(), price.pricePerKg())));
+        return true;
     }
 
     @Transactional
