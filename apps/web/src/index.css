@@ -1418,3 +1418,197 @@ button.app-order-cell-btn[aria-pressed='true'] {
     padding-bottom: var(--space-3);
   }
 }
+
+/*
+ * Dagens høst on an iPad (the design board for Dagens høst): the day's lines on the left, the
+ * chosen line in the middle and the day's progress, 360 px, on the right, like Vejning.
+ */
+.app-harvest {
+  display: grid;
+  grid-template-columns: var(--list-pane) minmax(0, 1fr) 360px;
+  gap: var(--space-4);
+  align-items: start;
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.app-harvest-detail,
+.app-harvest-today {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-harvest-today h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 32px;
+}
+
+.app-harvest-total {
+  margin: 0;
+  font-size: 19px;
+  line-height: 28px;
+  color: var(--on-surface-variant);
+}
+
+.app-harvest-total > span {
+  margin-right: var(--space-2);
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 60px;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.app-harvest-mark-text {
+  flex-shrink: 0;
+}
+
+.app-harvest-mark-cust {
+  min-width: 0;
+}
+
+/* The container on its plate with the ordered quantity under it, as in the weighing flow. */
+.app-harvest-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-variant);
+}
+
+.app-harvest-container .app-container-icon {
+  width: 128px;
+  height: 128px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.app-harvest-container .hv-cicon {
+  width: 72px;
+  height: 72px;
+}
+
+.app-harvest-ordered {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.app-harvest-container .hv-row-sub {
+  margin: 0;
+}
+
+.app-harvest-note-box {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-harvest-note-box p {
+  margin: var(--space-1) 0 0;
+}
+
+/* The group heading with the customer's disc and name on the left, "2 af 4" on the right. */
+.app-harvest-group {
+  align-items: center;
+}
+
+.app-harvest-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--on-surface);
+}
+
+/* The disc stands on the group heading's surface-variant, so it gets the surface, as in CustomerTag. */
+.app-harvest-group .hv-cust-letter {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  background: var(--surface);
+}
+
+/* The kitchen's note on line 2 on a phone, shortened with "…". */
+.app-harvest-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.app-harvest-note > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-harvest-phone,
+.app-harvest-empty {
+  margin: 0 var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.app-harvest-phone .hv-list + .hv-list {
+  margin-top: 0;
+}
+
+/* A row that is ticked off (CheckRow): the Checkbox's box before a ListRow. */
+button.hv-row.app-check-row {
+  width: 100%;
+  min-height: var(--tap-xl);
+  font-size: inherit;
+}
+
+.app-check-row-split .hv-row {
+  padding: 0;
+  gap: 0;
+}
+
+.app-check-row-box {
+  align-self: stretch;
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+
+.app-check-row-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-xl);
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (max-width: 899px) {
+  .app-harvest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-harvest-empty {
+    background: transparent;
+    box-shadow: none;
+  }
+}

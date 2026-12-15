@@ -19,7 +19,8 @@ import { HarvestPlanPage } from './pages/HarvestPlanPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
 import { PricesPage } from './pages/PricesPage'
-import { GardenerStartPage, NoRolePage } from './pages/StartPages'
+import { NoRolePage } from './pages/StartPages'
+import { TodaysHarvestPage } from './pages/TodaysHarvestPage'
 import { OrderPage } from './pages/OrderPage'
 import { SeasonsPage } from './pages/SeasonsPage'
 import { UsersPage } from './pages/UsersPage'
@@ -34,6 +35,7 @@ import type { PricesApi } from './prices/pricesApi'
 import type { HarvestPlansApi } from './harvestplans/harvestPlansApi'
 import type { WeighingsApi } from './weighing/weighingsApi'
 import type { OrdersApi } from './orders/ordersApi'
+import type { TodaysHarvestApi } from './todaysharvest/todaysHarvestApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -59,6 +61,9 @@ interface Props {
   ordersApi?: OrdersApi
   /** Today as an ISO date on Bestilling. */
   orderToday?: string
+  todaysHarvestApi?: TodaysHarvestApi
+  /** Today on the device as an ISO date on Dagens høst. */
+  todaysHarvestToday?: string
 }
 
 export default function App({
@@ -78,6 +83,8 @@ export default function App({
   weighingToday,
   ordersApi,
   orderToday,
+  todaysHarvestApi,
+  todaysHarvestToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -97,7 +104,16 @@ export default function App({
                   today={harvestPlanToday}
                 />,
               )}
-              {page(paths.gardener, <GardenerStartPage />)}
+              {page(
+                paths.gardener,
+                <TodaysHarvestPage
+                  api={todaysHarvestApi}
+                  cropsApi={cropsApi}
+                  customersApi={customersApi}
+                  containersApi={containersApi}
+                  today={todaysHarvestToday}
+                />,
+              )}
               {page(
                 paths.weighing,
                 <WeighingPage

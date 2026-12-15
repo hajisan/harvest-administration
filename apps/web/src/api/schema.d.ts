@@ -594,6 +594,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/todays-harvest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The kitchens' order lines for a day and whether each is harvested */
+        get: operations["getTodaysHarvest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/lines/{lineId}/harvested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an order line harvested, or undo the mark
+         * @description The mark stores no quantity: what is weighed is what is invoiced. Only lines for today or yesterday can be marked.
+         */
+        put: operations["setHarvested"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -1031,6 +1068,10 @@ export interface components {
             /** @description A new plan for the week would copy the week before. */
             previousWeekHasPlan: boolean;
         };
+        HarvestedRequest: {
+            /** @description True marks the line harvested, false undoes it. */
+            harvested: boolean;
+        };
         LinkCustomerRequest: {
             /** Format: uuid */
             customerId?: string;
@@ -1262,6 +1303,50 @@ export interface components {
              * @description Year the season starts in. The dates are for this season.
              */
             year: number;
+        };
+        TodaysHarvestLineResponse: {
+            /**
+             * Format: int32
+             * @example 2
+             */
+            containerCount: number;
+            /** Format: uuid */
+            containerId: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date */
+            deliveryDate: string;
+            harvested: boolean;
+            /**
+             * Format: date-time
+             * @description When the line was marked harvested. Missing when it is not.
+             */
+            harvestedAt?: string;
+            /**
+             * Format: uuid
+             * @description The order line.
+             */
+            id: string;
+            /** @description The kitchen's note. Missing when there is none. */
+            note?: string;
+            /**
+             * @description The crop's status on the week's harvest plan.
+             * @enum {string}
+             */
+            planStatus: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        TodaysHarvestResponse: {
+            /** Format: date */
+            day: string;
+            /** @description Every customer's lines, in the order they were entered. */
+            lines: components["schemas"]["TodaysHarvestLineResponse"][];
+            /**
+             * Format: date
+             * @description The first day after this one with order lines. Missing when there is none.
+             */
+            nextDayWithLines?: string;
         };
         UserResponse: {
             active: boolean;
@@ -3451,6 +3536,110 @@ export interface operations {
             };
             /** @description No such season in the organisation. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getTodaysHarvest: {
+        parameters: {
+            query: {
+                /** @description The day on the device, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysHarvestResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setHarvested: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarvestedRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. The line as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysHarvestLineResponse"];
+                };
+            };
+            /** @description The field is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order line in the organisation, or it has been cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The line is not for today or yesterday. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -49,6 +49,48 @@ class OrderLineTests {
         assertThat(line.has(new Quantity(2, CRATE), null)).isFalse();
     }
 
+    /** US-DH-01 AC2 and AC4: the mark records when and by whom, and the ordered quantity stays. */
+    @Test
+    void markingHarvestedRecordsWhenAndByWhomAndKeepsTheOrderedQuantity() {
+        OrderLine line = line(new Quantity(3, CRATE), null);
+        UUID gardener = UUID.randomUUID();
+        Instant at = Instant.parse("2030-07-31T06:00:00Z");
+
+        line.setHarvested(true, gardener, at);
+
+        assertThat(line.isHarvested()).isTrue();
+        assertThat(line.getHarvestedBy()).isEqualTo(gardener);
+        assertThat(line.getHarvestedAt()).isEqualTo(at);
+        assertThat(line.quantity()).isEqualTo(new Quantity(3, CRATE));
+    }
+
+    /** US-DH-01 AC3. */
+    @Test
+    void markingNotHarvestedClearsTheMark() {
+        OrderLine line = line(new Quantity(1, CRATE), null);
+        line.setHarvested(true, UUID.randomUUID(), Instant.parse("2030-07-31T06:00:00Z"));
+
+        line.setHarvested(false, UUID.randomUUID(), Instant.parse("2030-07-31T06:05:00Z"));
+
+        assertThat(line.isHarvested()).isFalse();
+        assertThat(line.getHarvestedBy()).isNull();
+        assertThat(line.getHarvestedAt()).isNull();
+    }
+
+    /** A mark sent twice, e.g. again after a lost answer, keeps the first gardener and time. */
+    @Test
+    void markingHarvestedTwiceKeepsTheFirstMark() {
+        OrderLine line = line(new Quantity(1, CRATE), null);
+        UUID first = UUID.randomUUID();
+        Instant firstAt = Instant.parse("2030-07-31T06:00:00Z");
+        line.setHarvested(true, first, firstAt);
+
+        line.setHarvested(true, UUID.randomUUID(), Instant.parse("2030-07-31T07:00:00Z"));
+
+        assertThat(line.getHarvestedBy()).isEqualTo(first);
+        assertThat(line.getHarvestedAt()).isEqualTo(firstAt);
+    }
+
     private static OrderLine line(Quantity quantity, String note) {
         return new OrderLine(
                 UUID.randomUUID(),

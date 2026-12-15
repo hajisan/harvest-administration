@@ -608,6 +608,16 @@
         "required" : [ "closed", "isoWeek", "isoYear", "previousWeekHasPlan" ],
         "type" : "object"
       },
+      "HarvestedRequest" : {
+        "properties" : {
+          "harvested" : {
+            "description" : "True marks the line harvested, false undoes it.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "harvested" ],
+        "type" : "object"
+      },
       "LinkCustomerRequest" : {
         "properties" : {
           "customerId" : {
@@ -1013,6 +1023,77 @@
           }
         },
         "required" : [ "endsOn", "fromWeek", "id", "name", "spansNewYear", "startsOn", "toWeek", "year" ],
+        "type" : "object"
+      },
+      "TodaysHarvestLineResponse" : {
+        "properties" : {
+          "containerCount" : {
+            "example" : 2,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "harvested" : {
+            "type" : "boolean"
+          },
+          "harvestedAt" : {
+            "description" : "When the line was marked harvested. Missing when it is not.",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "The order line.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "The kitchen's note. Missing when there is none.",
+            "type" : "string"
+          },
+          "planStatus" : {
+            "description" : "The crop's status on the week's harvest plan.",
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "containerCount", "containerId", "cropId", "customerId", "deliveryDate", "harvested", "id", "planStatus" ],
+        "type" : "object"
+      },
+      "TodaysHarvestResponse" : {
+        "properties" : {
+          "day" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "Every customer's lines, in the order they were entered.",
+            "items" : {
+              "$ref" : "#/components/schemas/TodaysHarvestLineResponse"
+            },
+            "type" : "array"
+          },
+          "nextDayWithLines" : {
+            "description" : "The first day after this one with order lines. Missing when there is none.",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "day", "lines" ],
         "type" : "object"
       },
       "UserResponse" : {
@@ -3261,6 +3342,116 @@
         },
         "summary" : "Change a season's name and weeks",
         "tags" : [ "Seasons" ]
+      }
+    },
+    "/api/v1/todays-harvest" : {
+      "get" : {
+        "operationId" : "getTodaysHarvest",
+        "parameters" : [ {
+          "description" : "The day on the device, e.g. 2026-12-08.",
+          "in" : "query",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodaysHarvestResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener."
+          }
+        },
+        "summary" : "The kitchens' order lines for a day and whether each is harvested",
+        "tags" : [ "Today's harvest" ]
+      }
+    },
+    "/api/v1/todays-harvest/lines/{lineId}/harvested" : {
+      "put" : {
+        "description" : "The mark stores no quantity: what is weighed is what is invoiced. Only lines for today or yesterday can be marked.",
+        "operationId" : "setHarvested",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HarvestedRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodaysHarvestLineResponse"
+                }
+              }
+            },
+            "description" : "Saved. The line as it is now."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The field is missing."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such order line in the organisation, or it has been cancelled."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The line is not for today or yesterday."
+          }
+        },
+        "summary" : "Mark an order line harvested, or undo the mark",
+        "tags" : [ "Today's harvest" ]
       }
     },
     "/api/v1/users" : {

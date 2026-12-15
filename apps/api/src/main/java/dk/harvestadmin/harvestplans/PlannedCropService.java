@@ -4,8 +4,12 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.NotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +47,31 @@ public class PlannedCropService {
                                 .map(item -> PlannedCrop.of(item, week, closed))
                                 .toList()))
                 .orElseGet(() -> new PlannedWeek(week.monday(), closed, false, List.of()));
+    }
+
+    /**
+     * The plan items by id, also items removed from their plan, so every order line has its crop and
+     * status (US-DH-01). Ids in another organisation are left out.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public Map<UUID, PlannedCrop> byItemIds(AuthenticatedUser user, Collection<UUID> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        List<HarvestPlanItem> found = items.findIncludingRemoved(user.organisationId(), itemIds);
+        Map<UUID, HarvestPlan> plansById = plans
+                .findAllById(found.stream().map(HarvestPlanItem::getHarvestPlanId).collect(Collectors.toSet()))
+                .stream()
+                .filter(plan -> plan.getOrganisationId().equals(user.organisationId()))
+                .collect(Collectors.toMap(HarvestPlan::getId, Function.identity()));
+        LocalDate today = LocalDate.now(clock);
+        return found.stream()
+                .filter(item -> plansById.containsKey(item.getHarvestPlanId()))
+                .collect(Collectors.toMap(HarvestPlanItem::getId, item -> {
+                    PlanWeek week = plansById.get(item.getHarvestPlanId()).getWeek();
+                    return PlannedCrop.of(item, week, week.isClosedOn(today));
+                }));
     }
 
     /**

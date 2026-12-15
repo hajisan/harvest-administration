@@ -56,6 +56,12 @@ class OrderLine extends OrganisationOwnedEntity {
     @Column(name = "deleted_by")
     private UUID deletedBy;
 
+    @Column(name = "harvested_at")
+    private Instant harvestedAt;
+
+    @Column(name = "harvested_by")
+    private UUID harvestedBy;
+
     protected OrderLine() {
         // For JPA.
     }
@@ -92,6 +98,22 @@ class OrderLine extends OrganisationOwnedEntity {
     void markDeleted(UUID userId, Instant at) {
         deletedBy = Objects.requireNonNull(userId);
         deletedAt = Objects.requireNonNull(at);
+    }
+
+    /**
+     * Marks the line harvested by the gardener, or clears the mark so the line is ordered again
+     * (US-DH-01 AC2, AC3). Marking a line that is already harvested keeps who harvested it first, so
+     * a request sent twice changes nothing. The ordered quantity is never touched: the weighing is
+     * what is invoiced (AC4).
+     */
+    void setHarvested(boolean harvested, UUID userId, Instant at) {
+        if (!harvested) {
+            harvestedAt = null;
+            harvestedBy = null;
+        } else if (harvestedAt == null) {
+            harvestedBy = Objects.requireNonNull(userId);
+            harvestedAt = Objects.requireNonNull(at);
+        }
     }
 
     /** A note without surrounding spaces, or {@code null} when it is empty. */
@@ -142,5 +164,19 @@ class OrderLine extends OrganisationOwnedEntity {
     /** The note, or {@code null} when there is none. */
     String getNote() {
         return note;
+    }
+
+    boolean isHarvested() {
+        return harvestedAt != null;
+    }
+
+    /** When the line was marked harvested, or {@code null} when it is not. */
+    Instant getHarvestedAt() {
+        return harvestedAt;
+    }
+
+    /** Who marked the line harvested, or {@code null} when it is not. */
+    UUID getHarvestedBy() {
+        return harvestedBy;
     }
 }
