@@ -29,6 +29,11 @@ interface Props {
   reloadKey: number
   /** A price was created here, so the price list must be read again. */
   onPricesChanged(): void
+  /**
+   * Only the weighings from one ISO day to another, both included, as on Overblik (US-OV-01 AC7).
+   * Without it, all of them.
+   */
+  period?: { from: string; to: string }
 }
 
 interface Loaded {
@@ -38,8 +43,9 @@ interface Loaded {
 }
 
 /**
- * The weighings missing a price, for administrators on Priser (US-VE-03 AC1 and AC2): a banner with
- * their number and «Sæt pris», which opens the list grouped by crop. A crop opens the price panel
+ * The weighings missing a price, for administrators on Priser (US-VE-03 AC1 and AC2) and, for the
+ * chosen period, on Overblik (US-OV-01 AC7): a banner with their number and «Sæt pris», which
+ * opens the list grouped by crop. A crop opens the price panel
  * for its oldest weighing, with that weighing's week as «Gælder fra», because one price from a week
  * covers all the crop's weighings from that week on.
  */
@@ -51,6 +57,7 @@ export function MissingPrices({
   current,
   reloadKey,
   onPricesChanged,
+  period,
 }: Props) {
   const { sessionEnded } = useAuth()
   const isPhone = useIsPhone()
@@ -103,9 +110,25 @@ export function MissingPrices({
     void fetchMissing().then(show)
   }
 
+  const from = period?.from
+  const to = period?.to
+  const missing = useMemo<MissingPriceCrop[]>(() => {
+    if (!loaded) return []
+    if (from === undefined || to === undefined) return loaded.missing
+    // ISO days compare as text.
+    return loaded.missing
+      .map((group) => ({
+        ...group,
+        weighings: group.weighings.filter(
+          (weighing) => weighing.weighedOn >= from && weighing.weighedOn <= to,
+        ),
+      }))
+      .filter((group) => group.weighings.length > 0)
+  }, [loaded, from, to])
+
   const items = useMemo<MissingPriceItem[]>(() => {
     if (!loaded) return []
-    return loaded.missing
+    return missing
       .map((group) => {
         const crop = loaded.crops.get(group.cropId)
         return {
@@ -122,7 +145,7 @@ export function MissingPrices({
         }
       })
       .sort((a, b) => a.title.localeCompare(b.title, 'da', { sensitivity: 'base' }))
-  }, [loaded, current])
+  }, [loaded, missing, current])
 
   if (failure) {
     return (
@@ -131,12 +154,12 @@ export function MissingPrices({
       </FailureBanner>
     )
   }
-  if (!loaded || loaded.missing.length === 0) return null
+  if (!loaded || missing.length === 0) return null
 
-  const count = loaded.missing.reduce((sum, group) => sum + group.weighings.length, 0)
+  const count = missing.reduce((sum, group) => sum + group.weighings.length, 0)
   const chosen =
     open !== null && open !== 'list'
-      ? loaded.missing.find((group) => group.cropId === open.cropId)
+      ? missing.find((group) => group.cropId === open.cropId)
       : undefined
   const chosenCrop = chosen && loaded.crops.get(chosen.cropId)
   const oldest = chosen?.weighings[0]

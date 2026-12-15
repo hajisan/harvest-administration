@@ -78,7 +78,8 @@ function mondayOfWeekOne(weekYear: number): Day {
   return addDays(fourthOfJanuary, -weekdayIndex(fourthOfJanuary))
 }
 
-function addDays(day: Day, days: number): Day {
+/** The day a number of days before or after. */
+export function addDays(day: Day, days: number): Day {
   const date = utc(day)
   date.setUTCDate(date.getUTCDate() + days)
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }
@@ -99,4 +100,14 @@ export function shiftWeek(
   weeks: number,
 ): { weekYear: number; week: number } {
   return isoWeekOf(addDays(daysOfWeek(weekYear, week).monday, weeks * 7))
+}
+
+/** The last day of a month, 28 to 31. */
+export function lastDayOfMonth(year: number, month: number): Day {
+  return { year, month, day: new Date(Date.UTC(year, month, 0)).getUTCDate() }
+}
+
+/** Below 0 when `a` is before `b`, 0 on the same day, above 0 after it. */
+export function compareDays(a: Day, b: Day): number {
+  return daysBetween(b, a)
 }

@@ -1821,3 +1821,26 @@ button.hv-row.app-check-row {
   min-height: 40px;
   background: var(--surface);
 }
+
+/* Overblik (US-OV-01): centred like every office page, the period choice over the key figures. */
+.app-page-body.app-overview {
+  margin-inline: max(var(--space-4), calc((100% - var(--content-max)) / 2));
+}
+.app-overview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.app-overview-dates {
+  /* On a line of its own under the choice, so the fields' labels and errors move nothing. */
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.app-overview-dates .hv-field {
+  flex: 1 1 140px;
+  max-width: 220px;
+  min-width: 0;
+}

@@ -520,6 +520,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net weight and amount per customer and in total from one day to another
+         * @description Both days are included, and each weighing counts on its own date, so a week across a month end is split between the months. Each weighing's amount is rounded to øre before the amounts are added up. A weighing missing a price counts in grams, not in kr.
+         */
+        get: operations["totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plant-families": {
         parameters: {
             query?: never;
@@ -1105,6 +1125,14 @@ export interface components {
             invoiced: boolean;
             name: string;
         };
+        CustomerTotalsResponse: {
+            /** Format: uuid */
+            customerId: string;
+            /** @description Gets a monthly statement. The farm shop does not. */
+            invoiced: boolean;
+            name: string;
+            totals: components["schemas"]["TotalsResponse"];
+        };
         FreeRequest: {
             /** @description True marks the weighing free, false undoes it. */
             free: boolean;
@@ -1382,6 +1410,16 @@ export interface components {
              */
             organicCertNumber?: string;
         };
+        OverviewTotalsResponse: {
+            /** @description Invoiced customers first, then the ones that are not invoiced, each in alphabetical order. Active customers are always listed, archived ones only with weighings in the period. */
+            customers: components["schemas"]["CustomerTotalsResponse"][];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description All customers together. */
+            total: components["schemas"]["TotalsResponse"];
+        };
         PlantFamilyRequest: {
             name: string;
         };
@@ -1551,6 +1589,36 @@ export interface components {
              * @description The first day after this one with order lines. Missing when there is none.
              */
             nextDayWithLines?: string;
+        };
+        TotalsResponse: {
+            /**
+             * @description The weighings' amounts in kr., each rounded to øre before they are added up. A weighing missing a price or marked free counts 0 kr.
+             * @example 1480
+             */
+            amount: number;
+            /**
+             * Format: int64
+             * @description Net grams of the weighings missing a price.
+             * @example 1300
+             */
+            missingPriceGrams: number;
+            /**
+             * Format: int32
+             * @description Weighings missing a price.
+             * @example 1
+             */
+            missingPriceWeighings: number;
+            /**
+             * Format: int64
+             * @description Net weight in grams, also of weighings without a price.
+             * @example 12400
+             */
+            netGrams: number;
+            /**
+             * Format: int32
+             * @example 12
+             */
+            weighings: number;
         };
         UserResponse: {
             active: boolean;
@@ -3412,6 +3480,54 @@ export interface operations {
                 content?: never;
             };
             /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    totals: {
+        parameters: {
+            query: {
+                /** @description The first day, e.g. 2026-12-01. */
+                from: string;
+                /** @description The last day, e.g. 2026-12-31. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewTotalsResponse"];
+                };
+            };
+            /** @description A day is missing or invalid, or the period starts after it ends. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
