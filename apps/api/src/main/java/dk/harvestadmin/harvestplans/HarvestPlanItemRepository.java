@@ -1,6 +1,7 @@
 package dk.harvestadmin.harvestplans;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,4 +38,14 @@ interface HarvestPlanItemRepository extends JpaRepository<HarvestPlanItem, UUID>
             where i.id = :id and i.organisationId = :organisationId and i.deletedAt is null
             """)
     Optional<HarvestPlanItem> findInOrganisationForUpdate(UUID organisationId, UUID id);
+
+    /**
+     * The items in the organisation by id, also those marked deleted, so an order line can always
+     * show its crop (US-DH-01).
+     */
+    @Query("""
+            select i from HarvestPlanItem i
+            where i.organisationId = :organisationId and i.id in :ids
+            """)
+    List<HarvestPlanItem> findIncludingRemoved(UUID organisationId, Collection<UUID> ids);
 }

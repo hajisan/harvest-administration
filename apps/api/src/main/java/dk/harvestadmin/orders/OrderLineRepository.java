@@ -3,6 +3,7 @@ package dk.harvestadmin.orders;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -32,4 +33,26 @@ interface OrderLineRepository extends JpaRepository<OrderLine, UUID> {
             where l.organisationId = :organisationId and l.harvestPlanItemId = :itemId and l.deletedAt is null
             """)
     boolean existsForItem(UUID organisationId, UUID itemId);
+
+    /** Every customer's lines for the day: today's harvest (US-DH-01). */
+    @Query("""
+            select l from OrderLine l
+            where l.organisationId = :organisationId and l.deliveryDate = :day and l.deletedAt is null
+            order by l.entryOrder
+            """)
+    List<OrderLine> findOnDay(UUID organisationId, LocalDate day);
+
+    /** The first day after the given day that has lines, if any. */
+    @Query("""
+            select min(l.deliveryDate) from OrderLine l
+            where l.organisationId = :organisationId and l.deliveryDate > :day and l.deletedAt is null
+            """)
+    Optional<LocalDate> findNextDayWithLines(UUID organisationId, LocalDate day);
+
+    /** A line that is not marked deleted, in the organisation. */
+    @Query("""
+            select l from OrderLine l
+            where l.id = :id and l.organisationId = :organisationId and l.deletedAt is null
+            """)
+    Optional<OrderLine> findInOrganisation(UUID organisationId, UUID id);
 }
