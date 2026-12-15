@@ -8,6 +8,7 @@ import type { ContainersApi } from '../containers/containersApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
 import type { CustomersApi } from '../customers/customersApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
+import type { CropPrice, PricesApi } from '../prices/pricesApi'
 import type {
   LineFailure,
   LineWeighingInput,
@@ -38,6 +39,15 @@ function crop(id: string, name: string, containerIds: string[]): Crop {
 
 const spinach = crop('spinach', 'Spinat', ['tub'])
 const kale = crop('kale', 'Grønkål', [])
+
+function authApiFor(user: CurrentUser): AuthApi {
+  return {
+    currentUser: vi.fn(async () => user),
+    logIn: vi.fn(async () => ({ ok: false as const, reason: 'wrong-credentials' as const })),
+    changePassword: vi.fn(async () => ({ ok: false as const, reason: 'unavailable' as const })),
+    logOut: vi.fn(async () => undefined),
+  }
+}
 
 const authApi: AuthApi = {
   currentUser: vi.fn(async () => gardener),
@@ -120,6 +130,9 @@ function fakeWeighingsApi(
   const api: WeighingsApi = {
     onDay: vi.fn(async () => ({ ok: true as const, value: options.earlier ?? [] })),
     register,
+    missingPrices: vi.fn(async () => ({ ok: true as const, value: [] })),
+    setFree: vi.fn(),
+    useValidPrice: vi.fn(),
   }
   return { api, register }
 }
@@ -241,7 +254,11 @@ function fakeHarvestApi(options: { lines?: ToWeighLine[]; failure?: LineFailure 
   return { api, weighLine, setClosed, toWeigh }
 }
 
-function renderWeighing(api: WeighingsApi, harvestApi: TodaysHarvestApi = fakeHarvestApi().api) {
+function renderWeighing(
+  api: WeighingsApi,
+  harvestApi: TodaysHarvestApi = fakeHarvestApi().api,
+  options: { user?: CurrentUser; pricesApi?: PricesApi } = {},
+) {
   // A data router as in the app, so leaving Vejning can be stopped (US-VE-04 AC3).
   const router = createMemoryRouter(
     [
@@ -249,8 +266,9 @@ function renderWeighing(api: WeighingsApi, harvestApi: TodaysHarvestApi = fakeHa
         path: '*',
         element: (
           <App
-            authApi={authApi}
+            authApi={options.user ? authApiFor(options.user) : authApi}
             cropsApi={cropsApi}
+            pricesApi={options.pricesApi}
             customersApi={customersApi}
             containersApi={containersApi}
             organisationApi={organisationApi}
@@ -837,5 +855,110 @@ describe('weigh what was harvested today (US-VE-04)', () => {
 
     expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('weighings missing a price on Vejning (US-VE-03)', () => {
+  const headGardener: CurrentUser = { ...gardener, roles: ['GARDENER', 'ADMIN'] }
+
+  const missingPrice: Weighing = {
+    id: 'missing',
+    cropId: 'kale',
+    customerId: 'restaurant-a',
+    weighedOn: TODAY,
+    containerCount: 0,
+    tareGramsEach: 0,
+    grossGrams: 2350,
+    netGrams: 2350,
+    priceStatus: 'MISSING',
+    amount: 0,
+    createdAt: `${TODAY}T08:00:00Z`,
+  }
+
+  function fakePricesApi(prices: CropPrice[] = []): PricesApi {
+    return {
+      list: vi.fn(async () => ({ ok: true as const, value: prices })),
+      create: vi.fn(async (input) => ({
+        ok: true as const,
+        value: {
+          id: 'new-price',
+          cropId: input.cropId,
+          validFrom: '2026-12-07',
+          fromYear: input.fromYear,
+          fromWeek: input.fromWeek,
+          pricePerKg: input.pricePerKg,
+        },
+      })),
+      changePrice: vi.fn(),
+      remove: vi.fn(),
+    }
+  }
+
+  async function weighedRow() {
+    await listsLoaded()
+    return within(weighedTodayList()).getByRole('listitem', { name: 'Grønkål' })
+  }
+
+  it('AC5: a gardener without ADMIN sees «Mangler pris» without the price action', async () => {
+    const { api } = fakeWeighingsApi({ earlier: [missingPrice] })
+    renderWeighing(api)
+
+    const row = await weighedRow()
+    expect(row).toHaveTextContent('Mangler pris')
+    expect(within(row).queryByRole('button', { name: 'Mangler pris' })).not.toBeInTheDocument()
+  })
+
+  it('AC2: an administrator sets the price where the weighing is shown', async () => {
+    const { api } = fakeWeighingsApi({ earlier: [missingPrice] })
+    const pricesApi = fakePricesApi()
+    renderWeighing(api, fakeHarvestApi().api, { user: headGardener, pricesApi })
+
+    const row = await weighedRow()
+    await userEvent.click(within(row).getByRole('button', { name: 'Mangler pris' }))
+    const panel = await screen.findByRole('dialog', { name: 'Pris for Grønkål' })
+    expect(panel).toHaveTextContent('Restaurant A, søn. 13. dec., 2.350 g')
+    expect(within(panel).getByRole('group', { name: 'Gælder fra' })).toHaveTextContent('Uge 50')
+
+    await userEvent.type(within(panel).getByLabelText('Pris pr. kg'), '40')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Gem pris' }))
+
+    expect(pricesApi.create).toHaveBeenCalledWith({
+      cropId: 'kale',
+      fromYear: 2026,
+      fromWeek: 50,
+      pricePerKg: 40,
+    })
+    expect(
+      await screen.findByText('Prisen for grønkål er gemt: 40 kr. pr. kg fra uge 50'),
+    ).toBeInTheDocument()
+    // Today's weighings are read again, so the badge goes when the weighing has its price.
+    expect(api.onDay).toHaveBeenCalledTimes(2)
+  })
+
+  it('AC3: an administrator marks the weighing free on a phone', async () => {
+    onPhone()
+    const { api } = fakeWeighingsApi({ earlier: [missingPrice] })
+    api.setFree = vi.fn(async () => ({
+      ok: true as const,
+      value: { ...missingPrice, priceStatus: 'FREE' as const },
+    }))
+    renderWeighing(api, fakeHarvestApi().api, { user: headGardener, pricesApi: fakePricesApi() })
+
+    const row = await weighedRow()
+    await userEvent.click(within(row).getByRole('button', { name: 'Mangler pris' }))
+    const panel = await screen.findByRole('dialog', { name: 'Pris for Grønkål' })
+    await userEvent.click(within(panel).getByRole('button', { name: 'Markér gratis' }))
+
+    expect(api.setFree).toHaveBeenCalledWith('missing', true)
+    expect(await screen.findByText('Grønkål er markeret gratis')).toBeInTheDocument()
+  })
+
+  it('a weighing with a price shows no badge', async () => {
+    const { api } = fakeWeighingsApi({
+      earlier: [{ ...missingPrice, priceStatus: 'PRICED', pricePerKg: 40, amount: 94 }],
+    })
+    renderWeighing(api, fakeHarvestApi().api, { user: headGardener, pricesApi: fakePricesApi() })
+
+    expect(await weighedRow()).not.toHaveTextContent('Mangler pris')
   })
 })

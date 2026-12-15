@@ -804,6 +804,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/weighings/missing-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weighings missing a price, grouped by crop
+         * @description Both from the scale and imported from the spreadsheet. The crop with the oldest weighing comes first, and each crop's weighings are the oldest first. A price created for the crop gives it to the weighings on the days it covers.
+         */
+        get: operations["missingPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/free": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a weighing missing a price free on purpose, or undo the mark
+         * @description A free weighing counts as 0 kr. and is no longer missing a price. Undoing it makes it missing a price again.
+         */
+        put: operations["setFree"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/valid-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a weighing missing a price the default price valid on its day
+         * @description For a weighing missing a price on a day the crop has a price, e.g. one imported from a spreadsheet row without a price.
+         */
+        post: operations["useValidPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1045,6 +1105,10 @@ export interface components {
             invoiced: boolean;
             name: string;
         };
+        FreeRequest: {
+            /** @description True marks the weighing free, false undoes it. */
+            free: boolean;
+        };
         HarvestPlanItemRequest: {
             /**
              * Format: int32
@@ -1167,6 +1231,24 @@ export interface components {
         LoginRequest: {
             email: string;
             password: string;
+        };
+        MissingPriceCropResponse: {
+            /** Format: uuid */
+            cropId: string;
+            weighings: components["schemas"]["MissingPriceWeighingResponse"][];
+        };
+        MissingPriceWeighingResponse: {
+            /** Format: uuid */
+            customerId: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 2350
+             */
+            netGrams: number;
+            /** Format: date */
+            weighedOn: string;
         };
         OrderCellRequest: {
             /**
@@ -1556,7 +1638,7 @@ export interface components {
         };
         WeighingResponse: {
             /**
-             * @description Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing.
+             * @description Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing or the weighing is free.
              * @example 38
              */
             amount: number;
@@ -1596,7 +1678,7 @@ export interface components {
              */
             pricePerKg?: number;
             /** @enum {string} */
-            priceStatus: "PRICED" | "MISSING";
+            priceStatus: "PRICED" | "MISSING" | "FREE";
             /**
              * Format: int32
              * @description The tare of one container when weighed. Later changes to the container do not change it.
@@ -4391,6 +4473,161 @@ export interface operations {
                 };
             };
             /** @description The crop or the customer is archived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    missingPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crops with weighings missing a price. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingPriceCropResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setFree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreeRequest"];
+            };
+        };
+        responses: {
+            /** @description Marked, or the mark undone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description The field is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing has a price. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    useValidPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The weighing has the price. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is not missing a price, or the crop has no price on its day. */
             409: {
                 headers: {
                     [name: string]: unknown;

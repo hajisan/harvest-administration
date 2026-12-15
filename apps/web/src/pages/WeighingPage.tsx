@@ -1,4 +1,4 @@
-import { CircleCheck, Scale, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Scale, Tag, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBlocker } from 'react-router'
 import type { CommonFailure } from '../api/attempt'
@@ -16,6 +16,8 @@ import {
   type CustomersApi,
 } from '../customers/customersApi'
 import { todayIso } from '../prices/priceText'
+import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
+import { ResolvePrice } from '../prices/ResolvePrice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
   todaysHarvestApi as defaultTodaysHarvestApi,
@@ -31,6 +33,7 @@ import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { ListGroup, ListRow } from '../ui/ListRow'
 import { Loading } from '../ui/Loading'
+import { Icon } from '../ui/Icon'
 import { DayContext, PageHeader } from '../ui/PageHeader'
 import { StatusBadge } from '../ui/StatusBadge'
 import { useToast } from '../ui/toastContext'
@@ -62,6 +65,7 @@ interface Props {
   cropsApi?: CropsApi
   customersApi?: CustomersApi
   containersApi?: ContainersApi
+  pricesApi?: PricesApi
   /** Today on the device as an ISO date. Replaced in tests. */
   today?: string
 }
@@ -96,9 +100,11 @@ export function WeighingPage({
   cropsApi = defaultCropsApi,
   customersApi = defaultCustomersApi,
   containersApi = defaultContainersApi,
+  pricesApi = defaultPricesApi,
   today,
 }: Props) {
-  const { sessionEnded } = useAuth()
+  const { user, sessionEnded } = useAuth()
+  const canSetPrices = user?.roles.includes('ADMIN') ?? false
   const showToast = useToast()
   const isPhone = useIsPhone()
   const day = useMemo(() => today ?? todayIso(), [today])
@@ -113,6 +119,7 @@ export function WeighingPage({
   const [filter, setFilter] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const [pricing, setPricing] = useState<{ weighing: Weighing; anchor: HTMLElement } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -183,6 +190,11 @@ export function WeighingPage({
     chosen?.kind === 'line' ? lines.find((line) => line.id === chosen.id) : undefined
   const openLine = chosenLine ?? (!isPhone && chosen === null ? shownLines[0] : undefined)
 
+  const reloadWeighed = useCallback(async () => {
+    const reloaded = await api.onDay(day)
+    if (reloaded.ok) setWeighed(reloaded.value)
+  }, [api, day])
+
   const reloadLines = useCallback(async () => {
     const reloaded = await harvestApi.toWeigh(day)
     if (reloaded.ok) setToWeigh(reloaded.value)
@@ -191,6 +203,8 @@ export function WeighingPage({
   function cropOf(id: string) {
     return master?.crops.get(id)
   }
+
+  const pricingCrop = pricing && cropOf(pricing.weighing.cropId)
 
   function nameOf(cropId: string) {
     const crop = cropOf(cropId)
@@ -413,6 +427,24 @@ export function WeighingPage({
                     <span className="hv-row-sub app-weigh-row-sub">
                       <CustomerLetter name={customerName(weighing.customerId)} />
                       {containersText(weighing.containerCount, weighing.containerId, containers)}
+                      {weighing.priceStatus === 'MISSING' &&
+                        (canSetPrices ? (
+                          <button
+                            type="button"
+                            className="hv-badge hv-badge-warn hv-badge-btn"
+                            aria-haspopup="dialog"
+                            onClick={(event) =>
+                              setPricing({ weighing, anchor: event.currentTarget })
+                            }
+                          >
+                            <Icon icon={Tag} />
+                            Mangler pris
+                          </button>
+                        ) : (
+                          <StatusBadge tone="warn" icon={Tag}>
+                            Mangler pris
+                          </StatusBadge>
+                        ))}
                     </span>
                   }
                   end={gramsLabel(weighing.netGrams)}
@@ -470,6 +502,21 @@ export function WeighingPage({
             setChosen({ kind: 'direct', ...line })
           }}
           onClose={() => setChoosing(false)}
+        />
+      )}
+
+      {pricing && pricingCrop && (
+        <ResolvePrice
+          weighing={pricing.weighing}
+          crop={pricingCrop}
+          customerName={customerName(pricing.weighing.customerId)}
+          current={current}
+          anchor={pricing.anchor}
+          isPhone={isPhone}
+          pricesApi={pricesApi}
+          weighingsApi={api}
+          onResolved={() => void reloadWeighed()}
+          onClose={() => setPricing(null)}
         />
       )}
 

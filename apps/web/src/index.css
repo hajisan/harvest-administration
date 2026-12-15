@@ -881,8 +881,9 @@ button.hv-row {
 /* Two classes, so the flex row wins over the one-line `.hv-row-sub` further down. */
 .hv-row-sub.app-weigh-row-sub {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
 
@@ -1699,4 +1700,124 @@ button.hv-row.app-check-row {
     background: transparent;
     box-shadow: none;
   }
+}
+
+/*
+ * A popover over the page (PricePanel in the design system): next to what opened it on an iPad and a
+ * computer, from the bottom over a scrim on a phone. Popover.tsx places it.
+ */
+.app-popover {
+  position: fixed;
+  z-index: 21;
+  max-height: calc(100dvh - var(--space-5));
+  overflow-y: auto;
+}
+
+.app-popover-sheet {
+  width: 100%;
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+  padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+}
+
+/* The list of missing prices as a sheet on a phone, like hv-price-panel-sheet. */
+.app-missing-sheet {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: var(--space-3) var(--space-3) var(--space-5);
+}
+
+.app-missing-title {
+  padding: 6px 10px 4px;
+  font-size: 15px;
+}
+
+.app-missing-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-missing-crop {
+  font-size: 17px;
+}
+
+.app-missing-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+}
+
+.app-price-panel {
+  display: contents;
+}
+
+.app-price-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.app-price-panel-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 17px;
+}
+
+.app-price-panel-note {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--on-surface-variant);
+}
+
+.app-price-panel-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.app-price-panel-row > .hv-field:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-price-panel-row .app-input-unit .hv-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-price-panel-label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* «Uge 50» is a word and a number, so it is smaller than a stepper's plain count (the board). */
+.hv-stepper output.app-price-panel-week {
+  min-width: 64px;
+  font-size: 19px;
+  line-height: 24px;
+}
+
+.app-price-panel-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* A banner with a button that does something about it: «Sæt pris». */
+.app-banner-with-action {
+  align-items: center;
+}
+
+.app-banner-text {
+  flex: 1;
+}
+
+.app-banner-action {
+  min-height: 40px;
+  background: var(--surface);
 }

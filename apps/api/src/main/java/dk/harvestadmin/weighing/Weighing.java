@@ -1,5 +1,6 @@
 package dk.harvestadmin.weighing;
 
+import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.Column;
@@ -20,7 +21,8 @@ import java.util.UUID;
  *
  * <p>The tare and the price per kg are copies made when the weighing is registered, so changing a
  * container or a price later never changes a weighing (AC10, AC11). Without a valid price the
- * weighing is still saved and marked {@link PriceStatus#MISSING} (AC5).
+ * weighing is still saved and marked {@link PriceStatus#MISSING} (AC5). Only such a weighing gets a
+ * price later, or is marked free (US-VE-03).
  */
 @Entity
 @Table(name = "weighing")
@@ -30,6 +32,8 @@ public class Weighing extends OrganisationOwnedEntity {
     static final int MAX_GROSS_GRAMS = 100_000;
 
     static final String NET_NOT_ABOVE_ZERO = "The net weight must be above 0 g";
+    static final String NOT_MISSING_PRICE = "The weighing is not missing a price";
+    static final String HAS_PRICE = "The weighing has a price";
 
     private static final BigDecimal GRAMS_PER_KG = BigDecimal.valueOf(1000);
 
@@ -57,10 +61,11 @@ public class Weighing extends OrganisationOwnedEntity {
     @Column(name = "net_grams", nullable = false, updatable = false)
     private int netGrams;
 
-    @Column(name = "price_per_kg", updatable = false)
+    /** Set later only when a weighing missing a price gets one (US-VE-03). */
+    @Column(name = "price_per_kg")
     private BigDecimal pricePerKg;
 
-    @Column(name = "price_status", nullable = false, updatable = false)
+    @Column(name = "price_status", nullable = false)
     @Enumerated(EnumType.STRING)
     private PriceStatus priceStatus;
 
@@ -202,8 +207,33 @@ public class Weighing extends OrganisationOwnedEntity {
     }
 
     /**
+     * Gives a weighing that is missing a price the price per kg, e.g. from a price created later for
+     * its day (BR-04, US-VE-03 AC2). A weighing with a price keeps it, and one marked free stays free:
+     * only "Mangler pris" is resolved this way.
+     */
+    void receivePrice(BigDecimal price) {
+        if (priceStatus != PriceStatus.MISSING) {
+            throw new ConflictException(NOT_MISSING_PRICE);
+        }
+        this.pricePerKg = Objects.requireNonNull(price);
+        this.priceStatus = PriceStatus.PRICED;
+    }
+
+    /**
+     * Marks a weighing free on purpose, e.g. a sample, so it counts as 0 kr. and no longer misses a
+     * price (US-VE-03 AC3), or undoes the mark. Marking twice changes nothing. A weighing with a price
+     * is never made free: its price was valid on its day.
+     */
+    void markFree(boolean free) {
+        if (priceStatus == PriceStatus.PRICED) {
+            throw new ConflictException(HAS_PRICE);
+        }
+        this.priceStatus = free ? PriceStatus.FREE : PriceStatus.MISSING;
+    }
+
+    /**
      * The net weight in kg times the price per kg, rounded to øre (AC4). A weighing that is missing
-     * a price counts as 0 kr. until it gets one.
+     * a price counts as 0 kr. until it gets one, and a free weighing counts as 0 kr.
      */
     public BigDecimal amount() {
         if (pricePerKg == null) {

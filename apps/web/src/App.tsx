@@ -122,6 +122,7 @@ export default function App({
                   cropsApi={cropsApi}
                   customersApi={customersApi}
                   containersApi={containersApi}
+                  pricesApi={pricesApi}
                   today={weighingToday}
                 />,
               )}
@@ -137,7 +138,13 @@ export default function App({
               )}
               {page(
                 paths.prices,
-                <PricesPage api={pricesApi} cropsApi={cropsApi} today={pricesToday} />,
+                <PricesPage
+                  api={pricesApi}
+                  cropsApi={cropsApi}
+                  customersApi={customersApi}
+                  weighingsApi={weighingsApi}
+                  today={pricesToday}
+                />,
               )}
               {page(
                 paths.admin,

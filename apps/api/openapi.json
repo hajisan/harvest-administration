@@ -478,6 +478,16 @@
         "required" : [ "archived", "id", "invoiced", "name" ],
         "type" : "object"
       },
+      "FreeRequest" : {
+        "properties" : {
+          "free" : {
+            "description" : "True marks the weighing free, false undoes it.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "free" ],
+        "type" : "object"
+      },
       "HarvestPlanItemRequest" : {
         "properties" : {
           "containerCount" : {
@@ -689,6 +699,45 @@
           }
         },
         "required" : [ "email", "password" ],
+        "type" : "object"
+      },
+      "MissingPriceCropResponse" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "weighings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MissingPriceWeighingResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "cropId", "weighings" ],
+        "type" : "object"
+      },
+      "MissingPriceWeighingResponse" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 2350,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "weighedOn" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "customerId", "id", "netGrams", "weighedOn" ],
         "type" : "object"
       },
       "OrderCellRequest" : {
@@ -1330,7 +1379,7 @@
       "WeighingResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing.",
+            "description" : "Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing or the weighing is free.",
             "example" : 38.0,
             "type" : "number"
           },
@@ -1378,7 +1427,7 @@
             "type" : "number"
           },
           "priceStatus" : {
-            "enum" : [ "PRICED", "MISSING" ],
+            "enum" : [ "PRICED", "MISSING", "FREE" ],
             "type" : "string"
           },
           "tareGramsEach" : {
@@ -4232,6 +4281,165 @@
           }
         },
         "summary" : "Register a weighing",
+        "tags" : [ "Weighings" ]
+      }
+    },
+    "/api/v1/weighings/missing-price" : {
+      "get" : {
+        "description" : "Both from the scale and imported from the spreadsheet. The crop with the oldest weighing comes first, and each crop's weighings are the oldest first. A price created for the crop gives it to the weighings on the days it covers.",
+        "operationId" : "missingPrices",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MissingPriceCropResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "The crops with weighings missing a price."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator."
+          }
+        },
+        "summary" : "Weighings missing a price, grouped by crop",
+        "tags" : [ "Weighings" ]
+      }
+    },
+    "/api/v1/weighings/{id}/free" : {
+      "put" : {
+        "description" : "A free weighing counts as 0 kr. and is no longer missing a price. Undoing it makes it missing a price again.",
+        "operationId" : "setFree",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FreeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WeighingResponse"
+                }
+              }
+            },
+            "description" : "Marked, or the mark undone."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The field is missing."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such weighing in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing has a price."
+          }
+        },
+        "summary" : "Mark a weighing missing a price free on purpose, or undo the mark",
+        "tags" : [ "Weighings" ]
+      }
+    },
+    "/api/v1/weighings/{id}/valid-price" : {
+      "post" : {
+        "description" : "For a weighing missing a price on a day the crop has a price, e.g. one imported from a spreadsheet row without a price.",
+        "operationId" : "useValidPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WeighingResponse"
+                }
+              }
+            },
+            "description" : "The weighing has the price."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such weighing in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing is not missing a price, or the crop has no price on its day."
+          }
+        },
+        "summary" : "Give a weighing missing a price the default price valid on its day",
         "tags" : [ "Weighings" ]
       }
     }
