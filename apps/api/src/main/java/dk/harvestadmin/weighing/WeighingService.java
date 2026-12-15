@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Weighings registered at the scale (US-VE-01). Only {@code GARDENER} registers and lists them, as
- * only gardeners have the Vejning page (docs/design/navigation.md). Kitchens read orders and prices,
+ * only gardeners have the Vejning page (docs/design/navigation.md). Only {@code ADMIN} resolves
+ * weighings missing a price (US-VE-03). Kitchens read orders and prices,
  * never weighings, only what has been delivered to them in kr. (US-BE-01 AC9). Every method only sees
  * the user's own organisation (ADR-0005).
  *
@@ -36,6 +37,7 @@ public class WeighingService {
 
     static final String CROP_ARCHIVED = "The crop is archived";
     static final String DAY_NOT_ALLOWED = "A weighing is dated today or yesterday";
+    static final String NO_VALID_PRICE = "The crop has no price on the weighing's day";
 
     private final WeighingRepository weighings;
     private final CropService crops;
@@ -149,6 +151,51 @@ public class WeighingService {
         return weighings.findForCustomerBetween(user.organisationId(), customerId, from, to).stream()
                 .map(Weighing::amount)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+
+    /**
+     * The organisation's weighings missing a price, grouped by crop, both from the scale and from
+     * the spreadsheet (US-VE-03 AC1). Only the administrator resolves them, so only the
+     * administrator lists them (AC5).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<MissingPriceCrop> missingPrices(AuthenticatedUser admin) {
+        return MissingPriceCrop.groupByCrop(weighings.findMissingPrice(admin.organisationId()));
+    }
+
+    /**
+     * Marks a weighing missing a price free on purpose, e.g. a sample, so it counts as 0 kr. and
+     * leaves the list, or undoes it with {@code false} (US-VE-03 AC3). A weighing with a price is a
+     * conflict.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public Weighing setFree(AuthenticatedUser admin, UUID weighingId, boolean free) {
+        Weighing weighing = find(admin, weighingId);
+        weighing.markFree(free);
+        return weighing;
+    }
+
+    /**
+     * Gives a weighing missing a price the default price valid on its day. That happens when the
+     * price was already there, e.g. an imported weighing in a week where the spreadsheet row had
+     * no price, but another row of the crop had. A weighing with a price, a free weighing, or a day
+     * without a price is a conflict.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public Weighing useValidPrice(AuthenticatedUser admin, UUID weighingId) {
+        Weighing weighing = find(admin, weighingId);
+        BigDecimal price = prices.priceOn(admin, weighing.getCropId(), weighing.getWeighedOn())
+                .orElseThrow(() -> new ConflictException(NO_VALID_PRICE));
+        weighing.receivePrice(price);
+        return weighing;
+    }
+
+    private Weighing find(AuthenticatedUser user, UUID weighingId) {
+        return weighings.findByIdAndOrganisationId(weighingId, user.organisationId())
+                .orElseThrow(() -> new NotFoundException("Weighing"));
     }
 
     /**

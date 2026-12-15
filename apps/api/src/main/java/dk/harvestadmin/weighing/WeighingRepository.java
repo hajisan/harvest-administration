@@ -50,4 +50,25 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             order by w.createdAt, w.id
             """)
     List<Weighing> findOnOrderLines(UUID organisationId, Collection<UUID> orderLineIds);
+
+    /** The weighing with the id in the organisation, if any (ADR-0005: other organisations are not found). */
+    Optional<Weighing> findByIdAndOrganisationId(UUID id, UUID organisationId);
+
+    /** The organisation's weighings missing a price, the oldest first (US-VE-03 AC1). */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId
+              and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
+            order by w.weighedOn, w.createdAt, w.id
+            """)
+    List<Weighing> findMissingPrice(UUID organisationId);
+
+    /** The crop's weighings missing a price from one day to another, both included (BR-04). */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId and w.cropId = :cropId
+              and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
+              and w.weighedOn between :from and :to
+            """)
+    List<Weighing> findMissingPriceOfCropBetween(UUID organisationId, UUID cropId, LocalDate from, LocalDate to);
 }

@@ -236,6 +236,9 @@ const emptyPricesApi: PricesApi = {
 const emptyWeighingsApi: WeighingsApi = {
   onDay: vi.fn(async () => ({ ok: true as const, value: [] })),
   register: vi.fn(),
+  missingPrices: vi.fn(async () => ({ ok: true as const, value: [] })),
+  setFree: vi.fn(),
+  useValidPrice: vi.fn(),
 }
 
 const exampleOrganisationApi: OrganisationApi = {

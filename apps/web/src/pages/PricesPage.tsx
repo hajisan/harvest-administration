@@ -9,7 +9,9 @@ import {
   type CropsApi,
 } from '../crops/cropsApi'
 import { byCropLabel, cropInSentence, cropLabel } from '../crops/cropText'
+import { customersApi as defaultCustomersApi, type CustomersApi } from '../customers/customersApi'
 import { failureText } from '../prices/failureText'
+import { MissingPrices } from '../prices/MissingPrices'
 import { NewPriceForm } from '../prices/NewPriceForm'
 import { PricePeriod } from '../prices/PricePeriod'
 import { fromWeekInSentence, priceLabel, priceOn, todayIso, weeksLabel } from '../prices/priceText'
@@ -24,11 +26,14 @@ import { PageHeader, WeekContext } from '../ui/PageHeader'
 import { useToast } from '../ui/toastContext'
 import { weekDatesLabel, weekLabel } from '../weeks/dateText'
 import { isoWeekOf, parseIsoDay, type Day } from '../weeks/weeks'
+import { weighingsApi as defaultWeighingsApi, type WeighingsApi } from '../weighing/weighingsApi'
 
 interface Props {
   /** Replaced in tests. */
   api?: PricesApi
   cropsApi?: CropsApi
+  customersApi?: CustomersApi
+  weighingsApi?: WeighingsApi
   /** Today as an ISO date. Replaced in tests, so they do not depend on today's date. */
   today?: string
 }
@@ -37,8 +42,15 @@ interface Props {
  * The price list (US-PR-01): one default price per kg for every customer, in periods. Gardeners and
  * administrators see it, only administrators set, correct and delete prices. The API enforces the
  * same rule. The crops are listed on the left by category, the chosen crop's prices on the right.
+ * Administrators also see the weighings missing a price here and set their price (US-VE-03).
  */
-export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi, today }: Props) {
+export function PricesPage({
+  api = defaultPricesApi,
+  cropsApi = defaultCropsApi,
+  customersApi = defaultCustomersApi,
+  weighingsApi = defaultWeighingsApi,
+  today,
+}: Props) {
   const { user, sessionEnded } = useAuth()
   const showToast = useToast()
   const day = useMemo(() => today ?? todayIso(), [today])
@@ -50,6 +62,7 @@ export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi,
   const [loadFailure, setLoadFailure] = useState<CommonFailure | null>(null)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [pricesChanged, setPricesChanged] = useState(0)
 
   const loadPrices = useCallback(async () => {
     const result = await api.list()
@@ -110,6 +123,7 @@ export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi,
   /** Neighbouring periods change with every change, so the whole list is read again. */
   async function changed(message: string) {
     showToast(message)
+    setPricesChanged((count) => count + 1)
     await loadPrices()
   }
 
@@ -126,6 +140,17 @@ export function PricesPage({ api = defaultPricesApi, cropsApi = defaultCropsApi,
           <Banner tone="info" icon={Lock}>
             Du kan se priserne. Kun administratorer kan ændre dem.
           </Banner>
+        )}
+        {canEdit && (
+          <MissingPrices
+            weighingsApi={weighingsApi}
+            pricesApi={api}
+            cropsApi={cropsApi}
+            customersApi={customersApi}
+            current={current}
+            reloadKey={pricesChanged}
+            onPricesChanged={() => void loadPrices()}
+          />
         )}
         {loadFailure && (
           <FailureBanner offline={loadFailure === 'unavailable'}>

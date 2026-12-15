@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -37,10 +38,12 @@ public class CropPriceService {
 
     private final CropPriceRepository prices;
     private final CropService crops;
+    private final ApplicationEventPublisher events;
 
-    CropPriceService(CropPriceRepository prices, CropService crops) {
+    CropPriceService(CropPriceRepository prices, CropService crops, ApplicationEventPublisher events) {
         this.prices = prices;
         this.crops = crops;
+        this.events = events;
     }
 
     /** Every default price in the organisation, the oldest first per crop. */
@@ -82,7 +85,8 @@ public class CropPriceService {
 
     /**
      * Sets a price from Monday of the ISO week, valid until the next price starts. The price that
-     * was valid on that Monday ends the day before (AC2).
+     * was valid on that Monday ends the day before (AC2). Weighings missing a price on the days the
+     * new price covers get it in the same transaction, through {@link CropPriceCreated} (BR-04).
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
@@ -104,7 +108,14 @@ public class CropPriceService {
             previous.endOn(firstDay.minusDays(1));
             saveAndFlush(previous);
         });
-        return saveAndFlush(created);
+        CropPrice saved = saveAndFlush(created);
+        events.publishEvent(new CropPriceCreated(
+                saved.getOrganisationId(),
+                saved.getCropId(),
+                saved.getValidFrom(),
+                saved.getValidTo(),
+                saved.getPricePerKg()));
+        return saved;
     }
 
     /**
@@ -112,6 +123,9 @@ public class CropPriceService {
      * if the crop has no prices yet: prices the farm has set in the app are never overwritten, and a
      * second import creates no duplicates (AC5). Returns whether the history was saved. Periods that
      * overlap are rejected by the database, as when prices are set by hand.
+     *
+     * <p>Publishes no {@link CropPriceCreated}: an imported weighing keeps the price typed on its
+     * row, or none, so the totals still match the spreadsheet (US-IM-01 AC2).
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")

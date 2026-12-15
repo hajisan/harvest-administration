@@ -37,7 +37,7 @@ public record WeighingResponse(
         @Schema(
                         requiredMode = REQUIRED,
                         description = "Net weight in kg times the price per kg, rounded to øre. 0 when the price is"
-                                + " missing.",
+                                + " missing or the weighing is free.",
                         example = "38.00")
                 BigDecimal amount,
         @Schema(requiredMode = REQUIRED) Instant createdAt) {

@@ -3,6 +3,7 @@ package dk.harvestadmin.weighing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.InvalidValueException;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -113,6 +114,73 @@ class WeighingTests {
             assertThat(weighing.getPriceStatus()).isEqualTo(PriceStatus.MISSING);
             assertThat(weighing.getPricePerKg()).isNull();
             assertThat(weighing.amount()).isEqualTo(new BigDecimal("0.00"));
+        }
+    }
+
+    /** US-VE-03: a weighing missing a price gets one later, or is marked free on purpose. */
+    @Nested
+    class MissingPrice {
+
+        /** AC2 and BR-04. */
+        @Test
+        void weighingMissingAPriceGetsThePriceAndItsAmount() {
+            Weighing weighing = weighing(Tare.none(), 2_350, null);
+
+            weighing.receivePrice(new BigDecimal("32.00"));
+
+            assertThat(weighing.getPriceStatus()).isEqualTo(PriceStatus.PRICED);
+            assertThat(weighing.amount()).isEqualByComparingTo("75.20");
+        }
+
+        /** BR-04: a weighing with a price keeps it. */
+        @Test
+        void weighingWithAPriceDoesNotGetAnotherPrice() {
+            Weighing weighing = weighing(Tare.none(), 1_000, new BigDecimal("40.00"));
+
+            assertThatThrownBy(() -> weighing.receivePrice(new BigDecimal("50.00")))
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage(Weighing.NOT_MISSING_PRICE);
+            assertThat(weighing.getPricePerKg()).isEqualByComparingTo("40.00");
+        }
+
+        /** AC3. */
+        @Test
+        void markedFreeCountsAsZeroAndIsNoLongerMissingAPrice() {
+            Weighing weighing = weighing(Tare.none(), 300, null);
+
+            weighing.markFree(true);
+
+            assertThat(weighing.getPriceStatus()).isEqualTo(PriceStatus.FREE);
+            assertThat(weighing.amount()).isEqualByComparingTo("0.00");
+        }
+
+        @Test
+        void undoingFreeMakesItMissingAPriceAgain() {
+            Weighing weighing = weighing(Tare.none(), 300, null);
+            weighing.markFree(true);
+
+            weighing.markFree(false);
+
+            assertThat(weighing.getPriceStatus()).isEqualTo(PriceStatus.MISSING);
+        }
+
+        @Test
+        void freeWeighingDoesNotGetAPrice() {
+            Weighing weighing = weighing(Tare.none(), 300, null);
+            weighing.markFree(true);
+
+            assertThatThrownBy(() -> weighing.receivePrice(new BigDecimal("50.00")))
+                    .isInstanceOf(ConflictException.class);
+            assertThat(weighing.getPriceStatus()).isEqualTo(PriceStatus.FREE);
+        }
+
+        @Test
+        void weighingWithAPriceIsNeverFree() {
+            Weighing weighing = weighing(Tare.none(), 1_000, new BigDecimal("40.00"));
+
+            assertThatThrownBy(() -> weighing.markFree(true))
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage(Weighing.HAS_PRICE);
         }
     }
 

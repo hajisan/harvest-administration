@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,8 @@ import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
 import { failureText } from '../prices/failureText'
 import type { CropPrice, CropPriceInput, PricesApi, PricesResult } from '../prices/pricesApi'
+import type { CustomersApi } from '../customers/customersApi'
+import type { MissingPriceCrop, Weighing, WeighingsApi } from '../weighing/weighingsApi'
 
 function userWith(...roles: Role[]): CurrentUser {
   return {
@@ -107,17 +109,93 @@ function fakePricesApi(initial: CropPrice[] = [], overrides: Partial<PricesApi> 
   }
 }
 
-function renderPrices(user: CurrentUser, api: PricesApi, crops: Crop[] = [spinach, kale]) {
+const customersApi: CustomersApi = {
+  list: vi.fn(async () => ({
+    ok: true as const,
+    value: [
+      { id: 'restaurant-a', name: 'Restaurant A', invoiced: true, archived: false },
+      { id: 'restaurant-b', name: 'Restaurant B', invoiced: true, archived: false },
+    ],
+  })),
+  create: vi.fn(),
+  change: vi.fn(),
+  archive: vi.fn(),
+  restore: vi.fn(),
+}
+
+/** Monday 1 June 2026 is today, in week 23. The missing prices are from week 22. */
+const spinachMissing: MissingPriceCrop = {
+  cropId: spinach.id,
+  weighings: [
+    { id: 'w-oldest', customerId: 'restaurant-b', weighedOn: '2026-05-26', netGrams: 2350 },
+    { id: 'w-later', customerId: 'restaurant-a', weighedOn: '2026-05-29', netGrams: 1000 },
+  ],
+}
+const kaleMissing: MissingPriceCrop = {
+  cropId: kale.id,
+  weighings: [{ id: 'w-kale', customerId: 'restaurant-a', weighedOn: '2026-05-28', netGrams: 800 }],
+}
+
+function resolved(id: string, status: Weighing['priceStatus'], pricePerKg?: number): Weighing {
+  return {
+    id,
+    cropId: spinach.id,
+    customerId: 'restaurant-b',
+    weighedOn: '2026-05-26',
+    containerCount: 0,
+    tareGramsEach: 0,
+    grossGrams: 2350,
+    netGrams: 2350,
+    ...(pricePerKg ? { pricePerKg } : {}),
+    priceStatus: status,
+    amount: 0,
+    createdAt: '2026-05-26T09:00:00Z',
+  }
+}
+
+/** The weighings missing a price, as an administrator sees them. */
+function fakeWeighingsApi(missing: MissingPriceCrop[] = []): WeighingsApi {
+  return {
+    onDay: vi.fn(async () => ({ ok: true as const, value: [] })),
+    register: vi.fn(),
+    missingPrices: vi.fn(async () => ({ ok: true as const, value: missing })),
+    setFree: vi.fn(async (id: string, free: boolean) => ({
+      ok: true as const,
+      value: resolved(id, free ? 'FREE' : 'MISSING'),
+    })),
+    useValidPrice: vi.fn(async (id: string) => ({
+      ok: true as const,
+      value: resolved(id, 'PRICED', 100),
+    })),
+  }
+}
+
+function renderPrices(
+  user: CurrentUser,
+  api: PricesApi,
+  crops: Crop[] = [spinach, kale],
+  weighingsApi: WeighingsApi = fakeWeighingsApi(),
+) {
   render(
     <MemoryRouter initialEntries={['/priser']}>
       <App
         authApi={fakeAuthApi(user)}
         cropsApi={fakeCropsApi(crops)}
+        customersApi={customersApi}
         pricesApi={api}
+        weighingsApi={weighingsApi}
         pricesToday="2026-06-01"
       />
     </MemoryRouter>,
   )
+}
+
+/** Opens the list from «Sæt pris» in the banner and the price panel for the crop. */
+async function openPriceFor(cropName: string) {
+  await userEvent.click(await screen.findByRole('button', { name: 'Sæt pris' }))
+  const list = await screen.findByRole('dialog', { name: 'Mangler pris' })
+  await userEvent.click(within(list).getByRole('button', { name: new RegExp(`^${cropName},`) }))
+  return screen.findByRole('dialog', { name: `Pris for ${cropName}` })
 }
 
 async function chooseCrop(name: string) {
@@ -283,5 +361,161 @@ describe('price list for the gardener (US-PR-01 AC6)', () => {
 
     const nav = await screen.findByRole('navigation', { name: 'Skærme' })
     expect(within(nav).getByRole('link', { name: 'Priser' })).toHaveAttribute('href', '/priser')
+  })
+})
+
+describe('weighings missing a price on Priser (US-VE-03)', () => {
+  it('AC1: lists the weighings missing a price by crop with customer, date and net weight', async () => {
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi(),
+      [spinach, kale],
+      fakeWeighingsApi([spinachMissing, kaleMissing]),
+    )
+
+    expect(await screen.findByText('3 vejninger mangler pris')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sæt pris' }))
+
+    const list = await screen.findByRole('dialog', { name: 'Mangler pris' })
+    const crops = within(list).getAllByRole('button')
+    expect(crops).toHaveLength(2)
+    expect(crops[0]).toHaveTextContent('Grønkål, 1 vejning')
+    expect(crops[0]).toHaveTextContent('Restaurant A, tor. 28. maj, 800 g')
+    expect(crops[1]).toHaveTextContent('Spinat, 2 vejninger')
+    expect(crops[1]).toHaveTextContent('Restaurant B, tir. 26. maj, 2.350 g')
+    expect(crops[1]).toHaveTextContent('Restaurant A, fre. 29. maj, 1.000 g')
+  })
+
+  it('AC2: sets the price in place from the week of the oldest weighing', async () => {
+    const api = fakePricesApi()
+    const weighingsApi = fakeWeighingsApi([spinachMissing])
+    renderPrices(userWith('ADMIN'), api, [spinach, kale], weighingsApi)
+
+    const panel = await openPriceFor('Spinat')
+    expect(panel).toHaveTextContent('Restaurant B, tir. 26. maj, 2.350 g')
+    expect(within(panel).getByRole('group', { name: 'Gælder fra' })).toHaveTextContent('Uge 22')
+    expect(panel).toHaveTextContent('Gælder også de andre vejninger af spinat fra uge 22.')
+    expect(within(panel).getByLabelText('Pris pr. kg')).toHaveAttribute('inputmode', 'decimal')
+
+    await userEvent.type(within(panel).getByLabelText('Pris pr. kg'), '32')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Gem pris' }))
+
+    expect(api.create).toHaveBeenCalledWith({
+      cropId: spinach.id,
+      fromYear: 2026,
+      fromWeek: 22,
+      pricePerKg: 32,
+    })
+    expect(
+      await screen.findByText('Prisen for spinat er gemt: 32 kr. pr. kg fra uge 22'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(weighingsApi.missingPrices).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('heading', { name: 'Priser' })).toBeInTheDocument()
+  })
+
+  it('AC2: «Gælder fra» can be moved to another week', async () => {
+    const api = fakePricesApi()
+    renderPrices(userWith('ADMIN'), api, [spinach, kale], fakeWeighingsApi([spinachMissing]))
+
+    const panel = await openPriceFor('Spinat')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Tidligere uge' }))
+    await userEvent.type(within(panel).getByLabelText('Pris pr. kg'), '32,50')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Gem pris' }))
+
+    expect(api.create).toHaveBeenCalledWith({
+      cropId: spinach.id,
+      fromYear: 2026,
+      fromWeek: 21,
+      pricePerKg: 32.5,
+    })
+  })
+
+  it('AC2: a week where the crop already has a price says so in the panel', async () => {
+    const api = fakePricesApi([], {
+      create: vi.fn(async () => ({ ok: false as const, reason: 'overlap' as const })),
+    })
+    renderPrices(userWith('ADMIN'), api, [spinach, kale], fakeWeighingsApi([spinachMissing]))
+
+    const panel = await openPriceFor('Spinat')
+    await userEvent.type(within(panel).getByLabelText('Pris pr. kg'), '32')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Gem pris' }))
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'Spinat har allerede en pris fra uge 22.',
+    )
+  })
+
+  it('AC2: a price that cannot be read is not sent', async () => {
+    const api = fakePricesApi()
+    renderPrices(userWith('ADMIN'), api, [spinach, kale], fakeWeighingsApi([spinachMissing]))
+
+    const panel = await openPriceFor('Spinat')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Gem pris' }))
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('Skriv prisen pr. kg')
+    expect(api.create).not.toHaveBeenCalled()
+  })
+
+  it("offers the price already valid on the weighing's day", async () => {
+    const weighingsApi = fakeWeighingsApi([spinachMissing])
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      weighingsApi,
+    )
+
+    const panel = await openPriceFor('Spinat')
+    await userEvent.click(
+      await within(panel).findByRole('button', { name: 'Brug gældende pris (100 kr. pr. kg)' }),
+    )
+
+    expect(weighingsApi.useValidPrice).toHaveBeenCalledWith('w-oldest')
+    expect(
+      await screen.findByText('Den gældende pris er brugt for spinat: 100 kr. pr. kg'),
+    ).toBeInTheDocument()
+  })
+
+  it('does not offer a valid price when the crop has none on the day', async () => {
+    const api = fakePricesApi()
+    renderPrices(userWith('ADMIN'), api, [spinach, kale], fakeWeighingsApi([spinachMissing]))
+
+    const panel = await openPriceFor('Spinat')
+
+    // The page and the panel have both read the prices.
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
+    expect(
+      within(panel).queryByRole('button', { name: /Brug gældende pris/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('AC3: marks the weighing free, and «Fortryd» undoes it', async () => {
+    const weighingsApi = fakeWeighingsApi([spinachMissing])
+    renderPrices(userWith('ADMIN'), fakePricesApi(), [spinach, kale], weighingsApi)
+
+    const panel = await openPriceFor('Spinat')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Markér gratis' }))
+
+    expect(weighingsApi.setFree).toHaveBeenCalledWith('w-oldest', true)
+    expect(await screen.findByText('Spinat er markeret gratis')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fortryd' }))
+    expect(weighingsApi.setFree).toHaveBeenCalledWith('w-oldest', false)
+  })
+
+  it('shows no banner when no weighing is missing a price', async () => {
+    renderPrices(userWith('ADMIN'), fakePricesApi())
+
+    await screen.findByRole('button', { name: /Spinat/ })
+    expect(screen.queryByRole('button', { name: 'Sæt pris' })).not.toBeInTheDocument()
+  })
+
+  it('AC5: a gardener without ADMIN sees no missing prices on Priser', async () => {
+    const weighingsApi = fakeWeighingsApi([spinachMissing])
+    renderPrices(userWith('GARDENER'), fakePricesApi(), [spinach, kale], weighingsApi)
+
+    await screen.findByRole('button', { name: /Spinat/ })
+    expect(screen.queryByRole('button', { name: 'Sæt pris' })).not.toBeInTheDocument()
+    expect(weighingsApi.missingPrices).not.toHaveBeenCalled()
   })
 })
