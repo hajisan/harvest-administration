@@ -4,7 +4,10 @@ import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.OrganisationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -13,6 +16,9 @@ import java.util.UUID;
  *
  * <p>A customer is never deleted: when the garden stops delivering to it, it is archived, so its
  * weighings, prices and statements keep pointing at it.
+ *
+ * <p>Its tag colour (US-MD-07) tells it apart everywhere in the app. An archived customer keeps its
+ * colour but does not occupy it, so the service decides whether a colour is free.
  */
 @Entity
 @Table(name = "customer")
@@ -29,19 +35,28 @@ public class Customer extends OrganisationOwnedEntity {
     @Column(nullable = false)
     private boolean archived;
 
+    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    private TagColour tagColour;
+
     protected Customer() {
         // For JPA.
     }
 
-    Customer(UUID organisationId, String name, boolean invoiced) {
+    Customer(UUID organisationId, String name, boolean invoiced, TagColour tagColour) {
         super(organisationId);
         change(name, invoiced);
+        changeTagColour(tagColour);
     }
 
     /** Replaces name and invoicing. The name is stored without surrounding spaces. */
     void change(String newName, boolean newInvoiced) {
         name = validName(newName);
         invoiced = newInvoiced;
+    }
+
+    void changeTagColour(TagColour newTagColour) {
+        tagColour = Objects.requireNonNull(newTagColour, "A customer needs a tag colour");
     }
 
     /** The garden no longer delivers to the customer: it disappears from choices but keeps its history. */
@@ -73,5 +88,9 @@ public class Customer extends OrganisationOwnedEntity {
 
     public boolean isArchived() {
         return archived;
+    }
+
+    public TagColour getTagColour() {
+        return tagColour;
     }
 }

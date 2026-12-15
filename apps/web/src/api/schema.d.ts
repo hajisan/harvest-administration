@@ -301,7 +301,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change a customer's name and whether it is invoiced */
+        /** Change a customer's name, whether it is invoiced, and the colour of its tag */
         put: operations["change_1"];
         post?: never;
         delete?: never;
@@ -339,7 +339,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make an archived customer available again */
+        /**
+         * Make an archived customer available again
+         * @description It keeps its tag colour if no active customer has taken it, else it gets the first free one.
+         */
         post: operations["restore"];
         delete?: never;
         options?: never;
@@ -1115,6 +1118,11 @@ export interface components {
             invoiced: boolean;
             /** @example Restaurant A */
             name: string;
+            /**
+             * @description The tag's colour, which no other active customer may have. Without it, a new customer gets the first free colour and a changed one keeps its own.
+             * @enum {string}
+             */
+            tagColour?: "BLAABAER" | "KOBBER" | "HINDBAER" | "FJORD" | "LYNG" | "MULD" | "HIMMEL" | "SOLSIKKE";
         };
         CustomerResponse: {
             /** @description No longer delivered to. Hidden from choices. */
@@ -1124,6 +1132,11 @@ export interface components {
             /** @description Gets a monthly statement to invoice from. */
             invoiced: boolean;
             name: string;
+            /**
+             * @description The colour of the customer's tag, unique among active customers.
+             * @enum {string}
+             */
+            tagColour: "BLAABAER" | "KOBBER" | "HINDBAER" | "FJORD" | "LYNG" | "MULD" | "HIMMEL" | "SOLSIKKE";
         };
         CustomerTotalsResponse: {
             /** Format: uuid */
@@ -2765,7 +2778,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A customer with this name already exists. */
+            /** @description A customer with this name already exists, another active customer has the colour, or the organisation already has eight active customers. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2832,7 +2845,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Another customer has this name. */
+            /** @description Another customer has this name, or another active customer has the colour. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2924,6 +2937,15 @@ export interface operations {
             };
             /** @description No such customer in the organisation. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The organisation already has eight active customers. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

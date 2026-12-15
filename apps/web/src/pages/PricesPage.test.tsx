@@ -113,8 +113,20 @@ const customersApi: CustomersApi = {
   list: vi.fn(async () => ({
     ok: true as const,
     value: [
-      { id: 'restaurant-a', name: 'Restaurant A', invoiced: true, archived: false },
-      { id: 'restaurant-b', name: 'Restaurant B', invoiced: true, archived: false },
+      {
+        id: 'restaurant-a',
+        name: 'Restaurant A',
+        invoiced: true,
+        archived: false,
+        tagColour: 'BLAABAER' as const,
+      },
+      {
+        id: 'restaurant-b',
+        name: 'Restaurant B',
+        invoiced: true,
+        archived: false,
+        tagColour: 'KOBBER' as const,
+      },
     ],
   })),
   create: vi.fn(),

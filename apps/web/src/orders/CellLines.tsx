@@ -25,7 +25,7 @@ export function CellLines({
       ))}
       {others.map((line) => (
         <span key={line.id} className="app-order-other">
-          <CustomerLetter name={master.customers.get(line.customerId)?.name ?? '–'} />
+          <CustomerLetter customer={master.customers.get(line.customerId)} />
           {quantityText(line, master.containers)}
         </span>
       ))}

@@ -65,15 +65,17 @@ class CustomerController {
     @ApiResponse(responseCode = "403", description = NOT_ADMIN, content = @Content)
     @ApiResponse(
             responseCode = "409",
-            description = "A customer with this name already exists.",
+            description = "A customer with this name already exists, another active customer has the colour, "
+                    + "or the organisation already has eight active customers.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     CustomerResponse create(
             @AuthenticationPrincipal AuthenticatedUser admin, @Valid @RequestBody CustomerRequest request) {
-        return CustomerResponse.from(service.create(admin, request.name(), request.invoiced()));
+        return CustomerResponse.from(
+                service.create(admin, request.name(), request.invoiced(), request.tagColour()));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Change a customer's name and whether it is invoiced")
+    @Operation(summary = "Change a customer's name, whether it is invoiced, and the colour of its tag")
     @ApiResponse(responseCode = "200", description = "Changed.")
     @ApiResponse(
             responseCode = "400",
@@ -86,13 +88,14 @@ class CustomerController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "Another customer has this name.",
+            description = "Another customer has this name, or another active customer has the colour.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     CustomerResponse change(
             @AuthenticationPrincipal AuthenticatedUser admin,
             @PathVariable UUID id,
             @Valid @RequestBody CustomerRequest request) {
-        return CustomerResponse.from(service.change(admin, id, request.name(), request.invoiced()));
+        return CustomerResponse.from(
+                service.change(admin, id, request.name(), request.invoiced(), request.tagColour()));
     }
 
     @PostMapping("/{id}/archive")
@@ -108,12 +111,18 @@ class CustomerController {
     }
 
     @PostMapping("/{id}/restore")
-    @Operation(summary = "Make an archived customer available again")
+    @Operation(
+            summary = "Make an archived customer available again",
+            description = "It keeps its tag colour if no active customer has taken it, else it gets the first free one.")
     @ApiResponse(responseCode = "200", description = "Restored.")
     @ApiResponse(responseCode = "403", description = NOT_ADMIN, content = @Content)
     @ApiResponse(
             responseCode = "404",
             description = NOT_FOUND,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The organisation already has eight active customers.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     CustomerResponse restore(@AuthenticationPrincipal AuthenticatedUser admin, @PathVariable UUID id) {
         return CustomerResponse.from(service.restore(admin, id));

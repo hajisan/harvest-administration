@@ -779,8 +779,8 @@ button.hv-row {
 }
 
 /*
- * CustomerTag without the customer's colour: customers get their colour with US-MD-07. Until then
- * the tag is neutral, like the neutral disc in LineHeader.
+ * CustomerTag for a customer that could not be found, shown as «–». Every customer has its own
+ * colour (US-MD-07), so this is only a fallback, neutral like the disc in LineHeader.
  */
 .hv-cust.app-cust-neutral {
   background: var(--surface-variant);
@@ -1233,7 +1233,8 @@ button.app-order-cell-btn[aria-pressed='true'] {
   background: transparent;
 }
 
-.app-cust-letter-only .hv-cust-letter {
+/* Without the tag's surface, a neutral disc needs its own surface. A customer's colour is kept. */
+.app-cust-neutral.app-cust-letter-only .hv-cust-letter {
   background: var(--surface-variant);
 }
 
@@ -1623,12 +1624,11 @@ button.app-order-cell-btn[aria-pressed='true'] {
   color: var(--on-surface);
 }
 
-/* The disc stands on the group heading's surface-variant, so it gets the surface, as in CustomerTag. */
+/* The customer's disc on the group heading, in the customer's colour (`hv-disc-<colour>`). */
 .app-harvest-group .hv-cust-letter {
   width: 26px;
   height: 26px;
   font-size: 13px;
-  background: var(--surface);
 }
 
 /* The kitchen's note on line 2 on a phone, shortened with "…". */
@@ -1842,5 +1842,17 @@ button.hv-row.app-check-row {
 .app-overview-dates .hv-field {
   flex: 1 1 140px;
   max-width: 220px;
+  min-width: 0;
+}
+
+/* The colour picker in CustomerTag: the chosen tag with the colour's name next to it. */
+.app-tag-picker {
+  gap: var(--space-2);
+}
+
+.app-tag-picker-chosen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }

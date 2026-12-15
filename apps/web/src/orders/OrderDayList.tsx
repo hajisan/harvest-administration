@@ -66,7 +66,7 @@ export function OrderDayList({
         <h2>{dayLabel(day.date, current)}</h2>
         {others.map((customer) => (
           <span key={customer.id} className="app-order-legend-item">
-            <CustomerLetter name={customer.name} />
+            <CustomerLetter customer={customer} />
             <span aria-hidden="true">{customer.name}</span>
           </span>
         ))}

@@ -5,9 +5,27 @@ import { parseIsoDay } from '../weeks/weeks'
 import { byCustomer, noOrdersText } from './harvestText'
 import type { HarvestLine } from './todaysHarvestApi'
 
-const restaurantA: Customer = { id: 'a', name: 'Restaurant A', invoiced: true, archived: false }
-const restaurantB: Customer = { id: 'b', name: 'Restaurant B', invoiced: true, archived: false }
-const shop: Customer = { id: 'shop', name: 'Gårdbutik', invoiced: false, archived: false }
+const restaurantA: Customer = {
+  id: 'a',
+  name: 'Restaurant A',
+  invoiced: true,
+  archived: false,
+  tagColour: 'BLAABAER',
+}
+const restaurantB: Customer = {
+  id: 'b',
+  name: 'Restaurant B',
+  invoiced: true,
+  archived: false,
+  tagColour: 'KOBBER',
+}
+const shop: Customer = {
+  id: 'shop',
+  name: 'Gårdbutik',
+  invoiced: false,
+  archived: false,
+  tagColour: 'HINDBAER',
+}
 
 function crop(id: string, name: string): Crop {
   return { id, name, categoryId: 'leaves', containerIds: [], archived: false }

@@ -12,6 +12,7 @@ import { failureText } from '../customers/failureText'
 import { FailureBanner } from '../ui/Banner'
 import { AddButton } from '../ui/AddButton'
 import { Button } from '../ui/Button'
+import { CustomerDisc } from '../ui/CustomerTag'
 import { EmptyState } from '../ui/EmptyState'
 import { ListDetail } from '../ui/ListDetail'
 import { ListRow } from '../ui/ListRow'
@@ -29,8 +30,9 @@ interface Props {
 type Chosen = null | 'new' | string
 
 /**
- * Administration: the customers the garden delivers to, and whether each is invoiced (US-MD-02).
- * The list holds archived customers too, so they can be restored, but hides them unless asked.
+ * Administration: the customers the garden delivers to, whether each is invoiced (US-MD-02), and
+ * the colour of each one's tag (US-MD-07). The list holds archived customers too, so they can be
+ * restored, but hides them unless asked.
  */
 export function CustomersPage({ api = defaultCustomersApi }: Props) {
   const { sessionEnded } = useAuth()
@@ -81,7 +83,12 @@ export function CustomersPage({ api = defaultCustomersApi }: Props) {
   const shown = customers?.filter((customer) => showArchived || !customer.archived) ?? []
   const archivedCount = customers?.filter((customer) => customer.archived).length ?? 0
   const selected = customers?.find((customer) => customer.id === chosen)
+  // Only active customers occupy a colour, and a customer never blocks its own.
+  const others = (customers ?? []).filter(
+    (customer) => !customer.archived && customer.id !== selected?.id,
+  )
   const formProps = {
+    others,
     onSaved: (customer: Customer) => store(customer, `${customer.name} er gemt`),
     onCancel: () => choose(null),
     onSessionEnded: () => sessionEnded('session-ended'),
@@ -128,6 +135,7 @@ export function CustomersPage({ api = defaultCustomersApi }: Props) {
               {shown.map((customer) => (
                 <ListRow
                   key={customer.id}
+                  leading={<CustomerDisc customer={customer} />}
                   title={customer.name}
                   sub={customerSub(customer)}
                   selected={customer.id === chosen}
@@ -150,7 +158,7 @@ export function CustomersPage({ api = defaultCustomersApi }: Props) {
                   </>
                 ) : (
                   <CustomerForm
-                    key={`${selected.id}-${selected.name}-${selected.invoiced}`}
+                    key={`${selected.id}-${selected.name}-${selected.invoiced}-${selected.tagColour}`}
                     customer={selected}
                     save={(input) => api.change(selected.id, input)}
                     {...formProps}

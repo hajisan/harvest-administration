@@ -57,8 +57,20 @@ const customersApi: CustomersApi = {
   list: vi.fn(async () => ({
     ok: true as const,
     value: [
-      { id: 'restaurant-a', name: 'Restaurant A', invoiced: true, archived: false },
-      { id: 'restaurant-b', name: 'Restaurant B', invoiced: true, archived: false },
+      {
+        id: 'restaurant-a',
+        name: 'Restaurant A',
+        invoiced: true,
+        archived: false,
+        tagColour: 'BLAABAER' as const,
+      },
+      {
+        id: 'restaurant-b',
+        name: 'Restaurant B',
+        invoiced: true,
+        archived: false,
+        tagColour: 'KOBBER' as const,
+      },
     ],
   })),
   create: vi.fn(),
@@ -172,6 +184,17 @@ afterEach(() => {
 })
 
 describe('mark today’s harvest per customer (US-DH-01)', () => {
+  it("US-MD-07 AC1: each customer's group has the customer's colour", async () => {
+    onPhone()
+    renderPage(fakeApi().api)
+
+    const groupA = await screen.findByRole('list', { name: 'Restaurant A' })
+    const groupB = screen.getByRole('list', { name: 'Restaurant B' })
+
+    expect(groupA.querySelector('.hv-disc-blaabaer')).toHaveTextContent('R')
+    expect(groupB.querySelector('.hv-disc-kobber')).toHaveTextContent('R')
+  })
+
   it('AC1: groups today’s orders by customer on a phone', async () => {
     onPhone()
     renderPage(fakeApi().api)

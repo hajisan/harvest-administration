@@ -74,8 +74,20 @@ const customersApi: CustomersApi = {
   list: vi.fn(async () => ({
     ok: true as const,
     value: [
-      { id: 'restaurant-a', name: 'Restaurant A', invoiced: true, archived: false },
-      { id: 'farm-shop', name: 'Gårdbutik', invoiced: false, archived: false },
+      {
+        id: 'restaurant-a',
+        name: 'Restaurant A',
+        invoiced: true,
+        archived: false,
+        tagColour: 'BLAABAER' as const,
+      },
+      {
+        id: 'farm-shop',
+        name: 'Gårdbutik',
+        invoiced: false,
+        archived: false,
+        tagColour: 'HINDBAER' as const,
+      },
     ],
   })),
   create: vi.fn(),
@@ -326,6 +338,15 @@ async function saveTo(customerName: string) {
 }
 
 describe('register a weighing with container tare (US-VE-01)', () => {
+  it("US-MD-07 AC1: the line and the save button have the customer's colour", async () => {
+    const { api } = fakeWeighingsApi({ pricePerKg: 38 })
+    renderWeighing(api)
+    await startDirectWeighing('Spinat', 'Restaurant A')
+
+    expect(document.querySelector('.hv-linehead .hv-cust-letter')).toHaveClass('hv-disc-blaabaer')
+    expect(document.querySelector('.hv-btn-save .hv-cust')).toHaveClass('hv-cust-blaabaer')
+  })
+
   it('AC1: 3 × deli tub of 130 g and 1.390 g gross is saved with 1.000 g net', async () => {
     const { api, register } = fakeWeighingsApi({ pricePerKg: 38 })
     renderWeighing(api)

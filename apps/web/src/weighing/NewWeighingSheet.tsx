@@ -4,6 +4,7 @@ import type { Crop } from '../crops/cropsApi'
 import { cropLabel } from '../crops/cropText'
 import type { Customer } from '../customers/customersApi'
 import { customerLetter } from '../customers/customerText'
+import { tagClass } from '../customers/tagColours'
 import { FieldError } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { SelectButton } from '../ui/SelectButton'
@@ -68,7 +69,7 @@ export function NewWeighingSheet({ crops, customers, onStart, onClose }: Props) 
                 type="button"
                 role="radio"
                 aria-checked={customer.id === customerId}
-                className="hv-cust hv-cust-opt app-cust-neutral"
+                className={`hv-cust hv-cust-opt ${tagClass(customer.tagColour)}`}
                 onClick={() => setCustomerId(customer.id)}
               >
                 <span className="hv-cust-letter" aria-hidden="true">

@@ -120,7 +120,12 @@ export function WeighingLine({
     ? `Til ${customer.name}, bestilt ${containersText(order.containerCount, order.containerId, byId)}`
     : `Til ${customer.name}, uden bestilling`
   const header = (
-    <LineHeader title={cropLabel(crop)} context={context} letter={customerLetter(customer.name)} />
+    <LineHeader
+      title={cropLabel(crop)}
+      context={context}
+      letter={customerLetter(customer.name)}
+      colour={customer.tagColour}
+    />
   )
   const picker = (
     <ContainerPicker
@@ -169,7 +174,7 @@ export function WeighingLine({
       tareText={`− ${gramsLabel(tareGrams(tare))}`}
       netText={net === null ? null : gramsLabel(net)}
       message={<Message problem={problem} netNotAboveZero={net !== null && net <= 0} />}
-      customer={<CustomerTag name={customer.name} />}
+      customer={<CustomerTag customer={customer} />}
       onSave={save}
     />
   )
