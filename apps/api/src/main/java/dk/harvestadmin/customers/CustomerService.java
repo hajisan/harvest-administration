@@ -37,6 +37,19 @@ public class CustomerService {
     }
 
     /**
+     * Every customer in the organisation, archived ones included, as records, so another feature
+     * can show their names and whether they are invoiced without the entity (ADR-0009), e.g. the
+     * overview (US-OV-01).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public List<CustomerResponse> listAll(AuthenticatedUser user) {
+        return customers.findAllInOrganisation(user.organisationId(), true).stream()
+                .map(CustomerResponse::from)
+                .toList();
+    }
+
+    /**
      * Rejects a customer that cannot be chosen: one from another organisation or one that does not
      * exist is not found, and an archived one is a conflict, because it has disappeared from choices.
      */

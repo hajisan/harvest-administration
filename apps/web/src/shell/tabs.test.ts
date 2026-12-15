@@ -10,14 +10,14 @@ describe('tabs on an iPad', () => {
   it.each<[Role[], string[]]>([
     [['GARDENER'], ['Høstliste', 'Dagens høst', 'Vejning', 'Priser']],
     [['KITCHEN'], ['Bestilling']],
-    [['ADMIN'], ['Priser']],
+    [['ADMIN'], ['Priser', 'Overblik']],
     [
       ['GARDENER', 'ADMIN'],
-      ['Høstliste', 'Dagens høst', 'Vejning', 'Priser'],
+      ['Høstliste', 'Dagens høst', 'Vejning', 'Priser', 'Overblik'],
     ],
     [
       ['KITCHEN', 'ADMIN'],
-      ['Bestilling', 'Priser'],
+      ['Bestilling', 'Priser', 'Overblik'],
     ],
     [[], []],
   ])('%j sees %j', (roles, expected) => {
@@ -38,7 +38,7 @@ describe('tabs on a phone', () => {
     ],
     [['KITCHEN'], ['Bestilling']],
     [['KITCHEN', 'ADMIN'], ['Bestilling']],
-    [['ADMIN'], ['Priser']],
+    [['ADMIN'], ['Priser', 'Overblik']],
     [[], []],
   ])('%j sees only one role’s tabs: %j', (roles, expected) => {
     expect(labels(phoneTabsFor(roles))).toEqual(expected)

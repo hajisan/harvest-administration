@@ -18,6 +18,7 @@ import { CustomersPage } from './pages/CustomersPage'
 import { HarvestPlanPage } from './pages/HarvestPlanPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
+import { OverviewPage } from './pages/OverviewPage'
 import { PricesPage } from './pages/PricesPage'
 import { NoRolePage } from './pages/StartPages'
 import { TodaysHarvestPage } from './pages/TodaysHarvestPage'
@@ -36,6 +37,7 @@ import type { HarvestPlansApi } from './harvestplans/harvestPlansApi'
 import type { WeighingsApi } from './weighing/weighingsApi'
 import type { OrdersApi } from './orders/ordersApi'
 import type { TodaysHarvestApi } from './todaysharvest/todaysHarvestApi'
+import type { OverviewApi } from './overview/overviewApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -64,6 +66,9 @@ interface Props {
   todaysHarvestApi?: TodaysHarvestApi
   /** Today on the device as an ISO date on Dagens høst. */
   todaysHarvestToday?: string
+  overviewApi?: OverviewApi
+  /** Today as an ISO date on Overblik. */
+  overviewToday?: string
 }
 
 export default function App({
@@ -85,6 +90,8 @@ export default function App({
   orderToday,
   todaysHarvestApi,
   todaysHarvestToday,
+  overviewApi,
+  overviewToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -144,6 +151,17 @@ export default function App({
                   customersApi={customersApi}
                   weighingsApi={weighingsApi}
                   today={pricesToday}
+                />,
+              )}
+              {page(
+                paths.overview,
+                <OverviewPage
+                  api={overviewApi}
+                  weighingsApi={weighingsApi}
+                  pricesApi={pricesApi}
+                  cropsApi={cropsApi}
+                  customersApi={customersApi}
+                  today={overviewToday}
                 />,
               )}
               {page(

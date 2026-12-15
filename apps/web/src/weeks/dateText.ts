@@ -8,6 +8,20 @@ import { daysOfWeek, parseIsoDay, today, weekdayIndex, type Day } from './weeks'
 
 const WEEKDAYS = ['man.', 'tir.', 'ons.', 'tor.', 'fre.', 'lør.', 'søn.']
 const WEEKDAY_NAMES = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag']
+const MONTH_NAMES = [
+  'januar',
+  'februar',
+  'marts',
+  'april',
+  'maj',
+  'juni',
+  'juli',
+  'august',
+  'september',
+  'oktober',
+  'november',
+  'december',
+]
 const MONTHS = [
   'jan.',
   'feb.',
@@ -106,6 +120,19 @@ export function yearsLabel(fromInput: DayInput, toInput: DayInput): string {
   const toYear = toDay(toInput).year
   if (fromYear === toYear) return String(fromYear)
   return `${fromYear}/${String(toYear).slice(-2)}`
+}
+
+/** "December" in a heading, or "November 2025" in another year. */
+export function monthLabel(year: number, month: number, current: Day = today()): string {
+  return withYear(capitalise(MONTH_NAMES[month - 1]), year, current)
+}
+
+/**
+ * A period that is still running, up to and including today: "December, til og med 15. dec.",
+ * "Uge 51, til og med 15. dec.", "2026, til og med 15. dec.".
+ */
+export function throughLabel(period: string, through: DayInput, current: Day = today()): string {
+  return `${period}, til og med ${dateLabel(through, current)}`
 }
 
 function dayAndMonth(day: Day): string {

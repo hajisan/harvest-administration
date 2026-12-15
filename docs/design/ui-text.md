@@ -12,7 +12,7 @@ Status: skrevet 2026-12-11 ud fra designsystemets styleguide. Reglerne gælder a
 
 ## Tal
 
-- `1.250 g`, `12,40 kg`, `1.496,00 kr.`, `125 kr. pr. kg`: mellemrum før enheden, punktum som tusindtalsskilletegn og komma som decimaltegn (`Intl.NumberFormat('da-DK')`).
+- `1.250 g`, `12,40 kg`, `12,4 kg` (totaler i Overblik har én decimal som i KpiTile), `1.496,00 kr.`, `125 kr. pr. kg`: mellemrum før enheden, punktum som tusindtalsskilletegn og komma som decimaltegn (`Intl.NumberFormat('da-DK')`).
 - Beholdere skrives med gangetegn: `3 × kasse`.
 - En værdi, der mangler, skrives «–». Et felt eller en celle er aldrig tom.
 
@@ -48,6 +48,8 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Ugens dage inden for en måned | «7–13. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Ugens dage over et månedsskifte | «30. nov. – 6. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Periode over nytår | «Vinter 2026/27» | `yearsLabel` |
+| Måned i en overskrift (Overblik) | «December», «November 2025» | `monthLabel` |
+| Periode, der stadig løber (Overblik) | «December, til og med 15. dec.» | `throughLabel` |
 | Klokkeslæt (dansk tid) | «10.41» | `timeLabel` |
 
 - **Midterprikken bruges ikke som skilletegn nogen steder.** Brug komma, eller sæt tingene hver for sig. En test i `apps/web/src/designRules.test.ts` fejler, hvis tegnet findes i `apps/web/src`.

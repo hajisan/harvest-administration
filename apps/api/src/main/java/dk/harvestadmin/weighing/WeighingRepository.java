@@ -1,5 +1,6 @@
 package dk.harvestadmin.weighing;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -42,6 +43,43 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
               and w.weighedOn between :from and :to
             """)
     List<Weighing> findFromSpreadsheetBetween(UUID organisationId, LocalDate from, LocalDate to);
+
+    /**
+     * The organisation's weighings from one day to another, both included, added up per customer in
+     * SQL (US-OV-01). Each amount is rounded to øre before the sum (BR-06): PostgreSQL rounds a
+     * positive numeric half up, like {@link Weighing#amount()}. A weighing without a price, missing
+     * or free, adds nothing to the amount.
+     */
+    @Query(
+            value = """
+                    select customer_id as "customerId",
+                           count(*) as "weighings",
+                           sum(net_grams) as "netGrams",
+                           coalesce(sum(round(price_per_kg * net_grams / 1000, 2)), 0) as "amount",
+                           count(*) filter (where price_status = 'MISSING') as "missingPriceWeighings",
+                           coalesce(sum(net_grams) filter (where price_status = 'MISSING'), 0)
+                               as "missingPriceGrams"
+                    from weighing
+                    where organisation_id = :organisationId and weighed_on between :from and :to
+                    group by customer_id
+                    """,
+            nativeQuery = true)
+    List<PeriodTotalRow> totalsPerCustomerBetween(UUID organisationId, LocalDate from, LocalDate to);
+
+    /** A row of {@link #totalsPerCustomerBetween}. */
+    interface PeriodTotalRow {
+        UUID getCustomerId();
+
+        long getWeighings();
+
+        long getNetGrams();
+
+        BigDecimal getAmount();
+
+        long getMissingPriceWeighings();
+
+        long getMissingPriceGrams();
+    }
 
     /** The weighings made against the order lines, the oldest first (ADR-0005). */
     @Query("""

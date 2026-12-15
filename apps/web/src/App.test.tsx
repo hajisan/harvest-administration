@@ -281,6 +281,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.weighing]: 'Vejning',
   [paths.kitchen]: 'Bestilling',
   [paths.prices]: 'Priser',
+  [paths.overview]: 'Overblik',
   [paths.admin]: 'Brugere',
   [paths.containers]: 'Beholdere',
   [paths.customers]: 'Kunder',
@@ -324,6 +325,8 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.kitchen]: ['KITCHEN'],
     // US-PR-01 AC6: gardeners read the price list, administrators also change it.
     [paths.prices]: ['GARDENER', 'ADMIN'],
+    // US-OV-01 AC6: only administrators see the overview.
+    [paths.overview]: ['ADMIN'],
     [paths.admin]: ['ADMIN'],
     [paths.containers]: ['ADMIN'],
     [paths.customers]: ['ADMIN'],

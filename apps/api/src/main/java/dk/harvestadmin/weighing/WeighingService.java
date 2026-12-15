@@ -154,6 +154,25 @@ public class WeighingService {
     }
 
     /**
+     * The weighings from {@code from} to {@code to}, both included, per customer, for the overview
+     * (US-OV-01). Each weighing counts on its own date, so a week across a month end is split
+     * between the months (BR-07). Only customers with weighings in the period are in the list.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<PeriodTotal> totalsBetween(AuthenticatedUser admin, LocalDate from, LocalDate to) {
+        return weighings.totalsPerCustomerBetween(admin.organisationId(), from, to).stream()
+                .map(row -> new PeriodTotal(
+                        row.getCustomerId(),
+                        Math.toIntExact(row.getWeighings()),
+                        row.getNetGrams(),
+                        row.getAmount().setScale(2),
+                        Math.toIntExact(row.getMissingPriceWeighings()),
+                        row.getMissingPriceGrams()))
+                .toList();
+    }
+
+    /**
      * The organisation's weighings missing a price, grouped by crop, both from the scale and from
      * the spreadsheet (US-VE-03 AC1). Only the administrator resolves them, so only the
      * administrator lists them (AC5).

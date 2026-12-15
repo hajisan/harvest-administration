@@ -25,6 +25,8 @@ export const pageAccess: Record<ProtectedPath, PageAccess> = {
   [paths.kitchen]: 'KITCHEN',
   // Gardeners read the price list, only administrators change it (US-PR-01 AC6).
   [paths.prices]: ['GARDENER', 'ADMIN'],
+  // The overview and the monthly statement are for administrators only (docs/design/navigation.md).
+  [paths.overview]: 'ADMIN',
   [paths.admin]: 'ADMIN',
   [paths.containers]: 'ADMIN',
   [paths.customers]: 'ADMIN',

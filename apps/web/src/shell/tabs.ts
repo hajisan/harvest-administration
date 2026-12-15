@@ -1,4 +1,4 @@
-import { ClipboardList, Scale, ShoppingBasket, Sprout, Tag } from 'lucide-react'
+import { ChartColumn, ClipboardList, Scale, ShoppingBasket, Sprout, Tag } from 'lucide-react'
 import type { Role } from '../auth/authApi'
 import { mayOpen, type ProtectedPath } from '../auth/pageAccess'
 import { paths } from '../auth/startPage'
@@ -20,6 +20,7 @@ export const tabs: readonly Tab[] = [
   { path: paths.gardener, label: 'Dagens høst', icon: ClipboardList },
   { path: paths.weighing, label: 'Vejning', icon: Scale },
   { path: paths.prices, label: 'Priser', icon: Tag },
+  { path: paths.overview, label: 'Overblik', icon: ChartColumn },
 ]
 
 /** The tabs in the top bar on an iPad: every role's tabs add up. */

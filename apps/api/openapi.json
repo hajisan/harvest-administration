@@ -478,6 +478,26 @@
         "required" : [ "archived", "id", "invoiced", "name" ],
         "type" : "object"
       },
+      "CustomerTotalsResponse" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiced" : {
+            "description" : "Gets a monthly statement. The farm shop does not.",
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/TotalsResponse"
+          }
+        },
+        "required" : [ "customerId", "invoiced", "name", "totals" ],
+        "type" : "object"
+      },
       "FreeRequest" : {
         "properties" : {
           "free" : {
@@ -963,6 +983,31 @@
         "required" : [ "name" ],
         "type" : "object"
       },
+      "OverviewTotalsResponse" : {
+        "properties" : {
+          "customers" : {
+            "description" : "Invoiced customers first, then the ones that are not invoiced, each in alphabetical order. Active customers are always listed, archived ones only with weighings in the period.",
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerTotalsResponse"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/TotalsResponse",
+            "description" : "All customers together."
+          }
+        },
+        "required" : [ "customers", "from", "to", "total" ],
+        "type" : "object"
+      },
       "PlantFamilyRequest" : {
         "properties" : {
           "name" : {
@@ -1250,6 +1295,40 @@
           }
         },
         "required" : [ "day", "lines" ],
+        "type" : "object"
+      },
+      "TotalsResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The weighings' amounts in kr., each rounded to øre before they are added up. A weighing missing a price or marked free counts 0 kr.",
+            "example" : 1480.0,
+            "type" : "number"
+          },
+          "missingPriceGrams" : {
+            "description" : "Net grams of the weighings missing a price.",
+            "example" : 1300,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "missingPriceWeighings" : {
+            "description" : "Weighings missing a price.",
+            "example" : 1,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "netGrams" : {
+            "description" : "Net weight in grams, also of weighings without a price.",
+            "example" : 12400,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "weighings" : {
+            "example" : 12,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "missingPriceGrams", "missingPriceWeighings", "netGrams", "weighings" ],
         "type" : "object"
       },
       "UserResponse" : {
@@ -3184,6 +3263,61 @@
         },
         "summary" : "Enter, change or remove the farm's organic certification number",
         "tags" : [ "Organisation" ]
+      }
+    },
+    "/api/v1/overview/totals" : {
+      "get" : {
+        "description" : "Both days are included, and each weighing counts on its own date, so a week across a month end is split between the months. Each weighing's amount is rounded to øre before the amounts are added up. A weighing missing a price counts in grams, not in kr.",
+        "operationId" : "totals",
+        "parameters" : [ {
+          "description" : "The first day, e.g. 2026-12-01.",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The last day, e.g. 2026-12-31.",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OverviewTotalsResponse"
+                }
+              }
+            },
+            "description" : "The totals."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A day is missing or invalid, or the period starts after it ends."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator."
+          }
+        },
+        "summary" : "Net weight and amount per customer and in total from one day to another",
+        "tags" : [ "Overview" ]
       }
     },
     "/api/v1/plant-families" : {
