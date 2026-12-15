@@ -611,6 +611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/todays-harvest/lines/{lineId}/closed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Close a partly weighed order line, or reopen it
+         * @description A closed line counts as weighed although less was weighed than ordered, e.g. when less was harvested. Only a line with weighings can be closed.
+         */
+        put: operations["setClosed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/todays-harvest/lines/{lineId}/harvested": {
         parameters: {
             query?: never;
@@ -624,6 +644,46 @@ export interface paths {
          * @description The mark stores no quantity: what is weighed is what is invoiced. Only lines for today or yesterday can be marked.
          */
         put: operations["setHarvested"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/lines/{lineId}/weighings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a weighing on a harvested order line
+         * @description The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order.
+         */
+        post: operations["weighLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/to-weigh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The day's harvested order lines that are not weighed in full
+         * @description Each line with how much of the ordered container is weighed and the weighings made on it. Lines not harvested, and lines weighed in full or closed, are left out.
+         */
+        get: operations["getLinesToWeigh"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -787,6 +847,10 @@ export interface components {
         };
         ChangeRolesRequest: {
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
+        };
+        ClosedRequest: {
+            /** @description True closes the line, so it counts as weighed. False reopens it. */
+            closed: boolean;
         };
         /** @description The container this one counts as a fraction of (US-BE-01 AC14). */
         ContainerCountsAs: {
@@ -1072,6 +1136,30 @@ export interface components {
             /** @description True marks the line harvested, false undoes it. */
             harvested: boolean;
         };
+        LineWeighingRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers on the scale. Sent together with containerId, or neither.
+             * @example 2
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: int32
+             * @description What the scale shows, containers included.
+             * @example 4750
+             */
+            grossGrams: number;
+        };
+        LineWeighingResponse: {
+            /** @description WEIGHED when the line is weighed in full. */
+            line: components["schemas"]["ToWeighLineResponse"];
+            weighing: components["schemas"]["WeighingResponse"];
+        };
         LinkCustomerRequest: {
             /** Format: uuid */
             customerId?: string;
@@ -1304,6 +1392,40 @@ export interface components {
              */
             year: number;
         };
+        ToWeighLineResponse: {
+            /** @description Closed by the gardener with less weighed than ordered. */
+            closed: boolean;
+            /**
+             * Format: int32
+             * @description The ordered number.
+             * @example 3
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The ordered container.
+             */
+            containerId: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date */
+            deliveryDate: string;
+            /**
+             * Format: uuid
+             * @description The order line.
+             */
+            id: string;
+            /** @description The kitchen's note. Missing when there is none. */
+            note?: string;
+            /** @enum {string} */
+            state: "NOT_WEIGHED" | "PARTLY_WEIGHED" | "WEIGHED";
+            /** @description How many of the ordered container are weighed, exact. Weighings in other containers are converted where the containers count as each other, the rest count 0. */
+            weighed: components["schemas"]["WeighedCountResponse"];
+            /** @description The weighings made on the line, the oldest first. */
+            weighings: components["schemas"]["WeighingOnLineResponse"][];
+        };
         TodaysHarvestLineResponse: {
             /**
              * Format: int32
@@ -1362,6 +1484,41 @@ export interface components {
             mustChangePassword: boolean;
             name: string;
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
+        };
+        WeighedCountResponse: {
+            /**
+             * Format: int64
+             * @description Always above 0. The fraction is reduced.
+             * @example 1
+             */
+            denominator: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            numerator: number;
+        };
+        WeighingOnLineResponse: {
+            /**
+             * Format: int32
+             * @description 0 when weighed without a container.
+             * @example 2
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 2350
+             */
+            netGrams: number;
         };
         WeighingRequest: {
             /**
@@ -3582,6 +3739,73 @@ export interface operations {
             };
         };
     };
+    setClosed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosedRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. The line as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToWeighLineResponse"];
+                };
+            };
+            /** @description The field is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order line in the organisation, or it has been cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The line has no weighings, or it is not for today or yesterday. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     setHarvested: {
         parameters: {
             query?: never;
@@ -3638,7 +3862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The line is not for today or yesterday. */
+            /** @description The line is not for today or yesterday, or it has weighings and cannot be marked not harvested. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3646,6 +3870,110 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
+            };
+        };
+    };
+    weighLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineWeighingRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered. The weighing and the line as it is now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineWeighingResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the net weight is not above 0 g. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order line or container in the organisation, or the line has been cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The line is not harvested, is closed, or is not for today or yesterday. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getLinesToWeigh: {
+        parameters: {
+            query: {
+                /** @description The day on the device, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToWeighLineResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1,5 +1,6 @@
-import { Scale } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { CircleCheck, Scale, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useBlocker } from 'react-router'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
 import {
@@ -15,29 +16,49 @@ import {
   type CustomersApi,
 } from '../customers/customersApi'
 import { todayIso } from '../prices/priceText'
+import { useIsPhone } from '../shell/useIsPhone'
+import {
+  todaysHarvestApi as defaultTodaysHarvestApi,
+  type LineFailure,
+  type ToWeighLine,
+  type TodaysHarvestApi,
+} from '../todaysharvest/todaysHarvestApi'
 import { AddMenu } from '../ui/AddMenu'
 import { FailureBanner } from '../ui/Banner'
-import { CustomerTag } from '../ui/CustomerTag'
+import { CustomerFilter } from '../ui/CustomerFilter'
+import { CustomerLetter, CustomerTag } from '../ui/CustomerTag'
+import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { ListGroup, ListRow } from '../ui/ListRow'
 import { Loading } from '../ui/Loading'
 import { DayContext, PageHeader } from '../ui/PageHeader'
+import { StatusBadge } from '../ui/StatusBadge'
 import { useToast } from '../ui/toastContext'
-import { useIsPhone } from '../shell/useIsPhone'
 import { NewWeighingSheet, type DirectLine } from '../weighing/NewWeighingSheet'
-import { WeighingLine } from '../weighing/WeighingLine'
-import { gramsLabel, loadFailureText } from '../weighing/weighingText'
+import { WeighingLine, type SaveFailure, type ScaleInput } from '../weighing/WeighingLine'
+import {
+  closeFailureText,
+  containersText,
+  failureText,
+  gramsLabel,
+  lineInSentence,
+  lineWeighingFailureText,
+  loadFailureText,
+  notWeighedTitle,
+  partlyWeighedText,
+} from '../weighing/weighingText'
 import {
   weighingsApi as defaultWeighingsApi,
   type Weighing,
   type WeighingsApi,
 } from '../weighing/weighingsApi'
-import { dayLabel, weekLabel } from '../weeks/dateText'
+import { dayLabel, timeLabel, weekLabel } from '../weeks/dateText'
 import { isoWeekOf, parseIsoDay } from '../weeks/weeks'
 
 interface Props {
   /** Replaced in tests. */
   api?: WeighingsApi
+  harvestApi?: TodaysHarvestApi
   cropsApi?: CropsApi
   customersApi?: CustomersApi
   containersApi?: ContainersApi
@@ -46,18 +67,32 @@ interface Props {
 }
 
 interface MasterData {
-  crops: Crop[]
+  /** Archived ones included, so a line ordered before archiving keeps its names. */
+  crops: Map<string, Crop>
   customers: Customer[]
   containers: Container[]
 }
 
+/** What is open in the middle column, or in the sheet on a phone. */
+type Chosen = { kind: 'line'; id: string } | ({ kind: 'direct' } & DirectLine)
+
+/** A message over the list about something the page did, not the line being weighed. */
+interface PageFailure {
+  text: string
+  offline: boolean
+}
+
 /**
- * Vejning (US-VE-01): the gardener weighs what was harvested, in known containers whose tare is
- * subtracted. Until orders and today's harvest exist (US-BE-01, US-VE-04), everything is weighed as
- * "Ny vejning uden bestilling", and the list shows what has been weighed today.
+ * Vejning (US-VE-01, US-VE-04): the gardener weighs what was harvested today. The list shows the
+ * lines harvested in Dagens høst that are not weighed in full, with customer and crop filled in, and
+ * under «Vejet i dag» what has been weighed. A partly weighed line stays on the list with «Vejet 2
+ * af 3» until the rest is weighed or the gardener closes it. Leaving the page with lines not weighed
+ * asks first (AC3). «Ny vejning uden bestilling» weighs anything else, e.g. surplus for the farm
+ * shop.
  */
 export function WeighingPage({
   api = defaultWeighingsApi,
+  harvestApi = defaultTodaysHarvestApi,
   cropsApi = defaultCropsApi,
   customersApi = defaultCustomersApi,
   containersApi = defaultContainersApi,
@@ -69,30 +104,37 @@ export function WeighingPage({
   const day = useMemo(() => today ?? todayIso(), [today])
   const current = useMemo(() => parseIsoDay(day), [day])
   const [master, setMaster] = useState<MasterData | null>(null)
+  const [toWeigh, setToWeigh] = useState<ToWeighLine[] | null>(null)
   const [weighed, setWeighed] = useState<Weighing[] | null>(null)
-  const [loadFailure, setLoadFailure] = useState<CommonFailure | null>(null)
+  const [loadFailure, setLoadFailure] = useState<Exclude<CommonFailure, 'session-ended'> | null>(
+    null,
+  )
+  const [pageFailure, setPageFailure] = useState<PageFailure | null>(null)
+  const [filter, setFilter] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<Chosen | null>(null)
   const [choosing, setChoosing] = useState(false)
-  const [line, setLine] = useState<DirectLine | null>(null)
 
   useEffect(() => {
     let cancelled = false
     Promise.all([
-      cropsApi.listCrops(false),
-      customersApi.list(),
+      cropsApi.listCrops(true),
+      customersApi.list(true),
       containersApi.list(),
       api.onDay(day),
-    ]).then(([crops, customers, containers, weighings]) => {
+      harvestApi.toWeigh(day),
+    ]).then(([crops, customers, containers, weighings, lines]) => {
       if (cancelled) return
-      if (crops.ok && customers.ok && containers.ok && weighings.ok) {
+      if (crops.ok && customers.ok && containers.ok && weighings.ok && lines.ok) {
         setMaster({
-          crops: [...crops.value].sort(byCropLabel),
+          crops: new Map(crops.value.map((crop) => [crop.id, crop])),
           customers: customers.value,
           containers: containers.value,
         })
         setWeighed(weighings.value)
+        setToWeigh(lines.value)
         return
       }
-      const failed = [crops, customers, containers, weighings].find((result) => !result.ok)
+      const failed = [crops, customers, containers, weighings, lines].find((result) => !result.ok)
       const reason = failed && !failed.ok ? failed.reason : null
       if (reason === 'session-ended') sessionEnded('session-ended')
       // The lists never answer 409, so a name conflict cannot occur here.
@@ -101,36 +143,181 @@ export function WeighingPage({
     return () => {
       cancelled = true
     }
-  }, [api, cropsApi, customersApi, containersApi, day, sessionEnded])
+  }, [api, harvestApi, cropsApi, customersApi, containersApi, day, sessionEnded])
 
-  const crops = useMemo(() => new Map(master?.crops.map((crop) => [crop.id, crop])), [master])
   const customers = useMemo(
     () => new Map(master?.customers.map((customer) => [customer.id, customer])),
     [master],
   )
-  const lineCrop = line && crops.get(line.cropId)
-  const lineCustomer = line && customers.get(line.customerId)
+  const containers = useMemo(
+    () => new Map(master?.containers.map((container) => [container.id, container])),
+    [master],
+  )
+  const lines = useMemo(
+    () => (master && toWeigh ? byCustomerAndCrop(toWeigh, master) : []),
+    [master, toWeigh],
+  )
 
-  function saved(weighing: Weighing) {
-    const crop = crops.get(weighing.cropId)
-    const customer = customers.get(weighing.customerId)
-    const missingPrice = weighing.priceStatus === 'MISSING' ? ', mangler pris' : ''
-    showToast(
-      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customer?.name ?? ''} er gemt${missingPrice}`,
-    )
-    setWeighed((earlier) => [weighing, ...(earlier ?? [])])
-    setLine(null)
+  // AC3: a link, a tab or the browser's back button away from Vejning asks first while harvested
+  // lines are not weighed. Logging out, or the session ending, unmounts the page before the
+  // navigation to login, so it is never stopped.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      lines.length > 0 && currentLocation.pathname !== nextLocation.pathname,
+  )
+
+  const filterCustomers = useMemo(() => {
+    const counts = new Map<string, number>()
+    lines.forEach((line) => counts.set(line.customerId, (counts.get(line.customerId) ?? 0) + 1))
+    return [...counts].flatMap(([id, count]) => {
+      const customer = customers.get(id)
+      return customer ? [{ id, name: customer.name, count }] : []
+    })
+  }, [lines, customers])
+  // A customer whose lines are all weighed leaves the filter, and the list shows everyone again.
+  const shownFilter = filterCustomers.some((customer) => customer.id === filter) ? filter : null
+  const shownLines = shownFilter ? lines.filter((line) => line.customerId === shownFilter) : lines
+
+  // On an iPad the first line to weigh is open until the gardener chooses another.
+  const chosenLine =
+    chosen?.kind === 'line' ? lines.find((line) => line.id === chosen.id) : undefined
+  const openLine = chosenLine ?? (!isPhone && chosen === null ? shownLines[0] : undefined)
+
+  const reloadLines = useCallback(async () => {
+    const reloaded = await harvestApi.toWeigh(day)
+    if (reloaded.ok) setToWeigh(reloaded.value)
+  }, [harvestApi, day])
+
+  function cropOf(id: string) {
+    return master?.crops.get(id)
   }
 
-  const ready = master && weighed
-  const canWeigh = ready && master.crops.length > 0 && master.customers.length > 0
+  function nameOf(cropId: string) {
+    const crop = cropOf(cropId)
+    return crop ? cropLabel(crop) : '–'
+  }
+
+  function customerName(id: string) {
+    return customers.get(id)?.name ?? '–'
+  }
+
+  function confirmSaved(weighing: Weighing) {
+    const crop = cropOf(weighing.cropId)
+    const missingPrice = weighing.priceStatus === 'MISSING' ? ', mangler pris' : ''
+    showToast(
+      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt${missingPrice}`,
+    )
+    setWeighed((earlier) => [weighing, ...(earlier ?? [])])
+  }
+
+  function replaceLine(line: ToWeighLine) {
+    setToWeigh((earlier) => {
+      const others = (earlier ?? []).filter((each) => each.id !== line.id)
+      return line.state === 'WEIGHED' ? others : [...others, line]
+    })
+  }
+
+  async function saveDirect(direct: DirectLine, input: ScaleInput): Promise<SaveFailure | null> {
+    const result = await api.register({
+      cropId: direct.cropId,
+      customerId: direct.customerId,
+      ...input,
+      weighedOn: day,
+    })
+    if (result.ok) {
+      confirmSaved(result.value)
+      setChosen(null)
+      return null
+    }
+    if (result.reason === 'session-ended') {
+      sessionEnded('session-ended')
+      return null
+    }
+    return { text: failureText[result.reason], offline: result.reason === 'unavailable' }
+  }
+
+  async function saveOnLine(line: ToWeighLine, input: ScaleInput): Promise<SaveFailure | null> {
+    const result = await harvestApi.weighLine(line.id, input)
+    if (result.ok) {
+      confirmSaved(result.value.weighing)
+      replaceLine(result.value.line)
+      // A line weighed in full gives way to the next one, and a phone closes the sheet. A partly
+      // weighed line stays open on an iPad with what is left.
+      if (isPhone || result.value.line.state === 'WEIGHED') setChosen(null)
+      return null
+    }
+    return lineFailure(result.reason, lineWeighingFailureText)
+  }
+
+  /**
+   * A failed request about a line. A cancelled or changed line is read again and the message stands
+   * over the list, because the line may have gone. Other failures stay with the line.
+   */
+  function lineFailure(
+    reason: LineFailure,
+    text: (reason: Exclude<LineFailure, 'session-ended'>) => string,
+  ): SaveFailure | null {
+    if (reason === 'session-ended') {
+      sessionEnded('session-ended')
+      return null
+    }
+    const failure = { text: text(reason), offline: reason === 'unavailable' }
+    if (reason === 'not-found' || reason === 'line-changed') {
+      setPageFailure(failure)
+      setChosen(null)
+      void reloadLines()
+      return null
+    }
+    return failure
+  }
+
+  async function setClosed(line: ToWeighLine, closed: boolean) {
+    setPageFailure(null)
+    const named = lineInSentence(cropOf(line.cropId), customerName(line.customerId))
+    const result = await harvestApi.setClosed(line.id, closed)
+    if (result.ok) {
+      replaceLine(result.value)
+      if (closed) {
+        setChosen(null)
+        showToast(`${named} er afsluttet`, {
+          label: 'Fortryd',
+          onSelect: () => void setClosed(result.value, false),
+        })
+      } else {
+        showToast(`${named} er åbnet igen`)
+      }
+      return
+    }
+    const failure = lineFailure(result.reason, (reason) => closeFailureText(named, closed, reason))
+    if (failure) setPageFailure(failure)
+  }
+
+  const ready = master && weighed && toWeigh
+  const choosable = useMemo(
+    () => ({
+      crops: master
+        ? [...master.crops.values()].filter((crop) => !crop.archived).sort(byCropLabel)
+        : [],
+      customers: master ? master.customers.filter((customer) => !customer.archived) : [],
+    }),
+    [master],
+  )
+  const canWeighDirect = choosable.crops.length > 0 && choosable.customers.length > 0
+  const nothingAtAll = ready && !canWeighDirect && lines.length === 0 && weighed.length === 0
+
+  const directCrop = chosen?.kind === 'direct' ? cropOf(chosen.cropId) : undefined
+  const directCustomer = chosen?.kind === 'direct' ? customers.get(chosen.customerId) : undefined
+  const lineCrop = openLine && cropOf(openLine.cropId)
+  const lineCustomer = openLine && customers.get(openLine.customerId)
+
   return (
     <main className="app-page">
       <PageHeader
         title="Vejning"
         context={<DayContext day={dayLabel(current)} week={weekLabel(isoWeekOf(current).week)} />}
         actions={
-          canWeigh && (
+          ready &&
+          canWeighDirect && (
             <AddMenu
               label="Tilføj"
               items={[{ label: 'Ny vejning uden bestilling', onSelect: () => setChoosing(true) }]}
@@ -144,53 +331,129 @@ export function WeighingPage({
             {loadFailureText[loadFailure]}
           </FailureBanner>
         )}
-        {!ready && !loadFailure && <Loading text="Henter dagens vejninger …" />}
-        {ready && !canWeigh && (
+        {pageFailure && (
+          <FailureBanner offline={pageFailure.offline}>{pageFailure.text}</FailureBanner>
+        )}
+        {!ready && !loadFailure && <Loading text="Henter dagens høst og vejninger …" />}
+        {nothingAtAll && (
           <EmptyState icon={Scale} title="Der er intet at veje til endnu">
             Vejning kræver afgrøder og kunder. En administrator opretter dem under Indstillinger.
           </EmptyState>
         )}
       </div>
 
-      {canWeigh && (
-        <div className="app-weigh" data-line={line && !isPhone ? 'true' : 'false'}>
+      {ready && !nothingAtAll && (
+        <div
+          className="app-weigh"
+          data-line={(openLine || chosen?.kind === 'direct') && !isPhone ? 'true' : 'false'}
+        >
           <section className="app-split-list" aria-label="Vejninger">
-            <ul className="hv-list">
-              <ListGroup label="Vejet i dag" count={weighed.length} />
+            {filterCustomers.length > 1 && (
+              <div className="app-list-top">
+                <CustomerFilter
+                  customers={filterCustomers}
+                  chosen={shownFilter}
+                  onChoose={(id) => {
+                    setFilter(id)
+                    setChosen(null)
+                  }}
+                  countLabel={(customer) => `${customer.name}, ${customer.count} ikke vejet`}
+                />
+              </div>
+            )}
+            <ul className="hv-list" aria-label="Ikke vejet">
+              <ListGroup label="Ikke vejet" count={shownLines.length} />
+              {shownLines.length === 0 && (
+                <li className="app-list-empty">Ingen høstede varer venter på vejning.</li>
+              )}
+              {shownLines.map((line) => (
+                <ListRow
+                  key={line.id}
+                  title={nameOf(line.cropId)}
+                  sub={
+                    // A partly weighed line shows the customer's disc next to the badge, as line 2
+                    // with a badge on the board, so the badge always fits the narrow list.
+                    <span className="hv-row-sub app-weigh-row-sub">
+                      {line.state === 'PARTLY_WEIGHED' ? (
+                        <>
+                          <CustomerLetter name={customerName(line.customerId)} />
+                          <StatusBadge tone="warn" icon={Scale}>
+                            {partlyWeighedText(line)}
+                          </StatusBadge>
+                        </>
+                      ) : (
+                        <CustomerTag name={customerName(line.customerId)} />
+                      )}
+                    </span>
+                  }
+                  end={containersText(line.containerCount, line.containerId, containers)}
+                  selected={!isPhone && openLine?.id === line.id}
+                  onSelect={() => {
+                    setPageFailure(null)
+                    setChosen({ kind: 'line', id: line.id })
+                  }}
+                />
+              ))}
+            </ul>
+            <ul className="hv-list" aria-label="Vejet i dag">
+              <ListGroup label="Vejet i dag" count={weighed.length} done={CircleCheck} />
               {weighed.length === 0 && (
                 <li className="app-list-empty">Ingen vejninger i dag endnu.</li>
               )}
-              {weighed.map((weighing) => {
-                const crop = crops.get(weighing.cropId)
-                const customer = customers.get(weighing.customerId)
-                return (
-                  <ListRow
-                    key={weighing.id}
-                    title={crop ? cropLabel(crop) : '–'}
-                    sub={customer ? <CustomerTag name={customer.name} /> : '–'}
-                    end={gramsLabel(weighing.netGrams)}
-                  />
-                )
-              })}
+              {weighed.map((weighing) => (
+                <ListRow
+                  key={weighing.id}
+                  leading={
+                    <time className="app-weigh-time" dateTime={weighing.createdAt}>
+                      {timeLabel(weighing.createdAt)}
+                    </time>
+                  }
+                  title={nameOf(weighing.cropId)}
+                  sub={
+                    <span className="hv-row-sub app-weigh-row-sub">
+                      <CustomerLetter name={customerName(weighing.customerId)} />
+                      {containersText(weighing.containerCount, weighing.containerId, containers)}
+                    </span>
+                  }
+                  end={gramsLabel(weighing.netGrams)}
+                />
+              ))}
             </ul>
           </section>
-          {lineCrop && lineCustomer ? (
+
+          {openLine && lineCrop && lineCustomer ? (
             <WeighingLine
-              key={`${lineCrop.id}-${lineCustomer.id}`}
+              // A new weighing on the line starts again from what is left of the order.
+              key={`${openLine.id}-${openLine.weighings.length}`}
               crop={lineCrop}
               customer={lineCustomer}
               containers={master.containers}
-              day={day}
+              order={openLine}
               isPhone={isPhone}
-              api={api}
-              onSaved={saved}
-              onClose={() => setLine(null)}
-              onSessionEnded={() => sessionEnded('session-ended')}
+              onSave={(input) => saveOnLine(openLine, input)}
+              onClose={() => setChosen(null)}
+              onCloseLine={
+                openLine.state === 'PARTLY_WEIGHED'
+                  ? () => void setClosed(openLine, true)
+                  : undefined
+              }
+            />
+          ) : chosen?.kind === 'direct' && directCrop && directCustomer ? (
+            <WeighingLine
+              key={`${directCrop.id}-${directCustomer.id}`}
+              crop={directCrop}
+              customer={directCustomer}
+              containers={master.containers}
+              isPhone={isPhone}
+              onSave={(input) => saveDirect(chosen, input)}
+              onClose={() => setChosen(null)}
             />
           ) : (
             !isPhone && (
               <p className="app-split-hint app-weigh-hint">
-                Tryk på Tilføj for at veje noget, der ikke er bestilt.
+                {lines.length === 0
+                  ? 'Det høstede er vejet. Tryk på Tilføj for at veje noget, der ikke er bestilt.'
+                  : 'Vælg en vare på listen for at veje den.'}
               </p>
             )
           )}
@@ -199,15 +462,52 @@ export function WeighingPage({
 
       {choosing && master && (
         <NewWeighingSheet
-          crops={master.crops}
-          customers={master.customers}
-          onStart={(chosen) => {
+          crops={choosable.crops}
+          customers={choosable.customers}
+          onStart={(line) => {
             setChoosing(false)
-            setLine(chosen)
+            setPageFailure(null)
+            setChosen({ kind: 'direct', ...line })
           }}
           onClose={() => setChoosing(false)}
         />
       )}
+
+      {blocker.state === 'blocked' && (
+        <Dialog
+          title={notWeighedTitle(lines.length)}
+          icon={TriangleAlert}
+          safe={{ label: 'Vej færdigt', onSelect: () => blocker.reset() }}
+          other={{ label: 'Forlad Vejning', onSelect: () => blocker.proceed() }}
+        >
+          <ul className="app-dialog-list">
+            {lines.map((line) => (
+              <li key={line.id}>
+                <CustomerLetter name={customerName(line.customerId)} />
+                {nameOf(line.cropId)}, {customerName(line.customerId)}
+              </li>
+            ))}
+          </ul>
+          <p>De bliver på listen, til de er vejet.</p>
+        </Dialog>
+      )}
     </main>
+  )
+}
+
+/**
+ * The lines in the order the customers come from the API and then by crop, so the list reads per
+ * customer (AC1) and a row never moves when it is weighed.
+ */
+function byCustomerAndCrop(lines: readonly ToWeighLine[], master: MasterData): ToWeighLine[] {
+  const order = new Map(master.customers.map((customer, index) => [customer.id, index]))
+  const name = (line: ToWeighLine) => {
+    const crop = master.crops.get(line.cropId)
+    return crop ? cropLabel(crop) : ''
+  }
+  return [...lines].sort(
+    (a, b) =>
+      (order.get(a.customerId) ?? 0) - (order.get(b.customerId) ?? 0) ||
+      name(a).localeCompare(name(b), 'da'),
   )
 }

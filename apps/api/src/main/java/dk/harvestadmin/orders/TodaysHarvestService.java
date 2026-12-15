@@ -3,8 +3,14 @@ package dk.harvestadmin.orders;
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.containers.ContainerConversion;
+import dk.harvestadmin.containers.ContainerService;
 import dk.harvestadmin.harvestplans.PlannedCrop;
 import dk.harvestadmin.harvestplans.PlannedCropService;
+import dk.harvestadmin.weighing.LineWeighing;
+import dk.harvestadmin.weighing.OrderLineWeighing;
+import dk.harvestadmin.weighing.WeighingResponse;
+import dk.harvestadmin.weighing.WeighingService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,18 +30,33 @@ import org.springframework.transaction.annotation.Transactional;
  * organisation (ADR-0005).
  *
  * <p>The mark is a status on the order line (D3) and stores no quantity. What is weighed is what is
- * invoiced, also when it differs from the order (AC4).
+ * invoiced, also when it differs from the order (AC4). Vejning weighs harvested lines here, so a
+ * weighing is linked to the line it weighs (US-VE-04).
  */
 @Service
 class TodaysHarvestService {
 
+    static final String NOT_HARVESTED = "Only a harvested line can be weighed";
+    static final String LINE_CLOSED = "The line is closed. Reopen it to weigh more on it";
+    static final String HAS_WEIGHINGS = "The line has weighings, so it stays harvested";
+    static final String NOTHING_WEIGHED = "Only a line with weighings can be closed";
+
     private final OrderLineRepository lines;
     private final PlannedCropService plannedCrops;
+    private final WeighingService weighings;
+    private final ContainerService containers;
     private final Clock clock;
 
-    TodaysHarvestService(OrderLineRepository lines, PlannedCropService plannedCrops, Clock clock) {
+    TodaysHarvestService(
+            OrderLineRepository lines,
+            PlannedCropService plannedCrops,
+            WeighingService weighings,
+            ContainerService containers,
+            Clock clock) {
         this.lines = lines;
         this.plannedCrops = plannedCrops;
+        this.weighings = weighings;
+        this.containers = containers;
         this.clock = clock;
     }
 
@@ -47,6 +68,17 @@ class TodaysHarvestService {
 
     /** The day's lines and the next day after it with lines, if any. */
     record HarvestDay(LocalDate day, List<HarvestLine> lines, Optional<LocalDate> nextDayWithLines) {}
+
+    /** A harvested line as Vejning shows it: how much is weighed, and the weighings made on it. */
+    record WeighLine(HarvestLine harvestLine, WeighingProgress progress, List<LineWeighing> weighings) {
+
+        OrderLine line() {
+            return harvestLine.line();
+        }
+    }
+
+    /** A weighing made on a line, and the line as it is after it. */
+    record WeighedLine(WeighingResponse weighing, WeighLine line) {}
 
     /** Every customer's order lines for the day, in the order they were entered (AC1). */
     @Transactional(readOnly = true)
@@ -63,19 +95,118 @@ class TodaysHarvestService {
 
     /**
      * Marks the line harvested, or clears the mark (AC2, AC3). Only lines for today or yesterday can
-     * be marked (409 otherwise). A line in another organisation or a cancelled one is not found.
+     * be marked (409 otherwise). A line with weighings stays harvested (409, decided on US-VE-04). A
+     * line in another organisation or a cancelled one is not found.
      */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
     public HarvestLine setHarvested(AuthenticatedUser gardener, UUID lineId, boolean harvested) {
-        OrderLine line = lines.findInOrganisation(gardener.organisationId(), lineId)
-                .orElseThrow(() -> new NotFoundException("Order line"));
-        LocalDate today = LocalDate.now(clock);
-        if (!HarvestWindow.canMark(line.getDeliveryDate(), today)) {
-            throw new ConflictException(HarvestWindow.DAY_NOT_ALLOWED);
+        OrderLine line = markableLine(gardener, lineId);
+        if (!harvested && !weighings.onOrderLines(gardener, List.of(lineId)).isEmpty()) {
+            throw new ConflictException(HAS_WEIGHINGS);
         }
         line.setHarvested(harvested, gardener.id(), Instant.now(clock));
         return withPlan(line, plannedCrops.byItemIds(gardener, List.of(line.getHarvestPlanItemId())));
+    }
+
+    /**
+     * The day's harvested lines that are not weighed in full, in the order they were entered, with
+     * customer, crop and ordered quantity (US-VE-04 AC1) and how much is weighed (AC2).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('GARDENER')")
+    public List<WeighLine> toWeigh(AuthenticatedUser gardener, LocalDate day) {
+        List<OrderLine> harvested = lines.findOnDay(gardener.organisationId(), day).stream()
+                .filter(OrderLine::isHarvested)
+                .toList();
+        return weighLines(gardener, harvested).stream()
+                .filter(line -> line.progress().state() != WeighingProgress.State.WEIGHED)
+                .toList();
+    }
+
+    /**
+     * Weighs on a harvested line with the line's crop, customer and day (AC1). Only a harvested line
+     * for today or yesterday that is not closed can be weighed (409 otherwise).
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public WeighedLine weigh(
+            AuthenticatedUser gardener, UUID lineId, UUID containerId, Integer containerCount, int grossGrams) {
+        OrderLine line = markableLine(gardener, lineId);
+        if (!line.isHarvested()) {
+            throw new ConflictException(NOT_HARVESTED);
+        }
+        if (line.isClosed()) {
+            throw new ConflictException(LINE_CLOSED);
+        }
+        PlannedCrop crop = plannedCrops.byItemIds(gardener, List.of(line.getHarvestPlanItemId()))
+                .get(line.getHarvestPlanItemId());
+        WeighingResponse weighing = weighings.registerForOrderLine(
+                gardener,
+                new OrderLineWeighing(
+                        line.getId(),
+                        crop.cropId(),
+                        line.getCustomerId(),
+                        line.getDeliveryDate(),
+                        containerId,
+                        containerCount,
+                        grossGrams));
+        return new WeighedLine(weighing, weighLines(gardener, List.of(line)).getFirst());
+    }
+
+    /**
+     * Closes a partly weighed line, so it counts as weighed when less was harvested than ordered, or
+     * reopens it. Only a line with weighings can be closed (409 otherwise), and only for today or
+     * yesterday.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public WeighLine setClosed(AuthenticatedUser gardener, UUID lineId, boolean closed) {
+        OrderLine line = markableLine(gardener, lineId);
+        if (closed && weighings.onOrderLines(gardener, List.of(lineId)).isEmpty()) {
+            throw new ConflictException(NOTHING_WEIGHED);
+        }
+        line.setClosed(closed, gardener.id(), Instant.now(clock));
+        return weighLines(gardener, List.of(line)).getFirst();
+    }
+
+    /**
+     * The line, locked, so a weighing and undoing the harvested mark cannot pass each other. Only
+     * lines for today or yesterday can be changed (409). A cancelled line is not found (404).
+     */
+    private OrderLine markableLine(AuthenticatedUser gardener, UUID lineId) {
+        OrderLine line = lines.lockInOrganisation(gardener.organisationId(), lineId)
+                .orElseThrow(() -> new NotFoundException("Order line"));
+        if (!HarvestWindow.canMark(line.getDeliveryDate(), LocalDate.now(clock))) {
+            throw new ConflictException(HarvestWindow.DAY_NOT_ALLOWED);
+        }
+        return line;
+    }
+
+    private List<WeighLine> weighLines(AuthenticatedUser gardener, List<OrderLine> harvested) {
+        if (harvested.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, PlannedCrop> planned = plannedCrops.byItemIds(
+                gardener, harvested.stream().map(OrderLine::getHarvestPlanItemId).collect(Collectors.toSet()));
+        Map<UUID, List<LineWeighing>> byLine = weighings
+                .onOrderLines(gardener, harvested.stream().map(OrderLine::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(LineWeighing::orderLineId));
+        ContainerConversion conversion = containers.conversion(gardener);
+        return harvested.stream()
+                .map(line -> {
+                    List<LineWeighing> made = byLine.getOrDefault(line.getId(), List.of());
+                    WeighingProgress progress = WeighingProgress.of(
+                            line.quantity(),
+                            made.stream()
+                                    .map(weighing -> new Quantity(weighing.containerCount(), weighing.containerId()))
+                                    .toList(),
+                            line.isClosed(),
+                            conversion);
+                    return new WeighLine(withPlan(line, planned), progress, made);
+                })
+                .toList();
     }
 
     /** A line's plan item is in the same organisation and never deleted from the database. */

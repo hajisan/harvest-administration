@@ -1,7 +1,13 @@
 import { createContext, useContext } from 'react'
 
-/** Shows a short confirmation after an action: "<ting> er <gjort>". */
-export type ShowToast = (message: string) => void
+/** A button in the toast that undoes what it confirms: «Fortryd» (Toast in the design system). */
+export interface ToastAction {
+  label: string
+  onSelect(): void
+}
+
+/** Shows a short confirmation after an action: "<ting> er <gjort>", with «Fortryd» when it can be undone. */
+export type ShowToast = (message: string, action?: ToastAction) => void
 
 export const ToastContext = createContext<ShowToast>(() => {})
 

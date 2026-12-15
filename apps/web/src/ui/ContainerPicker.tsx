@@ -10,6 +10,8 @@ export interface ContainerChoice {
   sub: string
   /** The container's drawing, shown on its plate. "Ingen beholder" has none, only its text. */
   drawing?: ReactNode
+  /** «Bestilt» on the ordered container, which stands first. */
+  mark?: string
 }
 
 interface Props {
@@ -45,6 +47,7 @@ export function ContainerPicker({ label, choices, value, onChange, layout = 'car
           >
             {choice.drawing}
             {choice.name}
+            {choice.mark && <span className="app-visually-hidden">, {choice.mark}</span>}
           </button>
         ))}
       </div>
@@ -74,6 +77,7 @@ export function ContainerPicker({ label, choices, value, onChange, layout = 'car
               <b>{choice.name}</b>
               <span>{choice.sub}</span>
             </span>
+            {choice.mark && <span className="hv-container-ordered">{choice.mark}</span>}
             <span className="hv-container-check" aria-hidden="true">
               <Icon icon={Check} />
             </span>

@@ -5,9 +5,23 @@ import type { components, paths } from '../api/schema'
 
 export type TodaysHarvest = components['schemas']['TodaysHarvestResponse']
 export type HarvestLine = components['schemas']['TodaysHarvestLineResponse']
+/** A harvested line as Vejning weighs it, with how much of it is weighed (US-VE-04). */
+export type ToWeighLine = components['schemas']['ToWeighLineResponse']
+export type WeighingOnLine = components['schemas']['WeighingOnLineResponse']
+export type LineWeighingInput = components['schemas']['LineWeighingRequest']
+export type LineWeighed = components['schemas']['LineWeighingResponse']
 
-/** Why a request failed. A 409 when marking means the line is not for today or yesterday. */
+/**
+ * Why a request failed. A 409 when marking means the line is not for today or yesterday, or that it
+ * has weighings and stays harvested.
+ */
 export type TodaysHarvestFailure = CommonFailure | 'day-closed'
+
+/**
+ * Why weighing on a line or closing it failed. A 409 means the line is no longer harvested, is
+ * closed, has no weighings to close, or is not for today or yesterday.
+ */
+export type LineFailure = CommonFailure | 'line-changed'
 
 /**
  * Today's harvest (US-DH-01): the kitchens' order lines for a day, which the gardener marks
@@ -31,6 +45,35 @@ export function createTodaysHarvestApi(client: Client<paths>) {
             body: { harvested },
           }),
         'day-closed',
+      ),
+
+    /** The day's harvested lines that are not weighed in full (US-VE-04). */
+    toWeigh: (day: string): Promise<ApiResult<ToWeighLine[], CommonFailure>> =>
+      attempt(() => client.GET('/api/v1/todays-harvest/to-weigh', { params: { query: { day } } })),
+
+    /** Weighs on a harvested line. The crop, the customer and the day are the line's. */
+    weighLine: (
+      lineId: string,
+      weighing: LineWeighingInput,
+    ): Promise<ApiResult<LineWeighed, LineFailure>> =>
+      attempt(
+        () =>
+          client.POST('/api/v1/todays-harvest/lines/{lineId}/weighings', {
+            params: { path: { lineId } },
+            body: weighing,
+          }),
+        'line-changed',
+      ),
+
+    /** Closes a partly weighed line, so it counts as weighed, or reopens it. */
+    setClosed: (lineId: string, closed: boolean): Promise<ApiResult<ToWeighLine, LineFailure>> =>
+      attempt(
+        () =>
+          client.PUT('/api/v1/todays-harvest/lines/{lineId}/closed', {
+            params: { path: { lineId } },
+            body: { closed },
+          }),
+        'line-changed',
       ),
   }
 }

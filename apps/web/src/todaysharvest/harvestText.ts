@@ -74,6 +74,8 @@ const markFailureReason: Record<Exclude<TodaysHarvestFailure, 'session-ended'>, 
   invalid: 'Genindlæs siden, og prøv igen.',
 }
 
+const weighedReason = 'Der er vejet på den under Vejning.'
+
 /**
  * A mark the server did not save says what did not happen and what to do now (docs/design/ui-text.md):
  * "Spinat til Restaurant A er ikke markeret som høstet. Der er ingen forbindelse. ..."
@@ -85,5 +87,8 @@ export function markFailureText(
   const crop = mark.crop ? cropInSentence(mark.crop) : 'afgrøden'
   const what = mark.harvested ? 'er ikke markeret som høstet' : 'er stadig markeret som høstet'
   const sentence = `${crop} til ${mark.customer} ${what}.`
-  return `${sentence.charAt(0).toLocaleUpperCase('da')}${sentence.slice(1)} ${markFailureReason[reason]}`
+  // The page shows today's lines, so a 409 when undoing the mark means the line has weighings
+  // (US-VE-04), not that the day is over.
+  const why = !mark.harvested && reason === 'day-closed' ? weighedReason : markFailureReason[reason]
+  return `${sentence.charAt(0).toLocaleUpperCase('da')}${sentence.slice(1)} ${why}`
 }

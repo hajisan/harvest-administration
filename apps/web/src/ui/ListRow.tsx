@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { Icon, type Glyph } from './Icon'
 
 interface RowProps {
   /** Line 1: the thing's name, shortened with "…" when too long. */
@@ -51,12 +52,30 @@ export function ListRow({ title, sub, end, leading, selected = false, onSelect }
   )
 }
 
+interface GroupProps {
+  label: string
+  count: number
+  /**
+   * An icon before the label in the status colour, e.g. a tick in `success` on «Vejet i dag», where
+   * the finished lines are gathered (ListRow in the design system).
+   */
+  done?: Glyph
+}
+
 /** A group heading in a list, e.g. a category, with the number of rows in it. */
-export function ListGroup({ label, count }: { label: string; count: number }) {
+export function ListGroup({ label, count, done }: GroupProps) {
   return (
     // Presentation, so the heading is read as text and the rows stay the only list items.
-    <li className="hv-list-group" role="presentation">
-      {label} <span>{count}</span>
+    <li className={`hv-list-group${done ? ' app-list-group-done' : ''}`} role="presentation">
+      {done ? (
+        <span className="app-list-group-label">
+          <Icon icon={done} />
+          {label}
+        </span>
+      ) : (
+        label
+      )}{' '}
+      <span>{count}</span>
     </li>
   )
 }

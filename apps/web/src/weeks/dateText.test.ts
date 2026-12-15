@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  timeLabel,
   dateLabel,
   dateRangeLabel,
   dayInSentence,
@@ -105,5 +106,12 @@ describe('ranges and years', () => {
 
   it('writes both years for a period over the new year', () => {
     expect(yearsLabel('2026-11-30', '2027-03-28')).toBe('2026/27')
+  })
+})
+
+describe('time of day', () => {
+  it('writes the time in Danish time with a full stop, summer and winter', () => {
+    expect(timeLabel('2026-12-08T09:41:00Z')).toBe('10.41')
+    expect(timeLabel('2026-07-08T05:05:00Z')).toBe('07.05')
   })
 })

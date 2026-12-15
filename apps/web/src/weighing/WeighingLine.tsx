@@ -5,65 +5,88 @@ import type { Container } from '../containers/containersApi'
 import type { Crop } from '../crops/cropsApi'
 import { cropLabel } from '../crops/cropText'
 import type { Customer } from '../customers/customersApi'
-import { Banner, FailureBanner } from '../ui/Banner'
-import { ContainerPicker, type ContainerChoice } from '../ui/ContainerPicker'
 import { customerLetter } from '../customers/customerText'
+import type { ToWeighLine } from '../todaysharvest/todaysHarvestApi'
+import { Banner, FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { ContainerPicker, type ContainerChoice } from '../ui/ContainerPicker'
 import { CustomerTag } from '../ui/CustomerTag'
 import { LineHeader } from '../ui/LineHeader'
 import { Sheet } from '../ui/Sheet'
 import { Stepper } from '../ui/Stepper'
 import { WeighingPad } from '../ui/WeighingPad'
+import { timeLabel } from '../weeks/dateText'
 import {
-  failureText,
+  containersLeft,
+  containersText,
   gramsLabel,
   gramsNumber,
   MAX_CONTAINER_COUNT,
   netGrams,
   netNotAboveZeroText,
+  orderedCountText,
   tareGrams,
   tareLabel,
   typeDigit,
 } from './weighingText'
-import type { Weighing, WeighingsApi, WeighingsFailure } from './weighingsApi'
+
+/** What the gardener puts on the scale: the containers, if any, and the gross weight. */
+export interface ScaleInput {
+  containerId?: string
+  containerCount?: number
+  grossGrams: number
+}
+
+/** Why the server did not save the weighing, as the line shows it over the save button. */
+export interface SaveFailure {
+  text: string
+  offline: boolean
+}
 
 interface Props {
   crop: Crop
   customer: Customer
   containers: readonly Container[]
-  /** The day on the device as an ISO date, sent with the weighing. */
-  day: string
+  /** The harvested order line being weighed, or none for a weighing without an order. */
+  order?: ToWeighLine
   isPhone: boolean
-  api: WeighingsApi
-  onSaved(weighing: Weighing): void
+  /**
+   * Sends the weighing. Resolves to why it was not saved, or null when it was saved or the page
+   * handled the answer itself.
+   */
+  onSave(input: ScaleInput): Promise<SaveFailure | null>
   onClose(): void
-  onSessionEnded(): void
+  /** «Afslut linjen» on a partly weighed line (US-VE-04). */
+  onCloseLine?(): void
 }
 
 /** The choice in the container picker that subtracts no tare (US-VE-01 AC2). */
 const NO_CONTAINER = 'none'
 
 /** Why the weighing was not sent, or why the server did not save it. */
-type Problem = 'no-weight' | 'net-not-above-zero' | WeighingsFailure
+type Problem = 'no-weight' | 'net-not-above-zero' | SaveFailure
 
 /**
  * The line being weighed (the weighing flow in the design system): the container and how many are
- * on the scale, and the gross weight typed on the keypad. The net weight is worked out at once. On
- * an iPad the line fills the middle and right columns, on a phone it opens as a sheet from the
- * bottom (WeighingSheet).
+ * on the scale, and the gross weight typed on the keypad. The net weight is worked out at once. A
+ * line from today's harvest starts in the ordered container with what is left of the order, and
+ * shows what is already weighed on it (US-VE-04). On an iPad the line fills the middle and right
+ * columns, on a phone it opens as a sheet from the bottom (WeighingSheet).
  */
 export function WeighingLine({
   crop,
   customer,
   containers,
-  day,
+  order,
   isPhone,
-  api,
-  onSaved,
+  onSave,
   onClose,
-  onSessionEnded,
+  onCloseLine,
 }: Props) {
-  const [containerId, setContainerId] = useState(() => firstContainer(crop, containers))
-  const [count, setCount] = useState(1)
+  const [containerId, setContainerId] = useState(() =>
+    order ? order.containerId : firstContainer(crop, containers),
+  )
+  const [count, setCount] = useState(() => (order ? containersLeft(order) : 1))
   const [digits, setDigits] = useState('')
   const [problem, setProblem] = useState<Problem | null>(null)
   const [saving, setSaving] = useState(false)
@@ -71,6 +94,7 @@ export function WeighingLine({
   const container = containers.find((candidate) => candidate.id === containerId) ?? null
   const tare = { container, count }
   const net = netGrams(digits, tare)
+  const byId = new Map(containers.map((candidate) => [candidate.id, candidate]))
 
   function changed<T>(set: (value: T) => void) {
     return (value: T) => {
@@ -84,40 +108,25 @@ export function WeighingLine({
     if (net === null) return setProblem('no-weight')
     if (net <= 0) return setProblem('net-not-above-zero')
     setSaving(true)
-    const result = await api.register({
-      cropId: crop.id,
-      customerId: customer.id,
+    const failure = await onSave({
       ...(container ? { containerId: container.id, containerCount: count } : {}),
       grossGrams: Number(digits),
-      weighedOn: day,
     })
     setSaving(false)
-    if (result.ok) onSaved(result.value)
-    else if (result.reason === 'session-ended') onSessionEnded()
-    else setProblem(result.reason)
+    if (failure) setProblem(failure)
   }
 
+  const context = order
+    ? `Til ${customer.name}, bestilt ${containersText(order.containerCount, order.containerId, byId)}`
+    : `Til ${customer.name}, uden bestilling`
   const header = (
-    <LineHeader
-      title={cropLabel(crop)}
-      context={`Til ${customer.name}, uden bestilling`}
-      letter={customerLetter(customer.name)}
-    />
+    <LineHeader title={cropLabel(crop)} context={context} letter={customerLetter(customer.name)} />
   )
-  const choices: ContainerChoice[] = [
-    { id: NO_CONTAINER, name: 'Ingen beholder', sub: `Tara ${gramsLabel(0)}` },
-    ...containers.map((candidate) => ({
-      id: candidate.id,
-      name: candidate.name,
-      sub: `Tara ${gramsLabel(candidate.tareGrams)}`,
-      drawing: <ContainerDrawing icon={candidate.icon} />,
-    })),
-  ]
   const picker = (
     <ContainerPicker
       label="Beholder"
       layout={isPhone ? 'row' : 'cards'}
-      choices={choices}
+      choices={containerChoices(containers, order?.containerId)}
       value={containerId}
       onChange={changed(setContainerId)}
     />
@@ -125,10 +134,30 @@ export function WeighingLine({
   const stepper = container && (
     <Stepper
       label="Antal på vægten"
+      last={order ? orderedCountText(order) : undefined}
       value={count}
       max={MAX_CONTAINER_COUNT}
       onChange={changed(setCount)}
     />
+  )
+  const earlier = order && order.weighings.length > 0 && (
+    <>
+      <div className="hv-history">
+        <span className="hv-history-title">Vejet tidligere i dag</span>
+        {order.weighings.map((weighing) => (
+          <div key={weighing.id} className="hv-history-row">
+            <time dateTime={weighing.createdAt}>{timeLabel(weighing.createdAt)}</time>
+            <span>{containersText(weighing.containerCount, weighing.containerId, byId)}</span>
+            <b className="hv-num">{gramsLabel(weighing.netGrams)}</b>
+          </div>
+        ))}
+      </div>
+      {onCloseLine && (
+        <Button className="app-weigh-close-line" onClick={onCloseLine}>
+          Afslut linjen
+        </Button>
+      )}
+    </>
   )
   const pad = (
     <WeighingPad
@@ -148,6 +177,7 @@ export function WeighingLine({
   if (isPhone) {
     return (
       <Sheet title={cropLabel(crop)} head={header} className="app-weighing-sheet" onClose={onClose}>
+        {earlier}
         {picker}
         {stepper}
         {pad}
@@ -158,6 +188,7 @@ export function WeighingLine({
     <>
       <section className="app-weigh-line" aria-label={cropLabel(crop)}>
         {header}
+        {earlier}
         <div className="app-weigh-choices">{picker}</div>
         {stepper}
       </section>
@@ -166,6 +197,30 @@ export function WeighingLine({
       </section>
     </>
   )
+}
+
+/** The containers as cards, the ordered one first with «Bestilt» (ContainerPicker in the design system). */
+function containerChoices(
+  containers: readonly Container[],
+  orderedId: string | undefined,
+): ContainerChoice[] {
+  const choice = (container: Container): ContainerChoice => ({
+    id: container.id,
+    name: container.name,
+    sub: `Tara ${gramsLabel(container.tareGrams)}`,
+    drawing: <ContainerDrawing icon={container.icon} />,
+    ...(container.id === orderedId ? { mark: 'Bestilt' } : {}),
+  })
+  const ordered = containers.filter((container) => container.id === orderedId)
+  const others = containers.filter((container) => container.id !== orderedId)
+  const none: ContainerChoice = {
+    id: NO_CONTAINER,
+    name: 'Ingen beholder',
+    sub: `Tara ${gramsLabel(0)}`,
+  }
+  return orderedId
+    ? [...ordered.map(choice), ...others.map(choice), none]
+    : [none, ...others.map(choice)]
 }
 
 /**
@@ -188,7 +243,7 @@ function Message({
     )
   }
   if (problem) {
-    return <FailureBanner offline={problem === 'unavailable'}>{failureText[problem]}</FailureBanner>
+    return <FailureBanner offline={problem.offline}>{problem.text}</FailureBanner>
   }
   if (netNotAboveZero) {
     return (

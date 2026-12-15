@@ -74,6 +74,9 @@ public class Weighing extends OrganisationOwnedEntity {
     @Enumerated(EnumType.STRING)
     private WeighingSource source;
 
+    @Column(name = "order_line_id", updatable = false)
+    private UUID orderLineId;
+
     protected Weighing() {
         // For JPA.
     }
@@ -85,6 +88,25 @@ public class Weighing extends OrganisationOwnedEntity {
      */
     Weighing(
             UUID organisationId,
+            UUID cropId,
+            UUID customerId,
+            LocalDate weighedOn,
+            Tare tare,
+            int grossGrams,
+            BigDecimal pricePerKg,
+            UUID createdBy,
+            Instant createdAt) {
+        this(organisationId, null, cropId, customerId, weighedOn, tare, grossGrams, pricePerKg, createdBy, createdAt);
+    }
+
+    /**
+     * A new weighing at the scale against the kitchen's order line it weighs (US-VE-04), or a direct
+     * registration when {@code orderLineId} is {@code null}. The crop and the customer are the
+     * line's.
+     */
+    Weighing(
+            UUID organisationId,
+            UUID orderLineId,
             UUID cropId,
             UUID customerId,
             LocalDate weighedOn,
@@ -105,6 +127,7 @@ public class Weighing extends OrganisationOwnedEntity {
                 createdBy,
                 createdAt,
                 WeighingSource.SCALE);
+        this.orderLineId = orderLineId;
     }
 
     private Weighing(
@@ -242,5 +265,10 @@ public class Weighing extends OrganisationOwnedEntity {
 
     public WeighingSource getSource() {
         return source;
+    }
+
+    /** The order line the weighing weighs, or {@code null} for a weighing without an order. */
+    public UUID getOrderLineId() {
+        return orderLineId;
     }
 }

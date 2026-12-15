@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,18 +72,62 @@ public class WeighingService {
             throw new ConflictException(CROP_ARCHIVED);
         }
         customers.requireChoosable(gardener, request.customerId());
-        Tare tare = tareOf(gardener, request);
-        Weighing weighing = new Weighing(
-                gardener.organisationId(),
+        Tare tare = tareOf(gardener, request.containerId(), request.containerCount());
+        return save(gardener, null, request.cropId(), request.customerId(), day, tare, request.grossGrams());
+    }
+
+    /**
+     * Registers a weighing against a kitchen's order line, with the line's crop, customer and day
+     * (US-VE-04 AC1). Today's harvest checks the line first: that it is in the organisation,
+     * harvested and not closed. The crop and the customer are not checked for being archived,
+     * because the kitchen ordered them before, and what was harvested must be weighed.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public WeighingResponse registerForOrderLine(AuthenticatedUser gardener, OrderLineWeighing request) {
+        LocalDate day = allowedDay(Objects.requireNonNull(request.weighedOn()));
+        Tare tare = tareOf(gardener, request.containerId(), request.containerCount());
+        return WeighingResponse.from(save(
+                gardener,
+                Objects.requireNonNull(request.orderLineId()),
                 request.cropId(),
                 request.customerId(),
                 day,
                 tare,
-                request.grossGrams(),
-                prices.priceOn(gardener, request.cropId(), day).orElse(null),
+                request.grossGrams()));
+    }
+
+    /** The weighings made against the order lines, the oldest first (US-VE-04). */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('GARDENER')")
+    public List<LineWeighing> onOrderLines(AuthenticatedUser gardener, Collection<UUID> orderLineIds) {
+        if (orderLineIds.isEmpty()) {
+            return List.of();
+        }
+        return weighings.findOnOrderLines(gardener.organisationId(), orderLineIds).stream()
+                .map(LineWeighing::from)
+                .toList();
+    }
+
+    private Weighing save(
+            AuthenticatedUser gardener,
+            UUID orderLineId,
+            UUID cropId,
+            UUID customerId,
+            LocalDate day,
+            Tare tare,
+            int grossGrams) {
+        return weighings.save(new Weighing(
+                gardener.organisationId(),
+                orderLineId,
+                cropId,
+                customerId,
+                day,
+                tare,
+                grossGrams,
+                prices.priceOn(gardener, cropId, day).orElse(null),
                 gardener.id(),
-                Instant.now(clock));
-        return weighings.save(weighing);
+                Instant.now(clock)));
     }
 
     /** The organisation's weighings on the day, the newest first. */
@@ -191,17 +236,17 @@ public class WeighingService {
         return weighedOn;
     }
 
-    private Tare tareOf(AuthenticatedUser gardener, NewWeighing request) {
-        if (request.containerId() == null) {
-            if (request.containerCount() != null && request.containerCount() != 0) {
+    private Tare tareOf(AuthenticatedUser gardener, UUID containerId, Integer containerCount) {
+        if (containerId == null) {
+            if (containerCount != null && containerCount != 0) {
                 throw new InvalidValueException(Tare.COUNT_WITHOUT_CONTAINER);
             }
             return Tare.none();
         }
-        if (request.containerCount() == null) {
+        if (containerCount == null) {
             throw new InvalidValueException("A container needs a number of containers");
         }
-        int gramsEach = containers.tareGrams(gardener, request.containerId());
-        return new Tare(request.containerId(), request.containerCount(), gramsEach);
+        int gramsEach = containers.tareGrams(gardener, containerId);
+        return new Tare(containerId, containerCount, gramsEach);
     }
 }

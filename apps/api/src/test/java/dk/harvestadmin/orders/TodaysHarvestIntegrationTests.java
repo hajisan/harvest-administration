@@ -29,8 +29,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * US-DH-01 against the running application and a real PostgreSQL database, over HTTP with cookies
- * and CSRF tokens as from the web app. Roles and organisation scope follow US-AU-04.
+ * US-DH-01 and weighing today's harvest (US-VE-04) against the running application and a real
+ * PostgreSQL database, over HTTP with cookies and CSRF tokens as from the web app. Roles and
+ * organisation scope follow US-AU-04.
  *
  * <p>Today is Wednesday 31 July 2030 in Danish time. Week 31 has a plan with "Spinach" in "Crate"
  * and "Half crate", and two kitchens order from it.
@@ -287,9 +288,228 @@ class TodaysHarvestIntegrationTests {
         }
     }
 
+    /** US-VE-04: weighing the harvested lines. */
+    @Nested
+    class Weighing {
+
+        /** AC1. */
+        @Test
+        void harvestedLinesAreListedToWeighWithCustomerCropAndOrderedQuantity() throws Exception {
+            String harvested = order(kitchenA, WEDNESDAY, 3, crate, "Small leaves only");
+            order(kitchenB, WEDNESDAY, 1, halfCrate, null);
+            mark(harvested, true);
+
+            JsonNode lines = toWeigh(WEDNESDAY);
+
+            assertThat(lines).hasSize(1);
+            JsonNode line = lines.get(0);
+            assertThat(line.get("id").asString()).isEqualTo(harvested);
+            assertThat(line.get("customerId").asString()).isEqualTo(restaurantA);
+            assertThat(line.get("cropId").asString()).isEqualTo(spinach);
+            assertThat(line.get("containerCount").asInt()).isEqualTo(3);
+            assertThat(line.get("containerId").asString()).isEqualTo(crate);
+            assertThat(line.get("note").asString()).isEqualTo("Small leaves only");
+            assertThat(line.get("state").asString()).isEqualTo("NOT_WEIGHED");
+            assertThat(line.get("weighed").get("numerator").asLong()).isZero();
+            assertThat(line.get("closed").asBoolean()).isFalse();
+            assertThat(line.get("weighings")).isEmpty();
+        }
+
+        /** AC1: the gardener does not choose crop and customer. */
+        @Test
+        void aWeighingOnALineGetsTheLinesCropCustomerAndDay() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+
+            JsonNode weighed = weigh(line, 2, crate, 4_000);
+
+            JsonNode weighing = weighed.get("weighing");
+            assertThat(weighing.get("cropId").asString()).isEqualTo(spinach);
+            assertThat(weighing.get("customerId").asString()).isEqualTo(restaurantA);
+            assertThat(weighing.get("weighedOn").asString()).isEqualTo(WEDNESDAY);
+            assertThat(weighing.get("netGrams").asInt()).isEqualTo(2_200);
+            assertThat(jdbc.sql("SELECT order_line_id FROM weighing WHERE id = ?")
+                            .param(UUID.fromString(weighing.get("id").asString()))
+                            .query(UUID.class)
+                            .single())
+                    .isEqualTo(UUID.fromString(line));
+            JsonNode todays = json.readTree(gardenerBrowser.get("/api/v1/weighings?day=" + WEDNESDAY).body());
+            assertThat(todays).hasSize(1);
+        }
+
+        /** AC2. */
+        @Test
+        void weighingTwoOfThreeCratesKeepsTheLineOnTheListAsPartlyWeighed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+
+            JsonNode weighed = weigh(line, 2, crate, 4_000);
+
+            assertThat(weighed.get("line").get("state").asString()).isEqualTo("PARTLY_WEIGHED");
+            JsonNode listed = toWeigh(WEDNESDAY).get(0);
+            assertThat(listed.get("state").asString()).isEqualTo("PARTLY_WEIGHED");
+            assertThat(listed.get("weighed").get("numerator").asLong()).isEqualTo(2);
+            assertThat(listed.get("weighed").get("denominator").asLong()).isEqualTo(1);
+            assertThat(listed.get("weighings")).hasSize(1);
+            assertThat(listed.get("weighings").get(0).get("containerCount").asInt()).isEqualTo(2);
+            assertThat(listed.get("weighings").get(0).get("netGrams").asInt()).isEqualTo(2_200);
+        }
+
+        /** AC2 with ContainerConversion (D9): the last crate weighed as two half crates. */
+        @Test
+        void theLastCrateWeighedAsTwoHalfCratesWeighsTheLineAndItLeavesTheList() throws Exception {
+            HttpResponse<String> changed = adminBrowser.put(
+                    "/api/v1/containers/" + halfCrate,
+                    "{\"name\":\"Half crate\",\"icon\":\"LOW_CRATE\",\"tareGrams\":500,\"countsAs\":{\"containerId\":\""
+                            + crate + "\",\"numerator\":1,\"denominator\":2}}");
+            assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 2, crate, 4_000);
+
+            JsonNode weighed = weigh(line, 2, halfCrate, 2_000);
+
+            assertThat(weighed.get("line").get("state").asString()).isEqualTo("WEIGHED");
+            assertThat(toWeigh(WEDNESDAY)).isEmpty();
+        }
+
+        @Test
+        void aLineThatIsNotHarvestedCannotBeWeighed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(409);
+            assertThat(weighingsInDatabase()).isZero();
+        }
+
+        @Test
+        void aCancelledLineCannotBeWeighed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+            mark(line, true);
+            assertThat(kitchenA.put(cell(WEDNESDAY), "{\"lines\":[]}").statusCode()).isEqualTo(200);
+
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(404);
+            assertThat(toWeigh(WEDNESDAY)).isEmpty();
+        }
+
+        @Test
+        void aLineForEarlierThanYesterdayCannotBeWeighed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+            mark(line, true);
+            moveTo(line, MONDAY);
+
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(409);
+        }
+
+        @Test
+        void aNetWeightNotAboveZeroIsRejected() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+            mark(line, true);
+
+            assertThat(weighResponse(line, 1, crate, 900).statusCode()).isEqualTo(400);
+            assertThat(weighingsInDatabase()).isZero();
+        }
+
+        /** Decided on the story, carried over from US-DH-01. */
+        @Test
+        void aLineWithWeighingsCannotBeMarkedNotHarvested() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 1, crate, 2_000);
+
+            assertThat(markResponse(line, false).statusCode()).isEqualTo(409);
+            assertThat(harvest(WEDNESDAY).get("lines").get(0).get("harvested").asBoolean()).isTrue();
+        }
+    }
+
+    /** US-VE-04, decided on the story: closing a partly weighed line, and undoing it. */
+    @Nested
+    class Closing {
+
+        @Test
+        void closingAPartlyWeighedLineTakesItOffTheListAndReopeningPutsItBack() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 2, crate, 4_000);
+
+            JsonNode closed = close(line, true);
+            assertThat(closed.get("state").asString()).isEqualTo("WEIGHED");
+            assertThat(closed.get("closed").asBoolean()).isTrue();
+            assertThat(toWeigh(WEDNESDAY)).isEmpty();
+            assertThat(jdbc.sql("SELECT closed_by FROM order_line WHERE id = ?")
+                            .param(UUID.fromString(line))
+                            .query(UUID.class)
+                            .single())
+                    .isEqualTo(gardener.getId());
+
+            JsonNode reopened = close(line, false);
+            assertThat(reopened.get("state").asString()).isEqualTo("PARTLY_WEIGHED");
+            assertThat(toWeigh(WEDNESDAY)).hasSize(1);
+        }
+
+        @Test
+        void aLineWithoutWeighingsCannotBeClosed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+
+            assertThat(closeResponse(line, true).statusCode()).isEqualTo(409);
+            assertThat(toWeigh(WEDNESDAY).get(0).get("closed").asBoolean()).isFalse();
+        }
+
+        @Test
+        void aClosedLineCannotBeWeighedUntilItIsReopened() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 2, crate, 4_000);
+            close(line, true);
+
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(409);
+            close(line, false);
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(201);
+        }
+
+        @Test
+        void closingWithoutTheFieldIsRejected() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+
+            assertThat(gardenerBrowser.put(closed(line), "{}").statusCode()).isEqualTo(400);
+        }
+    }
+
     /** US-AU-04: only gardeners, and only their own organisation. */
     @Nested
     class Access {
+
+        /** US-VE-04: the kitchen reads only orders and prices, and an admin is not a gardener. */
+        @Test
+        void kitchenAndAdminWithoutTheGardenerRoleCannotWeighOrCloseOrReadTheLinesToWeigh() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 1, crate, 2_000);
+
+            for (BrowserSession notGardener : List.of(kitchenA, adminBrowser)) {
+                assertThat(notGardener.get(toWeighPath(WEDNESDAY)).statusCode()).isEqualTo(403);
+                assertThat(notGardener.post(weighings(line), weighingBody(1, crate, 2_000)).statusCode())
+                        .isEqualTo(403);
+                assertThat(notGardener.put(closed(line), "{\"closed\":true}").statusCode())
+                        .isEqualTo(403);
+            }
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+            assertThat(toWeigh(WEDNESDAY).get(0).get("closed").asBoolean()).isFalse();
+        }
+
+        /** US-VE-04. */
+        @Test
+        void linesFromAnotherOrganisationAreNeverListedToWeighAndCannotBeWeighedOrClosed() throws Exception {
+            String otherLine = otherOrganisationsLineToday();
+            jdbc.sql("UPDATE order_line SET harvested_at = now(), harvested_by = entered_by WHERE id = ?")
+                    .param(UUID.fromString(otherLine))
+                    .update();
+
+            assertThat(toWeigh(WEDNESDAY)).isEmpty();
+            assertThat(weighResponse(otherLine, 1, crate, 2_000).statusCode()).isEqualTo(404);
+            assertThat(closeResponse(otherLine, true).statusCode()).isEqualTo(404);
+            assertThat(weighingsInDatabase()).isZero();
+        }
 
         @Test
         void kitchenAndAdminWithoutTheGardenerRoleCannotReadOrMark() throws Exception {
@@ -399,6 +619,58 @@ class TodaysHarvestIntegrationTests {
 
     private static String day(String day) {
         return "/api/v1/todays-harvest?day=" + day;
+    }
+
+    private JsonNode toWeigh(String day) throws Exception {
+        HttpResponse<String> response = gardenerBrowser.get(toWeighPath(day));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    private JsonNode weigh(String lineId, int count, String containerId, int grossGrams) throws Exception {
+        HttpResponse<String> response = weighResponse(lineId, count, containerId, grossGrams);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return json.readTree(response.body());
+    }
+
+    private HttpResponse<String> weighResponse(String lineId, int count, String containerId, int grossGrams)
+            throws Exception {
+        return gardenerBrowser.post(weighings(lineId), weighingBody(count, containerId, grossGrams));
+    }
+
+    private JsonNode close(String lineId, boolean closed) throws Exception {
+        HttpResponse<String> response = closeResponse(lineId, closed);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    private HttpResponse<String> closeResponse(String lineId, boolean closed) throws Exception {
+        return gardenerBrowser.put(closed(lineId), "{\"closed\":" + closed + "}");
+    }
+
+    /** The weighings of the test's organisation. The database is shared with the other tests. */
+    private int weighingsInDatabase() {
+        return jdbc.sql("SELECT count(*) FROM weighing WHERE organisation_id = ?")
+                .param(admin.getOrganisationId())
+                .query(Integer.class)
+                .single();
+    }
+
+    private static String weighingBody(int count, String containerId, int grossGrams) {
+        return "{\"containerId\":\"" + containerId + "\",\"containerCount\":" + count + ",\"grossGrams\":"
+                + grossGrams + "}";
+    }
+
+    private static String toWeighPath(String day) {
+        return "/api/v1/todays-harvest/to-weigh?day=" + day;
+    }
+
+    private static String weighings(String lineId) {
+        return "/api/v1/todays-harvest/lines/" + lineId + "/weighings";
+    }
+
+    private static String closed(String lineId) {
+        return "/api/v1/todays-harvest/lines/" + lineId + "/closed";
     }
 
     private static String harvested(String lineId) {

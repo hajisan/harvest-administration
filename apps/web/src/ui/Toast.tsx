@@ -1,28 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ToastContext } from './toastContext'
+import { ToastContext, type ToastAction } from './toastContext'
 
 /** How long a toast stays when nobody touches it (Toast in the design system). */
 export const TOAST_MS = 5000
 
 interface Shown {
   message: string
+  action?: ToastAction
   /** A new toast with the same text still starts its own time. */
   key: number
 }
 
 /**
  * Gives the pages a toast and draws it: on an iPad at the bottom left over the list, on a phone
- * across the bottom over the navigation. It stays while a finger or the pointer is on it. There is
- * no "Fortryd", because the API cannot undo the changes (#112).
+ * across the bottom over the navigation. It stays while a finger or the pointer is on it. «Fortryd»
+ * is shown only where the API can undo the change, e.g. closing a line in Vejning (US-VE-04).
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown | null>(null)
   const [held, setHeld] = useState(false)
   const counter = useRef(0)
 
-  const show = useCallback((message: string) => {
+  const show = useCallback((message: string, action?: ToastAction) => {
     counter.current += 1
-    setShown({ message, key: counter.current })
+    setShown({ message, action, key: counter.current })
   }, [])
 
   useEffect(() => {
@@ -44,6 +45,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onPointerLeave={() => setHeld(false)}
           >
             {shown.message}
+            {shown.action && (
+              <button
+                type="button"
+                className="hv-btn"
+                onClick={() => {
+                  setShown(null)
+                  shown.action?.onSelect()
+                }}
+              >
+                {shown.action.label}
+              </button>
+            )}
           </div>
         )}
       </div>
