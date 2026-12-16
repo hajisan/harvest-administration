@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The overview for the administrator: kg and kr. per customer in a period (US-OV-01). */
+/** The overview for the administrator: kg and kr. per customer (US-OV-01) and per crop (US-OV-02) in a period. */
 @RestController
 @RequestMapping("/api/v1/overview")
 @Tag(name = "Overview")
@@ -45,5 +45,23 @@ class OverviewController {
             @Parameter(description = "The first day, e.g. 2026-12-01.") @RequestParam LocalDate from,
             @Parameter(description = "The last day, e.g. 2026-12-31.") @RequestParam LocalDate to) {
         return OverviewTotalsResponse.from(from, to, service.totals(admin, from, to));
+    }
+
+    @GetMapping("/crops")
+    @Operation(
+            summary = "Net weight and amount per crop and customer from one day to another",
+            description = "Only crops with weighings in the period. A crop with several prices in the period is one"
+                    + " line. Counted as the totals per customer, so a customer's crops add up to its total.")
+    @ApiResponse(responseCode = "200", description = "The totals per crop.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "A day is missing or invalid, or the period starts after it ends.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "Not an administrator.", content = @Content)
+    CropTotalsResponse crops(
+            @AuthenticationPrincipal AuthenticatedUser admin,
+            @Parameter(description = "The first day, e.g. 2026-12-01.") @RequestParam LocalDate from,
+            @Parameter(description = "The last day, e.g. 2026-12-31.") @RequestParam LocalDate to) {
+        return CropTotalsResponse.from(from, to, service.cropTotals(admin, from, to));
     }
 }

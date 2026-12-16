@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * US-OV-01 against the running application and a real PostgreSQL database, over HTTP with cookies
+ * US-OV-01 and US-OV-02 against the running application and a real PostgreSQL database, over HTTP with cookies
  * and CSRF tokens as from the web app. Roles and organisation scope follow US-AU-04.
  *
  * <p>Weighings are inserted directly, because the scale only takes today and yesterday and the
@@ -34,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 class OverviewIntegrationTests {
 
     private static final String TOTALS = "/api/v1/overview/totals";
+    private static final String CROPS = "/api/v1/overview/crops";
 
     @LocalServerPort
     private int port;
@@ -258,6 +259,148 @@ class OverviewIntegrationTests {
         }
     }
 
+    /** US-OV-02 AC1: kg and kr. per crop and customer, counted as the customers' totals. */
+    @Nested
+    class PerCrop {
+
+        private String spinach;
+
+        @BeforeEach
+        void spinach() throws Exception {
+            String salads = idOf(adminBrowser.post("/api/v1/categories", "{\"name\":\"Salads\"}"));
+            spinach = idOf(adminBrowser.post(
+                    "/api/v1/crops", "{\"name\":\"Spinach\",\"variety\":\"Matador\",\"categoryId\":\"" + salads
+                            + "\"}"));
+        }
+
+        @Test
+        void cropTotalsArePerCropAndCustomer() throws Exception {
+            weighing(kale, restaurantA, "2030-03-04", 2_000, "40.00");
+            weighing(kale, restaurantA, "2030-03-11", 1_000, "40.00");
+            weighing(kale, restaurantB, "2030-03-12", 1_500, "38.00");
+            weighing(spinach, restaurantB, "2030-03-12", 800, "60.00");
+
+            JsonNode march = crops("2030-03-01", "2030-03-31");
+
+            assertThat(march.get("from").asString()).isEqualTo("2030-03-01");
+            assertThat(march.get("crops")).hasSize(2);
+            JsonNode kaleLine = cropLineOf(march, kale);
+            assertThat(cellOf(kaleLine, restaurantA).get("netGrams").asLong()).isEqualTo(3_000);
+            assertThat(amount(cellOf(kaleLine, restaurantA))).isEqualByComparingTo("120.00");
+            assertThat(cellOf(kaleLine, restaurantB).get("netGrams").asLong()).isEqualTo(1_500);
+            assertThat(amount(cellOf(kaleLine, restaurantB))).isEqualByComparingTo("57.00");
+            assertThat(kaleLine.get("total").get("netGrams").asLong()).isEqualTo(4_500);
+            assertThat(amount(kaleLine.get("total"))).isEqualByComparingTo("177.00");
+            JsonNode spinachLine = cropLineOf(march, spinach);
+            assertThat(spinachLine.get("customers")).hasSize(1);
+            assertThat(amount(cellOf(spinachLine, restaurantB))).isEqualByComparingTo("48.00");
+        }
+
+        @Test
+        void cropWithSeveralPricesInThePeriodIsOneLine() throws Exception {
+            weighing(kale, restaurantA, "2030-03-04", 1_000, "40.00");
+            weighing(kale, restaurantA, "2030-03-25", 1_000, "45.00");
+
+            JsonNode march = crops("2030-03-01", "2030-03-31");
+
+            assertThat(march.get("crops")).singleElement().satisfies(line -> {
+                assertThat(line.get("customers")).hasSize(1);
+                assertThat(amount(line.get("total"))).isEqualByComparingTo("85.00");
+            });
+        }
+
+        @Test
+        void weighingOutsideThePeriodIsLeftOut() throws Exception {
+            weighing(kale, restaurantA, "2030-02-28", 1_000, "40.00");
+            weighing(spinach, restaurantA, "2030-04-01", 1_000, "40.00");
+            weighing(kale, restaurantA, "2030-03-31", 500, "40.00");
+
+            JsonNode march = crops("2030-03-01", "2030-03-31");
+
+            assertThat(march.get("crops")).singleElement().satisfies(line -> assertThat(
+                            line.get("total").get("netGrams").asLong())
+                    .isEqualTo(500));
+        }
+
+        @Test
+        void missingPriceCountsInKgNotInKr() throws Exception {
+            weighing(kale, restaurantA, "2030-03-05", 1_000, "40.00");
+            insert(kale, restaurantA, "2030-03-06", 2_400, null, "MISSING");
+
+            JsonNode total = cropLineOf(crops("2030-03-01", "2030-03-31"), kale).get("total");
+
+            assertThat(total.get("netGrams").asLong()).isEqualTo(3_400);
+            assertThat(amount(total)).isEqualByComparingTo("40.00");
+            assertThat(total.get("missingPriceWeighings").asInt()).isEqualTo(1);
+            assertThat(total.get("missingPriceGrams").asLong()).isEqualTo(2_400);
+        }
+
+        @Test
+        void freeCountsZeroKr() throws Exception {
+            insert(kale, restaurantA, "2030-03-06", 700, null, "FREE");
+
+            JsonNode total = cropLineOf(crops("2030-03-01", "2030-03-31"), kale).get("total");
+
+            assertThat(total.get("netGrams").asLong()).isEqualTo(700);
+            assertThat(amount(total)).isEqualByComparingTo("0.00");
+            assertThat(total.get("missingPriceWeighings").asInt()).isZero();
+        }
+
+        /** The sum of the crops per customer is exactly the customer's card for the same period. */
+        @Test
+        void cropRowsAddUpToTheCustomerTotalsOfThePeriod() throws Exception {
+            // Rounded per weighing (BR-06): 0.555 kg at 10.01 kr. is 5.56 kr. each.
+            weighing(kale, restaurantA, "2030-03-02", 555, "10.01");
+            weighing(kale, restaurantA, "2030-03-03", 555, "10.01");
+            weighing(spinach, restaurantA, "2030-03-04", 555, "10.01");
+            weighing(spinach, restaurantB, "2030-03-04", 5, "1.00");
+            insert(kale, restaurantB, "2030-03-05", 1_300, null, "MISSING");
+            insert(spinach, farmShop, "2030-03-06", 400, null, "FREE");
+            weighing(kale, farmShop, "2030-03-07", 3_000, "20.00");
+            weighing(kale, restaurantB, "2030-04-02", 9_000, "38.50");
+            assertThat(adminBrowser.post("/api/v1/customers/" + restaurantB + "/archive", "").statusCode())
+                    .isEqualTo(200);
+
+            JsonNode cards = totals("2030-03-01", "2030-03-31");
+            JsonNode crops = crops("2030-03-01", "2030-03-31");
+
+            for (JsonNode card : cards.get("customers")) {
+                String customer = card.get("customerId").asString();
+                long grams = 0;
+                long missingGrams = 0;
+                BigDecimal kr = BigDecimal.ZERO;
+                for (JsonNode line : crops.get("crops")) {
+                    for (JsonNode cell : line.get("customers")) {
+                        if (cell.get("customerId").asString().equals(customer)) {
+                            grams += cell.get("totals").get("netGrams").asLong();
+                            missingGrams += cell.get("totals").get("missingPriceGrams").asLong();
+                            kr = kr.add(amount(cell.get("totals")));
+                        }
+                    }
+                }
+                assertThat(grams).as(card.get("name").asString()).isEqualTo(card.get("totals").get("netGrams").asLong());
+                assertThat(kr).as(card.get("name").asString()).isEqualByComparingTo(amount(card.get("totals")));
+                assertThat(missingGrams).isEqualTo(card.get("totals").get("missingPriceGrams").asLong());
+            }
+            assertThat(amount(cards.get("total"))).isEqualByComparingTo("76.69");
+        }
+
+        @Test
+        void startAfterEndIsRejected() throws Exception {
+            HttpResponse<String> response = adminBrowser.get(CROPS + "?from=2030-05-21&to=2030-05-20");
+
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(json.readTree(response.body()).get("detail").asString())
+                    .isEqualTo(OverviewService.START_AFTER_END);
+        }
+
+        private JsonNode crops(String from, String to) throws Exception {
+            HttpResponse<String> response = adminBrowser.get(CROPS + "?from=" + from + "&to=" + to);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            return json.readTree(response.body());
+        }
+    }
+
     /** AC6 and US-AU-04: only the administrator, and only the own organisation. */
     @Nested
     class Access {
@@ -283,6 +426,40 @@ class OverviewIntegrationTests {
             assertThat(new BrowserSession(port).get(marchQuery()).statusCode()).isEqualTo(401);
         }
 
+        /** US-OV-02 AC4. */
+        @Test
+        void kitchenIsForbiddenPerCrop() throws Exception {
+            assertThat(loggedIn(colleague(Role.KITCHEN)).get(marchCropsQuery()).statusCode()).isEqualTo(403);
+        }
+
+        /** US-OV-02 AC4. */
+        @Test
+        void gardenerWithoutAdminIsForbiddenPerCrop() throws Exception {
+            assertThat(loggedIn(colleague(Role.GARDENER)).get(marchCropsQuery()).statusCode()).isEqualTo(403);
+        }
+
+        @Test
+        void gardenerWhoIsAlsoAdminIsAllowedPerCrop() throws Exception {
+            assertThat(loggedIn(colleague(Role.GARDENER, Role.ADMIN)).get(marchCropsQuery()).statusCode())
+                    .isEqualTo(200);
+        }
+
+        @Test
+        void notLoggedInIsUnauthorisedPerCrop() throws Exception {
+            assertThat(new BrowserSession(port).get(marchCropsQuery()).statusCode()).isEqualTo(401);
+        }
+
+        @Test
+        void otherOrganisationsCropsAreNeverListed() throws Exception {
+            weighing(restaurantA, "2030-03-05", 1_000, "40.00");
+            BrowserSession other = loggedIn(testUsers.create("Other Admin", Role.ADMIN));
+
+            JsonNode theirs = json.readTree(other.get(marchCropsQuery()).body());
+
+            assertThat(theirs.get("crops")).isEmpty();
+            assertThat(json.readTree(adminBrowser.get(marchCropsQuery()).body()).get("crops")).hasSize(1);
+        }
+
         @Test
         void otherOrganisationsCustomersAndWeighingsAreNeverCounted() throws Exception {
             weighing(restaurantA, "2030-03-05", 1_000, "40.00");
@@ -296,6 +473,10 @@ class OverviewIntegrationTests {
             assertThat(totals("2030-03-01", "2030-03-31").get("total").get("netGrams").asLong())
                     .isEqualTo(1_000);
         }
+    }
+
+    private static String marchCropsQuery() {
+        return CROPS + "?from=2030-03-01&to=2030-03-31";
     }
 
     private static String marchQuery() {
@@ -317,6 +498,24 @@ class OverviewIntegrationTests {
         throw new AssertionError("No line for " + customerId);
     }
 
+    private static JsonNode cropLineOf(JsonNode crops, String cropId) {
+        for (JsonNode line : crops.get("crops")) {
+            if (line.get("cropId").asString().equals(cropId)) {
+                return line;
+            }
+        }
+        throw new AssertionError("No line for crop " + cropId);
+    }
+
+    private static JsonNode cellOf(JsonNode cropLine, String customerId) {
+        for (JsonNode cell : cropLine.get("customers")) {
+            if (cell.get("customerId").asString().equals(customerId)) {
+                return cell.get("totals");
+            }
+        }
+        throw new AssertionError("No cell for " + customerId);
+    }
+
     private static BigDecimal amount(JsonNode totals) {
         return new BigDecimal(totals.get("amount").asString());
     }
@@ -327,14 +526,19 @@ class OverviewIntegrationTests {
     }
 
     private void weighing(String customerId, String day, int netGrams, String pricePerKg) {
-        insert(customerId, day, netGrams, new BigDecimal(pricePerKg), "PRICED");
+        weighing(kale, customerId, day, netGrams, pricePerKg);
+    }
+
+    private void weighing(String cropId, String customerId, String day, int netGrams, String pricePerKg) {
+        insert(cropId, customerId, day, netGrams, new BigDecimal(pricePerKg), "PRICED");
     }
 
     private String unpriced(String customerId, String day, int netGrams, String status) {
-        return insert(customerId, day, netGrams, null, status);
+        return insert(kale, customerId, day, netGrams, null, status);
     }
 
-    private String insert(String customerId, String day, int netGrams, BigDecimal pricePerKg, String status) {
+    private String insert(
+            String cropId, String customerId, String day, int netGrams, BigDecimal pricePerKg, String status) {
         return jdbc.sql("""
                         INSERT INTO weighing (organisation_id, crop_id, customer_id, weighed_on, container_count,
                             tare_grams_each, gross_grams, net_grams, price_per_kg, price_status, created_by,
@@ -344,7 +548,7 @@ class OverviewIntegrationTests {
                         RETURNING id
                         """)
                 .param("organisation", admin.getOrganisationId())
-                .param("crop", UUID.fromString(kale))
+                .param("crop", UUID.fromString(cropId))
                 .param("customer", UUID.fromString(customerId))
                 .param("day", LocalDate.parse(day))
                 .param("grams", netGrams)

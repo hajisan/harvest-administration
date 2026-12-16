@@ -241,6 +241,40 @@
         "required" : [ "email", "name", "roles", "temporaryPassword" ],
         "type" : "object"
       },
+      "CropCustomerResponse" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/TotalsResponse"
+          }
+        },
+        "required" : [ "customerId", "totals" ],
+        "type" : "object"
+      },
+      "CropLineResponse" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customers" : {
+            "description" : "Only the customers the crop was weighed for.",
+            "items" : {
+              "$ref" : "#/components/schemas/CropCustomerResponse"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/TotalsResponse",
+            "description" : "All customers together."
+          }
+        },
+        "required" : [ "cropId", "customers", "total" ],
+        "type" : "object"
+      },
       "CropPriceRequest" : {
         "properties" : {
           "cropId" : {
@@ -412,6 +446,27 @@
           }
         },
         "required" : [ "archived", "categoryId", "containerIds", "id", "name" ],
+        "type" : "object"
+      },
+      "CropTotalsResponse" : {
+        "properties" : {
+          "crops" : {
+            "description" : "Only crops with weighings in the period, archived ones included. Not sorted: the crop's name and category come from the crops.",
+            "items" : {
+              "$ref" : "#/components/schemas/CropLineResponse"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "crops", "from", "to" ],
         "type" : "object"
       },
       "CurrentUserResponse" : {
@@ -3284,6 +3339,61 @@
         },
         "summary" : "Enter, change or remove the farm's organic certification number",
         "tags" : [ "Organisation" ]
+      }
+    },
+    "/api/v1/overview/crops" : {
+      "get" : {
+        "description" : "Only crops with weighings in the period. A crop with several prices in the period is one line. Counted as the totals per customer, so a customer's crops add up to its total.",
+        "operationId" : "crops",
+        "parameters" : [ {
+          "description" : "The first day, e.g. 2026-12-01.",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The last day, e.g. 2026-12-31.",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropTotalsResponse"
+                }
+              }
+            },
+            "description" : "The totals per crop."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A day is missing or invalid, or the period starts after it ends."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator."
+          }
+        },
+        "summary" : "Net weight and amount per crop and customer from one day to another",
+        "tags" : [ "Overview" ]
       }
     },
     "/api/v1/overview/totals" : {

@@ -10,7 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The overview of what was harvested and sold in a period, per customer and in total (US-OV-01).
+ * The overview of what was harvested and sold in a period, per customer and in total (US-OV-01)
+ * and per crop (US-OV-02).
  * Only {@code ADMIN} sees it, in the navigation and in the API (docs/design/navigation.md). Every
  * method only sees the user's own organisation (ADR-0005).
  */
@@ -38,5 +39,18 @@ class OverviewService {
             throw new InvalidValueException(START_AFTER_END);
         }
         return PeriodTotals.of(customers.listAll(admin), weighings.totalsBetween(admin, from, to));
+    }
+
+    /**
+     * The totals per crop and customer from {@code from} to {@code to}, both included (US-OV-02), by
+     * the same rules as {@link #totals}, so each customer's crops add up to its total.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public CropTotals cropTotals(AuthenticatedUser admin, LocalDate from, LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new InvalidValueException(START_AFTER_END);
+        }
+        return CropTotals.of(weighings.cropTotalsBetween(admin, from, to));
     }
 }

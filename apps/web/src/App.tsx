@@ -161,6 +161,7 @@ export default function App({
                   pricesApi={pricesApi}
                   cropsApi={cropsApi}
                   customersApi={customersApi}
+                  organisationApi={organisationApi}
                   today={overviewToday}
                 />,
               )}
