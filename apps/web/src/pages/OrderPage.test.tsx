@@ -62,12 +62,17 @@ function line(
   }
 }
 
+/** The kitchen's price per kg on every order day, or no price at all. */
+function pricesAllWeek(pricePerKg?: number): OrderCrop['prices'] {
+  return DAYS.map(({ date }) => (pricePerKg === undefined ? { date } : { date, pricePerKg }))
+}
+
 function row(overrides: Partial<OrderCrop> & Pick<OrderCrop, 'itemId' | 'cropId'>): OrderCrop {
   return {
     status: 'IN_SEASON',
     planContainerCount: 4,
     planContainerId: 'crate',
-    pricePerKg: 120,
+    prices: pricesAllWeek(120),
     left: { numerator: 4, denominator: 1 },
     orderable: true,
     lines: [],
@@ -107,7 +112,7 @@ function week50(): OrderWeek {
       cropId: 'kale',
       status: 'PAUSE',
       orderable: false,
-      pricePerKg: undefined,
+      prices: pricesAllWeek(),
     }),
     row({ itemId: 'rocket-item', cropId: 'rocket', note: 'Små blade i denne uge' }),
   ])
@@ -601,5 +606,75 @@ describe('the order page on a phone (US-BE-01 AC13)', () => {
     expect(api.saveCell).toHaveBeenCalledWith('rocket-item', '2026-12-09', [
       expect.objectContaining({ containerCount: 1, containerId: 'crate' }),
     ])
+  })
+})
+
+describe('the kitchen’s own prices on the order page (US-PR-02)', () => {
+  /** Spinach changes price on Thursday, rocket has none, and kale has a price with øre. */
+  function pricedWeek(): OrderWeek {
+    return week([
+      row({
+        itemId: 'spinach-item',
+        cropId: 'spinach',
+        prices: DAYS.map(({ date }) => ({ date, pricePerKg: date < '2026-12-10' ? 120 : 130 })),
+      }),
+      row({ itemId: 'kale-item', cropId: 'kale', prices: pricesAllWeek(12.5) }),
+      row({ itemId: 'rocket-item', cropId: 'rocket', prices: pricesAllWeek() }),
+    ])
+  }
+
+  it('AC1: a crop with the same price all week shows it on its row: "125 kr. pr. kg"', async () => {
+    renderOrders(
+      fakeOrdersApi(
+        week([row({ itemId: 'rocket-item', cropId: 'rocket', prices: pricesAllWeek(125) })]),
+      ),
+    )
+    await grid()
+
+    expect(gridRow('Rucola')).toHaveTextContent('125 kr. pr. kg')
+  })
+
+  it('AC1: an amount with øre has two decimals: "12,50 kr. pr. kg"', async () => {
+    renderOrders(fakeOrdersApi(pricedWeek()))
+    await grid()
+
+    expect(gridRow('Grønkål')).toHaveTextContent('12,50 kr. pr. kg')
+  })
+
+  it('AC1: a price that changes during the week is not on the row, and the panel shows the delivery day’s', async () => {
+    renderOrders(fakeOrdersApi(pricedWeek()))
+    await grid()
+
+    expect(gridRow('Spinat')).not.toHaveTextContent('kr. pr. kg')
+    expect(await openCell('Spinat', /ons\. 9\. dec\./)).toHaveTextContent(
+      'Ons. 9. dec., 120 kr. pr. kg',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Luk' }))
+    expect(await openCell('Spinat', /tor\. 10\. dec\./)).toHaveTextContent(
+      'Tor. 10. dec., 130 kr. pr. kg',
+    )
+  })
+
+  it('a crop without a price shows no price, not "0 kr." and not "Mangler pris"', async () => {
+    renderOrders(fakeOrdersApi(pricedWeek()))
+    await grid()
+
+    for (const text of ['kr. pr. kg', '0 kr.', 'Mangler pris']) {
+      expect(gridRow('Rucola')).not.toHaveTextContent(text)
+    }
+    const panel = await openCell('Rucola', /fre\. 11\. dec\./)
+    expect(within(panel).getByText('Fre. 11. dec.')).toBeInTheDocument()
+    expect(panel).not.toHaveTextContent('kr. pr. kg')
+    expect(panel).not.toHaveTextContent('Mangler pris')
+  })
+
+  it('AC1: on a phone the sheet shows the delivery day’s price and the day list none', async () => {
+    onPhone()
+    renderOrders(fakeOrdersApi(pricedWeek()))
+    await userEvent.click(await screen.findByRole('button', { name: 'Tor. 10. dec.' }))
+
+    expect(screen.getByRole('listitem', { name: /Spinat/ })).not.toHaveTextContent('kr. pr. kg')
+    await userEvent.click(screen.getByRole('button', { name: 'Bestil Spinat' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Tor. 10. dec., 130 kr. pr. kg')
   })
 })

@@ -990,17 +990,35 @@
             "format" : "uuid",
             "type" : "string"
           },
-          "pricePerKg" : {
-            "description" : "The default price per kg on the week's Monday. Missing when the crop has none.",
-            "example" : 38.5,
-            "type" : "number"
+          "prices" : {
+            "description" : "The kitchen's own price per kg on each order day, Monday to Saturday. Prices follow the delivery day.",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderDayPriceResponse"
+            },
+            "type" : "array"
           },
           "status" : {
             "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
             "type" : "string"
           }
         },
-        "required" : [ "cropId", "itemId", "lines", "orderable", "status" ],
+        "required" : [ "cropId", "itemId", "lines", "orderable", "prices", "status" ],
+        "type" : "object"
+      },
+      "OrderDayPriceResponse" : {
+        "properties" : {
+          "date" : {
+            "description" : "The delivery day, Monday to Saturday.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "pricePerKg" : {
+            "description" : "The kitchen's customer's own price, else the price for every customer. Missing when the crop has no price on the day.",
+            "example" : 38.5,
+            "type" : "number"
+          }
+        },
+        "required" : [ "date" ],
         "type" : "object"
       },
       "OrderDayResponse" : {

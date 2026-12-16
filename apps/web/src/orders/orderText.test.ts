@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Container } from '../containers/containersApi'
-import { amountLabel, containersText, leftInPanel, leftOnRow, quantityText } from './orderText'
+import {
+  amountLabel,
+  containersText,
+  leftInPanel,
+  leftOnRow,
+  priceOnDay,
+  quantityText,
+  weekPrice,
+} from './orderText'
 
 const containers = new Map<string, Container>([
   ['crate', { id: 'crate', name: 'Kasse', icon: 'CRATE', tareGrams: 900 }],
@@ -59,5 +67,29 @@ describe('texts on the order page (US-BE-01)', () => {
   it('AC9: writes an amount in kr. with øre', () => {
     expect(amountLabel(374.6)).toBe('374,60 kr.')
     expect(amountLabel(1496)).toBe('1.496,00 kr.')
+  })
+})
+
+describe('the kitchen’s price per kg (US-PR-02)', () => {
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12']
+
+  it('AC1: the row has the price when it is the same on every order day', () => {
+    expect(weekPrice({ prices: days.map((date) => ({ date, pricePerKg: 125 })) })).toBe(125)
+  })
+
+  it('AC1: the row has no price when it changes during the week or some days have none', () => {
+    const changing = days.map((date) => ({ date, pricePerKg: date < '2026-12-10' ? 120 : 130 }))
+    const partly = days.map((date) => (date < '2026-12-10' ? { date } : { date, pricePerKg: 90 }))
+
+    expect(weekPrice({ prices: changing })).toBeUndefined()
+    expect(weekPrice({ prices: partly })).toBeUndefined()
+    expect(weekPrice({ prices: days.map((date) => ({ date })) })).toBeUndefined()
+  })
+
+  it('AC1: the panel has the delivery day’s price, or none', () => {
+    const prices = days.map((date) => (date < '2026-12-10' ? { date } : { date, pricePerKg: 130 }))
+
+    expect(priceOnDay({ prices }, '2026-12-10')).toBe(130)
+    expect(priceOnDay({ prices }, '2026-12-09')).toBeUndefined()
   })
 })

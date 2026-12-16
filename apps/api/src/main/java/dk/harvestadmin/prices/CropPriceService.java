@@ -6,13 +6,10 @@ import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.crops.CropService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -68,20 +65,6 @@ public class CropPriceService {
     @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
     public Optional<BigDecimal> priceOn(AuthenticatedUser user, UUID cropId, LocalDate day) {
         return prices.findValidOn(user.organisationId(), cropId, day).map(CropPrice::getPricePerKg);
-    }
-
-    /**
-     * The default price per kg valid on the day for each of the crops that has one, e.g. the prices
-     * of a week's crops on its Monday on the order page (US-BE-01, US-PR-02).
-     */
-    @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
-    public Map<UUID, BigDecimal> pricesOn(AuthenticatedUser user, Collection<UUID> cropIds, LocalDate day) {
-        if (cropIds.isEmpty()) {
-            return Map.of();
-        }
-        return prices.findValidOnForCrops(user.organisationId(), cropIds, day).stream()
-                .collect(Collectors.toMap(CropPrice::getCropId, CropPrice::getPricePerKg));
     }
 
     /**

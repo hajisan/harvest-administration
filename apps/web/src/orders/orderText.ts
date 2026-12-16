@@ -80,3 +80,19 @@ export function leftInPanel(
   }
   return { text: `${fractionLabel(negated(left))} over planen`, over: true }
 }
+
+/** The kitchen's price per kg on the delivery day, given as an ISO date, or undefined when it has none. */
+export function priceOnDay(crop: Pick<OrderCrop, 'prices'>, day: string): number | undefined {
+  return crop.prices.find((price) => price.date === day)?.pricePerKg
+}
+
+/**
+ * The price per kg the crop's row shows: the kitchen's price when it is the same on every order day
+ * of the week, else undefined. The panel and the phone's sheet always show the delivery day's
+ * price (US-PR-02).
+ */
+export function weekPrice(crop: Pick<OrderCrop, 'prices'>): number | undefined {
+  const first = crop.prices[0]?.pricePerKg
+  if (first === undefined) return undefined
+  return crop.prices.every((price) => price.pricePerKg === first) ? first : undefined
+}

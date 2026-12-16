@@ -3,7 +3,7 @@ import { statusLook } from '../harvestplans/planText'
 import { priceLabel } from '../prices/priceText'
 import { IconButton } from '../ui/IconButton'
 import { StatusBadge } from '../ui/StatusBadge'
-import { leftOnRow, containersText } from './orderText'
+import { leftOnRow, containersText, weekPrice } from './orderText'
 import { nameOf, type MasterData } from './orderModel'
 import type { OrderCrop } from './ordersApi'
 
@@ -18,7 +18,10 @@ export function StatusMark({ crop }: { crop: OrderCrop }) {
   )
 }
 
-/** "Kasse, halv kasse, lav kasse" with the price per kg after it, when the crop can be ordered. */
+/**
+ * "Kasse, halv kasse, lav kasse" with the kitchen's price per kg after it, when the crop can be
+ * ordered and the price is the same all week. A crop without a price shows none (US-PR-02).
+ */
 export function ContainersAndPrice({
   crop,
   master,
@@ -30,12 +33,11 @@ export function ContainersAndPrice({
   withPrice?: boolean
 }) {
   const known = master.crops.get(crop.cropId)
+  const price = withPrice && crop.orderable ? weekPrice(crop) : undefined
   return (
     <span className="hv-row-sub app-order-crop-sub">
       {known ? containersText(known, crop.planContainerId, master.containers) : '–'}
-      {withPrice && crop.orderable && crop.pricePerKg !== undefined && (
-        <span className="app-order-price">{priceLabel(crop.pricePerKg)}</span>
-      )}
+      {price !== undefined && <span className="app-order-price">{priceLabel(price)}</span>}
     </span>
   )
 }

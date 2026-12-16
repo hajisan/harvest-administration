@@ -37,6 +37,7 @@ function crop(left: { numerator: number; denominator: number }): OrderCrop {
     planContainerId: 'crate',
     left,
     orderable: true,
+    prices: [],
     lines: [],
   }
 }

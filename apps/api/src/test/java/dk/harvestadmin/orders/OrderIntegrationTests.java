@@ -127,7 +127,7 @@ class OrderIntegrationTests {
             JsonNode row = onlyCrop(week);
             assertThat(row.get("cropId").asString()).isEqualTo(spinach);
             assertThat(row.get("status").asString()).isEqualTo("IN_SEASON");
-            assertThat(row.get("pricePerKg").decimalValue()).isEqualByComparingTo("40.00");
+            assertThat(row.get("prices").get(2).get("pricePerKg").decimalValue()).isEqualByComparingTo("40.00");
             assertThat(row.get("note").asString()).isEqualTo("Ask about the small leaves");
             assertThat(row.get("planContainerCount").asInt()).isEqualTo(4);
             assertThat(row.get("planContainerId").asString()).isEqualTo(crate);

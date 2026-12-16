@@ -1,6 +1,7 @@
 package dk.harvestadmin.prices;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,4 +35,13 @@ interface CustomerPriceRepository extends JpaRepository<CustomerPrice, UUID> {
               and p.validFrom <= :day and (p.validTo is null or p.validTo >= :day)
             """)
     Optional<CustomerPrice> findValidOn(UUID organisationId, UUID cropId, UUID customerId, LocalDate day);
+
+    /** The customer's prices for the crops that are valid on at least one day from the first to the last day. */
+    @Query("""
+            select p from CustomerPrice p
+            where p.organisationId = :organisationId and p.customerId = :customerId and p.cropId in :cropIds
+              and p.validFrom <= :lastDay and (p.validTo is null or p.validTo >= :firstDay)
+            """)
+    List<CustomerPrice> findOverlapping(
+            UUID organisationId, UUID customerId, Collection<UUID> cropIds, LocalDate firstDay, LocalDate lastDay);
 }

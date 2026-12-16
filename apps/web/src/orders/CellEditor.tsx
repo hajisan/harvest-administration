@@ -15,7 +15,7 @@ import { dayLabel, weekdayName } from '../weeks/dateText'
 import type { Day } from '../weeks/weeks'
 import { saveFailureText, stillOfflineText } from './failureText'
 import { isBelowZero, leftAfter } from './leftToOrder'
-import { leftInPanel, quantityText } from './orderText'
+import { leftInPanel, priceOnDay, quantityText } from './orderText'
 import type { OrderCrop, OrderLine, OrdersApi, OrdersFailure } from './ordersApi'
 
 interface Props {
@@ -159,10 +159,8 @@ export function CellEditor({
   }
 
   const isNew = ownLines.length === 0
-  const subline = [
-    dayLabel(day, current),
-    crop.pricePerKg !== undefined ? priceLabel(crop.pricePerKg) : null,
-  ]
+  const price = priceOnDay(crop, day)
+  const subline = [dayLabel(day, current), price !== undefined ? priceLabel(price) : null]
     .filter(Boolean)
     .join(', ')
 
