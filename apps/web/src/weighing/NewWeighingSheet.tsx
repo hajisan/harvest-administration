@@ -1,14 +1,10 @@
-import { Check } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { Crop } from '../crops/cropsApi'
 import { cropLabel } from '../crops/cropText'
 import type { Customer } from '../customers/customersApi'
-import { customerLetter } from '../customers/customerText'
-import { tagClass } from '../customers/tagColours'
-import { FieldError } from '../ui/Field'
-import { Icon } from '../ui/Icon'
 import { SelectButton } from '../ui/SelectButton'
 import { Sheet } from '../ui/Sheet'
+import { CustomerChoice } from './CustomerChoice'
 
 /** The crop and the customer of a weighing that has no order. */
 export interface DirectLine {
@@ -36,7 +32,6 @@ export function NewWeighingSheet({ crops, customers, onStart, onClose }: Props) 
   // With one customer there is nothing to choose.
   const [customerId, setCustomerId] = useState(customers.length === 1 ? customers[0].id : '')
   const [tried, setTried] = useState(false)
-  const customerLabelId = useId()
 
   function start(event: FormEvent) {
     event.preventDefault()
@@ -58,32 +53,12 @@ export function NewWeighingSheet({ crops, customers, onStart, onClose }: Props) 
           onChange={setCropId}
           error={tried && cropId === NO_CROP ? 'Vælg afgrøden.' : null}
         />
-        <div className="hv-field">
-          <span id={customerLabelId} className="label">
-            Kunde
-          </span>
-          <div className="hv-cust-opts" role="radiogroup" aria-labelledby={customerLabelId}>
-            {customers.map((customer) => (
-              <button
-                key={customer.id}
-                type="button"
-                role="radio"
-                aria-checked={customer.id === customerId}
-                className={`hv-cust hv-cust-opt ${tagClass(customer.tagColour)}`}
-                onClick={() => setCustomerId(customer.id)}
-              >
-                <span className="hv-cust-letter" aria-hidden="true">
-                  {customerLetter(customer.name)}
-                </span>
-                <span className="app-cust-name">{customer.name}</span>
-                <span className="hv-cust-check" aria-hidden="true">
-                  <Icon icon={Check} />
-                </span>
-              </button>
-            ))}
-          </div>
-          {customerError && <FieldError>{customerError}</FieldError>}
-        </div>
+        <CustomerChoice
+          customers={customers}
+          value={customerId}
+          onChange={setCustomerId}
+          error={customerError}
+        />
         <div className="hv-sheet-actions">
           <button type="submit" className="hv-btn hv-btn-primary hv-btn-lg">
             Start vejning

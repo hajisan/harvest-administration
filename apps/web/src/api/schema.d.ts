@@ -913,6 +913,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/weighings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct a weighing
+         * @description The values before are kept in the weighing's history with who changed them and when. The day cannot be changed. Keeping the container keeps the tare it was weighed with. A new crop or customer gets the price valid on the weighing's day, else the weighing keeps its price.
+         */
+        put: operations["correct"];
+        post?: never;
+        /**
+         * Delete a weighing
+         * @description It no longer counts in any total, but is kept as deleted with who and when, and can be restored.
+         */
+        delete: operations["deleteWeighing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/weighings/{id}/free": {
         parameters: {
             query?: never;
@@ -927,6 +951,46 @@ export interface paths {
          */
         put: operations["setFree"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A weighing's history
+         * @description Its registration and every correction, new price, deletion and restore, in order, with the name of who made each and when. Also for a deleted weighing.
+         */
+        get: operations["history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted weighing
+         * @description It counts again.
+         */
+        post: operations["restoreWeighing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1826,6 +1890,47 @@ export interface components {
              */
             numerator: number;
         };
+        WeighingChangeResponse: {
+            /** @description The values after a registration or an update. Missing for a deletion or a restore. */
+            after?: components["schemas"]["WeighingValuesResponse"];
+            /** Format: date-time */
+            at: string;
+            /** @description The values before an update. Missing for the other kinds. */
+            before?: components["schemas"]["WeighingValuesResponse"];
+            /** @example Test Gardener */
+            byName: string;
+            /** @enum {string} */
+            kind: "REGISTER" | "UPDATE" | "DELETE" | "RESTORE";
+        };
+        WeighingCorrectionRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers on the scale. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: uuid
+             * @description A new crop must not be archived. Cannot change on a weighing made on an order line or imported from the spreadsheet.
+             */
+            cropId: string;
+            /**
+             * Format: uuid
+             * @description A new customer must not be archived. Cannot change on a weighing made on an order line or imported from the spreadsheet.
+             */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description What the scale showed, containers included.
+             * @example 1390
+             */
+            grossGrams: number;
+        };
         WeighingOnLineResponse: {
             /**
              * Format: int32
@@ -1901,6 +2006,8 @@ export interface components {
             containerId?: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description True when a correction cannot change the crop or the customer: the weighing was made on an order line or imported from the spreadsheet. */
+            cropAndCustomerFixed: boolean;
             /** Format: uuid */
             cropId: string;
             /** Format: uuid */
@@ -1933,6 +2040,49 @@ export interface components {
             tareGramsEach: number;
             /** Format: date */
             weighedOn: string;
+        };
+        WeighingValuesResponse: {
+            /**
+             * @description Net weight in kg times the price per kg.
+             * @example 38
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @example 3
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @example 1390
+             */
+            grossGrams: number;
+            /**
+             * Format: int32
+             * @example 1000
+             */
+            netGrams: number;
+            /**
+             * @description Missing when the weighing was missing a price or free.
+             * @example 38
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            priceStatus: "PRICED" | "MISSING" | "FREE";
+            /**
+             * Format: int32
+             * @example 130
+             */
+            tareGramsEach: number;
         };
     };
     responses: never;
@@ -5095,6 +5245,125 @@ export interface operations {
             };
         };
     };
+    correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeighingCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Corrected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the net weight is not above 0 g. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing, crop, customer or container in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is deleted, a new crop or customer is archived, or the crop or customer of a weighing on an order line or from the spreadsheet would change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteWeighing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is already deleted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     setFree: {
         parameters: {
             query?: never;
@@ -5152,6 +5421,105 @@ export interface operations {
                 };
             };
             /** @description The weighing has a price. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The history, the registration first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingChangeResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    restoreWeighing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is not deleted, or its order line is no longer harvested. */
             409: {
                 headers: {
                     [name: string]: unknown;

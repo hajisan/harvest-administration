@@ -14,7 +14,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     /** The organisation's weighings on the day, the newest first (ADR-0005). */
     @Query("""
             select w from Weighing w
-            where w.organisationId = :organisationId and w.weighedOn = :day
+            where w.organisationId = :organisationId and w.weighedOn = :day and w.deletedAt is null
             order by w.createdAt desc
             """)
     List<Weighing> findOnDay(UUID organisationId, LocalDate day);
@@ -23,11 +23,14 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId and w.customerId = :customerId
-              and w.weighedOn between :from and :to
+              and w.weighedOn between :from and :to and w.deletedAt is null
             """)
     List<Weighing> findForCustomerBetween(UUID organisationId, UUID customerId, LocalDate from, LocalDate to);
 
-    /** The weighing imported from the spreadsheet cell of the crop, customer and day, if any. */
+    /**
+     * The weighing imported from the spreadsheet cell of the crop, customer and day, if any, also when
+     * it is deleted, so running the import again reports the cell instead of creating it again.
+     */
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId and w.customerId = :customerId and w.cropId = :cropId
@@ -40,7 +43,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             select w from Weighing w
             where w.organisationId = :organisationId
               and w.source = dk.harvestadmin.weighing.WeighingSource.SPREADSHEET
-              and w.weighedOn between :from and :to
+              and w.weighedOn between :from and :to and w.deletedAt is null
             """)
     List<Weighing> findFromSpreadsheetBetween(UUID organisationId, LocalDate from, LocalDate to);
 
@@ -61,6 +64,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
                                as "missingPriceGrams"
                     from weighing
                     where organisation_id = :organisationId and weighed_on between :from and :to
+                      and deleted_at is null
                     group by customer_id
                     """,
             nativeQuery = true)
@@ -98,6 +102,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
                                as "missingPriceGrams"
                     from weighing
                     where organisation_id = :organisationId and weighed_on between :from and :to
+                      and deleted_at is null
                     group by crop_id, customer_id
                     """,
             nativeQuery = true)
@@ -111,19 +116,29 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     /** The weighings made against the order lines, the oldest first (ADR-0005). */
     @Query("""
             select w from Weighing w
-            where w.organisationId = :organisationId and w.orderLineId in :orderLineIds
+            where w.organisationId = :organisationId and w.orderLineId in :orderLineIds and w.deletedAt is null
             order by w.createdAt, w.id
             """)
     List<Weighing> findOnOrderLines(UUID organisationId, Collection<UUID> orderLineIds);
 
-    /** The weighing with the id in the organisation, if any (ADR-0005: other organisations are not found). */
+    /**
+     * The weighing with the id in the organisation, if any, also when it is deleted (ADR-0005: other
+     * organisations are not found).
+     */
     Optional<Weighing> findByIdAndOrganisationId(UUID id, UUID organisationId);
+
+    /** Whether the order line has weighings that are not deleted (US-VE-02, US-VE-04). */
+    @Query("""
+            select count(w) > 0 from Weighing w
+            where w.organisationId = :organisationId and w.orderLineId = :orderLineId and w.deletedAt is null
+            """)
+    boolean existsOnOrderLine(UUID organisationId, UUID orderLineId);
 
     /** The organisation's weighings missing a price, the oldest first (US-VE-03 AC1). */
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId
-              and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
+              and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING and w.deletedAt is null
             order by w.weighedOn, w.createdAt, w.id
             """)
     List<Weighing> findMissingPrice(UUID organisationId);
@@ -133,7 +148,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             select w from Weighing w
             where w.organisationId = :organisationId and w.cropId = :cropId
               and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
-              and w.weighedOn between :from and :to
+              and w.weighedOn between :from and :to and w.deletedAt is null
             """)
     List<Weighing> findMissingPriceOfCropBetween(UUID organisationId, UUID cropId, LocalDate from, LocalDate to);
 
@@ -142,7 +157,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             select w from Weighing w
             where w.organisationId = :organisationId and w.cropId = :cropId and w.customerId = :customerId
               and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
-              and w.weighedOn between :from and :to
+              and w.weighedOn between :from and :to and w.deletedAt is null
             """)
     List<Weighing> findMissingPriceOfCropAndCustomerBetween(
             UUID organisationId, UUID cropId, UUID customerId, LocalDate from, LocalDate to);

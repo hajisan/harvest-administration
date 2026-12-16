@@ -166,6 +166,9 @@ class SpreadsheetImportService {
                 case CHANGED_SINCE_IMPORT -> changed.add(cell.cell() + " (" + cell.crop() + ", " + cell.day() + "): "
                         + result.storedNetGrams() + " g at " + price(result.storedPricePerKg()) + " imported, now "
                         + cell.grams() + " g at " + price(cell.pricePerKg()));
+                case DELETED_SINCE_IMPORT -> changed.add(cell.cell() + " (" + cell.crop() + ", " + cell.day() + "): "
+                        + result.storedNetGrams() + " g at " + price(result.storedPricePerKg())
+                        + " imported, deleted in the app since");
             }
         }
         counts.add("Weighings: " + record.weighings().size() + " read, " + created + " created, "

@@ -1553,6 +1553,68 @@
         "required" : [ "denominator", "numerator" ],
         "type" : "object"
       },
+      "WeighingChangeResponse" : {
+        "properties" : {
+          "after" : {
+            "$ref" : "#/components/schemas/WeighingValuesResponse",
+            "description" : "The values after a registration or an update. Missing for a deletion or a restore."
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "before" : {
+            "$ref" : "#/components/schemas/WeighingValuesResponse",
+            "description" : "The values before an update. Missing for the other kinds."
+          },
+          "byName" : {
+            "example" : "Test Gardener",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "REGISTER", "UPDATE", "DELETE", "RESTORE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "byName", "kind" ],
+        "type" : "object"
+      },
+      "WeighingCorrectionRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers on the scale. Sent together with containerId, or neither.",
+            "example" : 3,
+            "format" : "int32",
+            "maximum" : 99,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container on the scale. Missing when weighed without one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "description" : "A new crop must not be archived. Cannot change on a weighing made on an order line or imported from the spreadsheet.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "description" : "A new customer must not be archived. Cannot change on a weighing made on an order line or imported from the spreadsheet.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grossGrams" : {
+            "description" : "What the scale showed, containers included.",
+            "example" : 1390,
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cropId", "customerId", "grossGrams" ],
+        "type" : "object"
+      },
       "WeighingOnLineResponse" : {
         "properties" : {
           "containerCount" : {
@@ -1647,6 +1709,10 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "cropAndCustomerFixed" : {
+            "description" : "True when a correction cannot change the crop or the customer: the weighing was made on an order line or imported from the spreadsheet.",
+            "type" : "boolean"
+          },
           "cropId" : {
             "format" : "uuid",
             "type" : "string"
@@ -1690,7 +1756,60 @@
             "type" : "string"
           }
         },
-        "required" : [ "amount", "containerCount", "createdAt", "cropId", "customerId", "grossGrams", "id", "netGrams", "priceStatus", "tareGramsEach", "weighedOn" ],
+        "required" : [ "amount", "containerCount", "createdAt", "cropAndCustomerFixed", "cropId", "customerId", "grossGrams", "id", "netGrams", "priceStatus", "tareGramsEach", "weighedOn" ],
+        "type" : "object"
+      },
+      "WeighingValuesResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Net weight in kg times the price per kg.",
+            "example" : 38.0,
+            "type" : "number"
+          },
+          "containerCount" : {
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container on the scale. Missing when weighed without one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grossGrams" : {
+            "example" : 1390,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "netGrams" : {
+            "example" : 1000,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pricePerKg" : {
+            "description" : "Missing when the weighing was missing a price or free.",
+            "example" : 38.0,
+            "type" : "number"
+          },
+          "priceStatus" : {
+            "enum" : [ "PRICED", "MISSING", "FREE" ],
+            "type" : "string"
+          },
+          "tareGramsEach" : {
+            "example" : 130,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "containerCount", "cropId", "customerId", "grossGrams", "netGrams", "priceStatus", "tareGramsEach" ],
         "type" : "object"
       }
     }
@@ -4895,6 +5014,127 @@
         "tags" : [ "Weighings" ]
       }
     },
+    "/api/v1/weighings/{id}" : {
+      "delete" : {
+        "description" : "It no longer counts in any total, but is kept as deleted with who and when, and can be restored.",
+        "operationId" : "deleteWeighing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such weighing in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing is already deleted."
+          }
+        },
+        "summary" : "Delete a weighing",
+        "tags" : [ "Weighings" ]
+      },
+      "put" : {
+        "description" : "The values before are kept in the weighing's history with who changed them and when. The day cannot be changed. Keeping the container keeps the tare it was weighed with. A new crop or customer gets the price valid on the weighing's day, else the weighing keeps its price.",
+        "operationId" : "correct",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WeighingCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WeighingResponse"
+                }
+              }
+            },
+            "description" : "Corrected."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, or the net weight is not above 0 g."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such weighing, crop, customer or container in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing is deleted, a new crop or customer is archived, or the crop or customer of a weighing on an order line or from the spreadsheet would change."
+          }
+        },
+        "summary" : "Correct a weighing",
+        "tags" : [ "Weighings" ]
+      }
+    },
     "/api/v1/weighings/{id}/free" : {
       "put" : {
         "description" : "A free weighing counts as 0 kr. and is no longer missing a price. Undoing it makes it missing a price again.",
@@ -4967,6 +5207,109 @@
           }
         },
         "summary" : "Mark a weighing missing a price free on purpose, or undo the mark",
+        "tags" : [ "Weighings" ]
+      }
+    },
+    "/api/v1/weighings/{id}/history" : {
+      "get" : {
+        "description" : "Its registration and every correction, new price, deletion and restore, in order, with the name of who made each and when. Also for a deleted weighing.",
+        "operationId" : "history",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/WeighingChangeResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "The history, the registration first."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener or an administrator."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such weighing in the organisation."
+          }
+        },
+        "summary" : "A weighing's history",
+        "tags" : [ "Weighings" ]
+      }
+    },
+    "/api/v1/weighings/{id}/restore" : {
+      "post" : {
+        "description" : "It counts again.",
+        "operationId" : "restoreWeighing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WeighingResponse"
+                }
+              }
+            },
+            "description" : "Restored."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such weighing in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing is not deleted, or its order line is no longer harvested."
+          }
+        },
+        "summary" : "Restore a deleted weighing",
         "tags" : [ "Weighings" ]
       }
     },

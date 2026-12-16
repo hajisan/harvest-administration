@@ -19,6 +19,8 @@ import type {
   Weighing,
   WeighingInput,
   WeighingsApi,
+  WeighingChange,
+  WeighingCorrection,
   WeighingsFailure,
 } from '../weighing/weighingsApi'
 
@@ -136,6 +138,7 @@ function fakeWeighingsApi(
       priceStatus: options.pricePerKg ? 'PRICED' : 'MISSING',
       amount: options.pricePerKg ? (netGrams * options.pricePerKg) / 1000 : 0,
       createdAt: `${TODAY}T09:00:00Z`,
+      cropAndCustomerFixed: false,
     }
     return { ok: true as const, value: weighing }
   })
@@ -145,6 +148,10 @@ function fakeWeighingsApi(
     missingPrices: vi.fn(async () => ({ ok: true as const, value: [] })),
     setFree: vi.fn(),
     useValidPrice: vi.fn(),
+    correct: vi.fn(),
+    remove: vi.fn(),
+    restore: vi.fn(),
+    history: vi.fn(async () => ({ ok: true as const, value: [] })),
   }
   return { api, register }
 }
@@ -173,6 +180,7 @@ function weighingOf(
     priceStatus: pricePerKg ? 'PRICED' : 'MISSING',
     amount: pricePerKg ? (netGrams * pricePerKg) / 1000 : 0,
     createdAt: `${TODAY}T09:41:00Z`,
+    cropAndCustomerFixed: false,
   }
 }
 
@@ -548,6 +556,7 @@ describe('register a weighing with container tare (US-VE-01)', () => {
       priceStatus: 'MISSING',
       amount: 0,
       createdAt: `${TODAY}T08:00:00Z`,
+      cropAndCustomerFixed: false,
     }
     const { api } = fakeWeighingsApi({ earlier: [earlier] })
     renderWeighing(api)
@@ -894,6 +903,7 @@ describe('weighings missing a price on Vejning (US-VE-03)', () => {
     priceStatus: 'MISSING',
     amount: 0,
     createdAt: `${TODAY}T08:00:00Z`,
+    cropAndCustomerFixed: false,
   }
 
   function fakePricesApi(prices: CropPrice[] = []): PricesApi {
@@ -981,5 +991,265 @@ describe('weighings missing a price on Vejning (US-VE-03)', () => {
     renderWeighing(api, fakeHarvestApi().api, { user: headGardener, pricesApi: fakePricesApi() })
 
     expect(await weighedRow()).not.toHaveTextContent('Mangler pris')
+  })
+})
+
+/** Grønkål for Restaurant A without a container, saved 09.00 by the gardener. */
+function savedKale(extra: Partial<Weighing> = {}): Weighing {
+  return {
+    id: 'saved-kale',
+    cropId: 'kale',
+    customerId: 'restaurant-a',
+    weighedOn: TODAY,
+    containerCount: 0,
+    tareGramsEach: 0,
+    grossGrams: 2350,
+    netGrams: 2350,
+    pricePerKg: 40,
+    priceStatus: 'PRICED',
+    amount: 94,
+    createdAt: `${TODAY}T08:00:00Z`,
+    cropAndCustomerFixed: false,
+    ...extra,
+  }
+}
+
+/**
+ * Answers like the API for one saved weighing: a correction works out the net weight again, a
+ * deletion takes it off today's list, and a restore puts it back.
+ */
+function fakeCorrectionApi(
+  options: { saved?: Weighing; history?: WeighingChange[]; failure?: 'forbidden' } = {},
+) {
+  let current: Weighing | null = options.saved ?? savedKale()
+  const correct = vi.fn(async (id: string, input: WeighingCorrection) => {
+    if (options.failure) return { ok: false as const, reason: options.failure }
+    const tare = input.containerId ? TARE[input.containerId] : 0
+    const netGrams = input.grossGrams - tare * (input.containerCount ?? 0)
+    current = {
+      ...(current as Weighing),
+      id,
+      cropId: input.cropId,
+      customerId: input.customerId,
+      ...(input.containerId ? { containerId: input.containerId } : {}),
+      containerCount: input.containerCount ?? 0,
+      tareGramsEach: tare,
+      grossGrams: input.grossGrams,
+      netGrams,
+    }
+    return { ok: true as const, value: current }
+  })
+  const kept = current
+  const remove = vi.fn(async () => {
+    current = null
+    return { ok: true as const, value: null }
+  })
+  const restore = vi.fn(async () => {
+    current = kept
+    return { ok: true as const, value: kept }
+  })
+  const api: WeighingsApi = {
+    onDay: vi.fn(async () => ({ ok: true as const, value: current ? [current] : [] })),
+    register: vi.fn(),
+    missingPrices: vi.fn(async () => ({ ok: true as const, value: [] })),
+    setFree: vi.fn(),
+    useValidPrice: vi.fn(),
+    correct,
+    remove,
+    restore,
+    history: vi.fn(async () => ({ ok: true as const, value: options.history ?? [] })),
+  }
+  return { api, correct, remove, restore }
+}
+
+async function openWeighed(name: RegExp) {
+  await userEvent.click(await screen.findByRole('button', { name }))
+}
+
+describe('correct or delete a weighing with history (US-VE-02)', () => {
+  it('AC1: a weighing under «Vejet i dag» opens with its values, and «Gem ændring» saves the new crop, container and weight', async () => {
+    const fake = fakeCorrectionApi()
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål til Restaurant A, vejet 09\.00$/i)
+
+    const line = await screen.findByRole('region', { name: 'Grønkål' })
+    expect(within(line).getByLabelText('Afgrøde')).toHaveValue('kale')
+    expect(within(line).getByRole('radio', { name: 'Restaurant A' })).toBeChecked()
+    expect(weightField()).toHaveTextContent('2.350')
+
+    await userEvent.selectOptions(within(line).getByLabelText('Afgrøde'), 'Spinat')
+    await userEvent.click(within(line).getByRole('radio', { name: /Kondibøtte/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ryd' }))
+    await typeOnKeypad('1390')
+    expect(net()).toHaveTextContent('1.260 g')
+    await userEvent.click(screen.getByRole('button', { name: 'Gem ændring' }))
+
+    expect(fake.correct).toHaveBeenCalledWith('saved-kale', {
+      cropId: 'spinach',
+      customerId: 'restaurant-a',
+      containerId: 'tub',
+      containerCount: 1,
+      grossGrams: 1390,
+    })
+    expect(
+      await screen.findByText('Ændringen af spinat til Restaurant A er gemt'),
+    ).toBeInTheDocument()
+    expect(within(weighedTodayList()).getByRole('listitem', { name: 'Spinat' })).toHaveTextContent(
+      '1.260 g',
+    )
+  })
+
+  it('AC1: the crop and the customer of a weighing on an order line are shown, not chosen', async () => {
+    const fake = fakeCorrectionApi({ saved: savedKale({ cropAndCustomerFixed: true }) })
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+
+    const line = await screen.findByRole('region', { name: 'Grønkål' })
+    expect(within(line).queryByLabelText('Afgrøde')).not.toBeInTheDocument()
+    expect(within(line).queryByRole('radio', { name: 'Gårdbutik' })).not.toBeInTheDocument()
+    expect(within(line).getByText(/Til Restaurant A, vejet 09\.00/)).toBeInTheDocument()
+  })
+
+  it('AC3: the history lists every change in order with who and what', async () => {
+    const before = { ...savedKale(), amount: 94 }
+    const after = { ...before, grossGrams: 2000, netGrams: 2000, amount: 80 }
+    const fake = fakeCorrectionApi({
+      history: [
+        { kind: 'REGISTER', at: `${TODAY}T08:00:00Z`, byName: 'Test Gardener', after: before },
+        {
+          kind: 'UPDATE',
+          at: `${TODAY}T08:10:00Z`,
+          byName: 'Test Gardener',
+          before,
+          after,
+        },
+        { kind: 'DELETE', at: `${TODAY}T08:20:00Z`, byName: 'Test Admin' },
+        { kind: 'RESTORE', at: `${TODAY}T08:21:00Z`, byName: 'Test Admin' },
+      ],
+    })
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+
+    const history = await screen.findByRole('group', { name: 'Historik' })
+    const rows = [...history.querySelectorAll('.hv-history-row')].map((row) => row.textContent)
+    expect(rows).toEqual([
+      '09.00Vejet af Test Gardener: Ingen beholder, 2.350 g',
+      '09.10Ændret af Test Gardener: 2.350 g → 2.000 g',
+      '09.20Slettet af Test Admin',
+      '09.21Gendannet af Test Admin',
+    ])
+    expect(fake.api.history).toHaveBeenCalledWith('saved-kale')
+  })
+
+  it('AC2: «Slet vejning» asks first, and the deleted weighing leaves «Vejet i dag»', async () => {
+    const fake = fakeCorrectionApi()
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Slet vejning' }))
+    const sheet = screen.getByRole('dialog', { name: 'Slet vejning?' })
+    expect(sheet).toHaveTextContent(
+      'Vejningen af 2.350 g grønkål til Restaurant A slettes. Du kan fortryde lige efter, og den gemmes som slettet.',
+    )
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Slet vejning' }))
+
+    expect(fake.remove).toHaveBeenCalledWith('saved-kale')
+    expect(
+      await screen.findByText('2.350 g grønkål til Restaurant A er slettet'),
+    ).toBeInTheDocument()
+    expect(
+      within(weighedTodayList()).queryByRole('listitem', { name: 'Grønkål' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('«Behold vejningen» deletes nothing', async () => {
+    const fake = fakeCorrectionApi()
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Slet vejning' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Behold vejningen' }))
+
+    expect(fake.remove).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Slet vejning?' })).not.toBeInTheDocument()
+  })
+
+  it('AC4: «Fortryd» right after a deletion restores the weighing', async () => {
+    const fake = fakeCorrectionApi()
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+    await userEvent.click(await screen.findByRole('button', { name: 'Slet vejning' }))
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Slet vejning?' })).getByRole('button', {
+        name: 'Slet vejning',
+      }),
+    )
+    await screen.findByText('2.350 g grønkål til Restaurant A er slettet')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fortryd' }))
+
+    expect(fake.restore).toHaveBeenCalledWith('saved-kale')
+    expect(
+      await screen.findByText('2.350 g grønkål til Restaurant A er gendannet'),
+    ).toBeInTheDocument()
+    expect(
+      await within(weighedTodayList()).findByRole('listitem', { name: 'Grønkål' }),
+    ).toBeInTheDocument()
+  })
+
+  it('a weighing on a partly weighed line is deleted from «Vejet tidligere i dag», and the line is read again', async () => {
+    const partly = harvested('a-spinach', 'restaurant-a', 'spinach', 3, 'crate', {
+      state: 'PARTLY_WEIGHED',
+      weighed: { numerator: 2, denominator: 1 },
+      weighings: [
+        {
+          id: 'w1',
+          containerId: 'crate',
+          containerCount: 2,
+          netGrams: 2200,
+          createdAt: `${TODAY}T07:42:00Z`,
+        },
+      ],
+    })
+    const harvest = fakeHarvestApi({ lines: [partly] })
+    const fake = fakeCorrectionApi()
+    renderWeighing(fake.api, harvest.api)
+    const line = await screen.findByRole('region', { name: 'Spinat' })
+
+    await userEvent.click(within(line).getByRole('button', { name: 'Slet vejningen kl. 08.42' }))
+    const sheet = screen.getByRole('dialog', { name: 'Slet vejning?' })
+    expect(sheet).toHaveTextContent('Vejningen af 2.200 g spinat til Restaurant A slettes.')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Slet vejning' }))
+
+    expect(fake.remove).toHaveBeenCalledWith('w1')
+    expect(
+      await screen.findByText('2.200 g spinat til Restaurant A er slettet'),
+    ).toBeInTheDocument()
+    expect(harvest.toWeigh).toHaveBeenCalledTimes(2)
+  })
+
+  it('a correction the API refuses says why, and the typed values stay', async () => {
+    const fake = fakeCorrectionApi({ failure: 'forbidden' })
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+    await screen.findByRole('region', { name: 'Grønkål' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Gem ændring' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ændringen er ikke gemt. En gartner kan kun rette vejninger fra i dag og i går.',
+    )
+    expect(weightField()).toHaveTextContent('2.350')
+  })
+
+  it('on a phone the weighing opens as a sheet with «Gem ændring» and «Slet vejning»', async () => {
+    onPhone()
+    const fake = fakeCorrectionApi()
+    renderWeighing(fake.api)
+    await openWeighed(/^Ret grønkål/i)
+
+    const sheet = await screen.findByRole('dialog', { name: /Grønkål/ })
+    expect(within(sheet).getByRole('button', { name: 'Gem ændring' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Slet vejning' })).toBeInTheDocument()
   })
 })

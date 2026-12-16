@@ -1,6 +1,6 @@
 # Data model
 
-Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention), and 2026-12-15 with the weighing source and the rounding from US-IM-01, and with weighing against an order line and closing a line from US-VE-04, and with resolving missing prices from US-VE-03, and with the customer tag colours from US-MD-07, and 2026-12-16 with customer prices from US-PR-03. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
+Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (containers as the only unit of quantity, derived deliveries) and with the crop rules from US-MD-01, and 2026-12-10 with the customer rules from US-MD-02, the season rules from US-MD-04, design rounds 3 and 4 (container fractions, delivery fee per customer, customer tag, manual statement lines) and the price periods from US-PR-01, and with the head gardener's answers (delivery fee and lines without a weighing in Vejning, seasons across the new year, retention), and 2026-12-15 with the weighing source and the rounding from US-IM-01, and with weighing against an order line and closing a line from US-VE-04, and with resolving missing prices from US-VE-03, and with the customer tag colours from US-MD-07, and 2026-12-16 with customer prices from US-PR-03 and with correcting and deleting a weighing with its history from US-VE-02. Implements ADR-0004 (PostgreSQL) and ADR-0005 (organisations, plant families, seasons). Names follow the domain glossary in `CLAUDE.md`.
 
 ## Design decisions
 
@@ -28,8 +28,12 @@ Status: agreed 2026-12-05, updated 2026-12-09 to match the design prototype (con
 - **Amount:** net weight in kg × the weighing's price per kg, rounded to øre (half up) on each weighing. Totals and statement lines add up the rounded amounts, so a line always adds up to its weighings and the statement to its lines (BR-06, decided 2026-12-15).
 - **Weighing against an order line:** `weighing.order_line_id` is set when the weighing is made on a harvested line in Vejning and null for a direct registration and for an imported weighing. Only a line that is harvested, not closed and for today or yesterday can be weighed (409 otherwise). The weighing gets the line's crop, customer and delivery date. A line with weighings cannot be marked not harvested (409). A closed line counts as weighed. Only a line with weighings can be closed, and closing is undone by reopening it (`closed_at` and `closed_by` cleared). What happens to the weighings when a kitchen changes or cancels a line after it is harvested is not decided: today the line's state is worked out again from the new quantity, and a weighing on a cancelled line stays and counts.
 - **Weighing source:** `SCALE` for a weighing registered in Vejning, `SPREADSHEET` for one imported from the farm's spreadsheet (US-IM-01). An imported weighing is one day cell of a week sheet: no container, gross equal to net, and the price typed on its row, or `MISSING` if the row has none or 0. `UNIQUE (organisation_id, customer_id, crop_id, weighed_on) WHERE source = 'SPREADSHEET'`, so running the import again finds the weighing instead of creating another. The rule that a weighing is dated today or yesterday only applies in Vejning.
-- **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements.
-- **History:** every change to a weighing writes a row to `weighing_revision` in the same transaction. Weighings are soft-deleted.
+- **Totals:** calculated in SQL over `weighing` where `deleted_at IS NULL`. Totals are only stored in sent statements. A deleted weighing also leaves Vejning's lists, what is weighed on its order line, «Leveret indtil nu», the list of missing prices and the import's control figures (US-VE-02).
+- **Correcting a weighing (US-VE-02):** crop, customer, container, number of containers and gross weight can be corrected, never the day. Keeping the container keeps the tare the weighing was weighed with (US-VE-01 AC10), and a new container gets its tare now. The price follows BR-04: a new weight or container keeps the weighing's price and status, so only the amount follows the new net weight. A new crop or customer is another sale, so the price is looked up again with `PriceLookupService.priceFor` for the weighing's day, giving `PRICED` or `MISSING`, and a `FREE` mark is dropped. A weighing on an order line has the line's crop and customer, and an imported weighing is its spreadsheet cell, so for those two the crop and customer cannot change (409). The API says so on every weighing as `cropAndCustomerFixed`, worked out by the same rule.
+- **Who changes a weighing:** `GARDENER` corrects, deletes and restores weighings dated today or yesterday, 403 for other days. `ADMIN` any day. Both read the history. `KITCHEN` is rejected (403), and a weighing in another organisation is not found (404).
+- **Deleting and restoring a weighing:** deleting sets `deleted_at` and `deleted_by` and stops the weighing counting. Restoring clears both. A deleted weighing cannot be corrected, deleted again or given a price (409). When the last weighing on an order line is deleted, the line can be marked not harvested again, and a closed line is reopened, because only a line with weighings can be closed. A weighing on an order line is only restored while the line is harvested and not cancelled (409). Both are events from weighing that today's harvest listens to in the same transaction, as with prices (ADR-0009).
+- **History:** every change to a weighing after it was registered writes a row to `weighing_revision` in the same transaction: `UPDATE` for a correction and for a new price or free mark (US-VE-03), with `old_values` and `new_values` as JSON, and `DELETE` and `RESTORE` without values. `changed_by` is the user who made the change, for a price from a new default or customer price the administrator who created it. Who registered the weighing and when is on the weighing itself, so there is no `CREATE` row, and the history starts with the values before the first update, or the weighing's values if it was never updated. `seq` keeps the order the rows were saved in, also when two have the same time. A change that changes nothing writes no row. The history shows names, never e-mail addresses.
+- **Import after a correction:** running the spreadsheet import again finds an imported weighing that was corrected or deleted in the app and reports its cell as changed, so the run stops and nothing is overwritten. How a rerun should treat cells the farm has corrected on purpose is not decided.
 - **Statement versions:** the current month's draft is calculated when shown. Sending stores lines and totals as version 1. If a weighing, a line without a weighing or a delivery fee in a sent month changes, a new version can be created and compared with the previous one.
 - **Harvest plan item status:** `NEW` (first week of a crop), `IN_SEASON`, `LAST_TIME` (last week it can be ordered), `PAUSE` and `FINISHED`. Kitchens can order items with `NEW`, `IN_SEASON` or `LAST_TIME`. `FINISHED` stays visible on the plan.
 - **Harvest plan confirmation:** confirming sets `confirmed`, `confirmed_at` and `confirmed_by`. Any change to the plan or its items clears `confirmed`. `confirmed_at` keeps the latest confirmation, which kitchens see.
@@ -216,12 +220,15 @@ erDiagram
         uuid created_by FK
         timestamptz created_at
         timestamptz deleted_at "nullable, soft delete"
+        uuid deleted_by FK "nullable, set with deleted_at"
     }
     weighing_revision {
         uuid id PK
+        bigint seq "the order the rows were saved in"
         uuid weighing_id FK
-        text change_type "CREATE, UPDATE, DELETE, RESTORE"
-        jsonb old_values
+        text change_type "UPDATE, DELETE, RESTORE"
+        jsonb old_values "UPDATE only"
+        jsonb new_values "UPDATE only"
         uuid changed_by FK
         timestamptz changed_at
     }
@@ -293,6 +300,7 @@ stateDiagram-v2
     PartlyWeighed --> Weighed : gardener closes the line (less harvested than ordered)
     Weighed --> PartlyWeighed : gardener reopens a closed line
     Weighed --> PartlyWeighed : a weighing is deleted
+    PartlyWeighed --> Harvested : the last weighing is deleted, a closed line is reopened
     Ordered --> [*] : order deleted
     Weighed --> [*]
 

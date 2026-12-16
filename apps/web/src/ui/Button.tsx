@@ -1,10 +1,13 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Icon, type Glyph } from './Icon'
 
-type Variant = 'primary' | 'secondary' | 'danger'
+type Variant = 'primary' | 'secondary' | 'danger' | 'danger-fill'
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Primary: at most one per view. Danger: deleting, always with an icon. */
+  /**
+   * Primary: at most one per view. Danger: deleting, always with an icon. Danger fill: only to
+   * confirm a deletion in a sheet.
+   */
   variant?: Variant
   icon?: Glyph
   /** `hv-btn-block`: full width, used on a phone and on the login card. */
@@ -18,6 +21,7 @@ const variantClass: Record<Variant, string> = {
   primary: ' hv-btn-primary',
   secondary: '',
   danger: ' hv-btn-danger',
+  'danger-fill': ' hv-btn-danger-fill',
 }
 
 /** A button whose text says what happens (Button in the design system). */

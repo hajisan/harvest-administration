@@ -1,5 +1,6 @@
 package dk.harvestadmin.auth;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
     List<AppUser> findByOrganisationIdOrderByNameAscEmailAsc(UUID organisationId);
+
+    /** The users with the ids, only those in the organisation (ADR-0005). */
+    List<AppUser> findByOrganisationIdAndIdIn(UUID organisationId, Collection<UUID> ids);
 
     /** Whether the organisation has at least one active user with the given role. */
     @Query("select count(u) > 0 from AppUser u join u.roles r"

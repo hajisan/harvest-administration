@@ -1,4 +1,4 @@
-import { CircleX, TriangleAlert } from 'lucide-react'
+import { CircleX, Trash2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { ContainerDrawing } from '../containers/ContainerIcon'
 import type { Container } from '../containers/containersApi'
@@ -11,7 +11,9 @@ import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { ContainerPicker, type ContainerChoice } from '../ui/ContainerPicker'
 import { CustomerTag } from '../ui/CustomerTag'
+import { IconButton } from '../ui/IconButton'
 import { LineHeader } from '../ui/LineHeader'
+import { SelectButton } from '../ui/SelectButton'
 import { Sheet } from '../ui/Sheet'
 import { Stepper } from '../ui/Stepper'
 import { WeighingPad } from '../ui/WeighingPad'
@@ -29,12 +31,36 @@ import {
   tareLabel,
   typeDigit,
 } from './weighingText'
+import type { HistoryRow } from './correctionText'
+import { CustomerChoice } from './CustomerChoice'
+import type { Weighing } from './weighingsApi'
 
 /** What the gardener puts on the scale: the containers, if any, and the gross weight. */
 export interface ScaleInput {
   containerId?: string
   containerCount?: number
   grossGrams: number
+}
+
+/** A correction: what is on the scale, and the crop and customer it is for (US-VE-02 AC1). */
+export interface CorrectionInput extends ScaleInput {
+  cropId: string
+  customerId: string
+}
+
+/** A weighing on an order line, as «Vejet tidligere i dag» lists it. */
+export type EarlierWeighing = ToWeighLine['weighings'][number]
+
+/** A saved weighing opened from «Vejet i dag» to be corrected or deleted (US-VE-02). */
+export interface Correcting {
+  weighing: Weighing
+  /** The crops and customers that can be chosen, when the weighing's are not fixed. */
+  crops: readonly Crop[]
+  customers: readonly Customer[]
+  /** The weighing's history, or null while it is read. */
+  history: HistoryRow[] | null
+  onSave(input: CorrectionInput): Promise<SaveFailure | null>
+  onDelete(): void
 }
 
 /** Why the server did not save the weighing, as the line shows it over the save button. */
@@ -52,12 +78,16 @@ interface Props {
   isPhone: boolean
   /**
    * Sends the weighing. Resolves to why it was not saved, or null when it was saved or the page
-   * handled the answer itself.
+   * handled the answer itself. Not used while correcting.
    */
-  onSave(input: ScaleInput): Promise<SaveFailure | null>
+  onSave?(input: ScaleInput): Promise<SaveFailure | null>
   onClose(): void
   /** «Afslut linjen» on a partly weighed line (US-VE-04). */
   onCloseLine?(): void
+  /** The delete button on each row of «Vejet tidligere i dag» (WeighingHistory, US-VE-02). */
+  onDeleteEarlier?(weighing: EarlierWeighing): void
+  /** A saved weighing to correct instead of a new one to weigh (US-VE-02). */
+  correcting?: Correcting
 }
 
 /** The choice in the container picker that subtracts no tare (US-VE-01 AC2). */
@@ -72,6 +102,11 @@ type Problem = 'no-weight' | 'net-not-above-zero' | SaveFailure
  * line from today's harvest starts in the ordered container with what is left of the order, and
  * shows what is already weighed on it (US-VE-04). On an iPad the line fills the middle and right
  * columns, on a phone it opens as a sheet from the bottom (WeighingSheet).
+ *
+ * A weighing from «Vejet i dag» opens the same way to be corrected (WeighingSheet: «En vejet vare
+ * åbner til rettelse»): crop, customer, container, number and weight start as saved and can be
+ * changed, with «Gem ændring», «Slet vejning» and its history (US-VE-02). The crop and the customer
+ * of a weighing on an order line or from the spreadsheet are shown, not chosen.
  */
 export function WeighingLine({
   crop,
@@ -82,16 +117,36 @@ export function WeighingLine({
   onSave,
   onClose,
   onCloseLine,
+  onDeleteEarlier,
+  correcting,
 }: Props) {
+  const saved = correcting?.weighing
   const [containerId, setContainerId] = useState(() =>
-    order ? order.containerId : firstContainer(crop, containers),
+    saved
+      ? (saved.containerId ?? NO_CONTAINER)
+      : order
+        ? order.containerId
+        : firstContainer(crop, containers),
   )
-  const [count, setCount] = useState(() => (order ? containersLeft(order) : 1))
-  const [digits, setDigits] = useState('')
+  const [count, setCount] = useState(() =>
+    saved ? Math.max(saved.containerCount, 1) : order ? containersLeft(order) : 1,
+  )
+  const [digits, setDigits] = useState(() => (saved ? String(saved.grossGrams) : ''))
+  const [cropId, setCropId] = useState(crop.id)
+  const [customerId, setCustomerId] = useState(customer.id)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const container = containers.find((candidate) => candidate.id === containerId) ?? null
+  const cropChoices = withCurrent(correcting?.crops ?? [], crop)
+  const customerChoices = withCurrent(correcting?.customers ?? [], customer)
+  const shownCrop = cropChoices.find((each) => each.id === cropId) ?? crop
+  const shownCustomer = customerChoices.find((each) => each.id === customerId) ?? customer
+  const chosenContainer = containers.find((candidate) => candidate.id === containerId) ?? null
+  // Keeping the container keeps the tare the weighing was weighed with (US-VE-01 AC10).
+  const container =
+    chosenContainer && saved && chosenContainer.id === saved.containerId
+      ? { ...chosenContainer, tareGrams: saved.tareGramsEach }
+      : chosenContainer
   const tare = { container, count }
   const net = netGrams(digits, tare)
   const byId = new Map(containers.map((candidate) => [candidate.id, candidate]))
@@ -108,24 +163,44 @@ export function WeighingLine({
     if (net === null) return setProblem('no-weight')
     if (net <= 0) return setProblem('net-not-above-zero')
     setSaving(true)
-    const failure = await onSave({
+    const input: ScaleInput = {
       ...(container ? { containerId: container.id, containerCount: count } : {}),
       grossGrams: Number(digits),
-    })
+    }
+    const failure = correcting
+      ? await correcting.onSave({ ...input, cropId, customerId })
+      : await onSave?.(input)
     setSaving(false)
     if (failure) setProblem(failure)
   }
 
-  const context = order
-    ? `Til ${customer.name}, bestilt ${containersText(order.containerCount, order.containerId, byId)}`
-    : `Til ${customer.name}, uden bestilling`
+  const context = saved
+    ? `Til ${shownCustomer.name}, vejet ${timeLabel(saved.createdAt)}`
+    : order
+      ? `Til ${customer.name}, bestilt ${containersText(order.containerCount, order.containerId, byId)}`
+      : `Til ${customer.name}, uden bestilling`
   const header = (
     <LineHeader
-      title={cropLabel(crop)}
+      title={cropLabel(shownCrop)}
       context={context}
-      letter={customerLetter(customer.name)}
-      colour={customer.tagColour}
+      letter={customerLetter(shownCustomer.name)}
+      colour={shownCustomer.tagColour}
     />
+  )
+  const choices = correcting && !correcting.weighing.cropAndCustomerFixed && (
+    <div className="app-weigh-correct-choices">
+      <SelectButton
+        label="Afgrøde"
+        value={cropId}
+        options={cropChoices.map((each) => ({ value: each.id, label: cropLabel(each) }))}
+        onChange={changed(setCropId)}
+      />
+      <CustomerChoice
+        customers={customerChoices}
+        value={customerId}
+        onChange={changed(setCustomerId)}
+      />
+    </div>
   )
   const picker = (
     <ContainerPicker
@@ -154,6 +229,15 @@ export function WeighingLine({
             <time dateTime={weighing.createdAt}>{timeLabel(weighing.createdAt)}</time>
             <span>{containersText(weighing.containerCount, weighing.containerId, byId)}</span>
             <b className="hv-num">{gramsLabel(weighing.netGrams)}</b>
+            {onDeleteEarlier && (
+              <IconButton
+                icon={Trash2}
+                quiet
+                className="app-history-delete"
+                aria-label={`Slet vejningen kl. ${timeLabel(weighing.createdAt)}`}
+                onClick={() => onDeleteEarlier(weighing)}
+              />
+            )}
           </div>
         ))}
       </div>
@@ -162,6 +246,29 @@ export function WeighingLine({
           Afslut linjen
         </Button>
       )}
+    </>
+  )
+  const history = correcting && (
+    <>
+      {correcting.history && (
+        <div className="hv-history" role="group" aria-label="Historik">
+          <span className="hv-history-title">Historik</span>
+          {correcting.history.map((row) => (
+            <div key={row.key} className="hv-history-row">
+              <time dateTime={row.at}>{row.time}</time>
+              <span>{row.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <Button
+        variant="danger"
+        icon={Trash2}
+        className="app-weigh-delete"
+        onClick={correcting.onDelete}
+      >
+        Slet vejning
+      </Button>
     </>
   )
   const pad = (
@@ -175,33 +282,48 @@ export function WeighingLine({
       netText={net === null ? null : gramsLabel(net)}
       message={<Message problem={problem} netNotAboveZero={net !== null && net <= 0} />}
       customer={<CustomerTag customer={customer} />}
+      saveText={correcting ? 'Gem ændring' : undefined}
       onSave={save}
     />
   )
 
   if (isPhone) {
     return (
-      <Sheet title={cropLabel(crop)} head={header} className="app-weighing-sheet" onClose={onClose}>
+      <Sheet
+        title={cropLabel(shownCrop)}
+        head={header}
+        className="app-weighing-sheet"
+        onClose={onClose}
+      >
         {earlier}
+        {choices}
         {picker}
         {stepper}
         {pad}
+        {history}
       </Sheet>
     )
   }
   return (
     <>
-      <section className="app-weigh-line" aria-label={cropLabel(crop)}>
+      <section className="app-weigh-line" aria-label={cropLabel(shownCrop)}>
         {header}
         {earlier}
+        {choices}
         <div className="app-weigh-choices">{picker}</div>
         {stepper}
+        {history}
       </section>
       <section className="app-weigh-input" aria-label="Vægt">
         {pad}
       </section>
     </>
   )
+}
+
+/** The choices, with the weighing's own crop or customer added when it can no longer be chosen. */
+function withCurrent<T extends { id: string }>(choices: readonly T[], current: T): readonly T[] {
+  return choices.some((each) => each.id === current.id) ? choices : [current, ...choices]
 }
 
 /** The containers as cards, the ordered one first with «Bestilt» (ContainerPicker in the design system). */
