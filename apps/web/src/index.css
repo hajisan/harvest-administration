@@ -1845,6 +1845,74 @@ button.hv-row.app-check-row {
   min-width: 0;
 }
 
+/* Overblik per crop (US-OV-02): search and category filter over the table, in one white panel. */
+.app-crop-totals {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+.app-crop-totals-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+}
+.app-crop-totals-top .hv-field {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+.app-crop-totals-empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--on-surface-variant);
+}
+/* On a phone the table is wider than the screen: it scrolls sideways, and the crop stays put. */
+.app-crop-totals-scroll {
+  overflow-x: auto;
+}
+.app-crop-table th[scope='row'] {
+  font-weight: 600;
+  text-align: left;
+}
+.app-crop-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 140px;
+  box-shadow: inset -1px 0 0 var(--divider);
+}
+.app-crop-table tbody th:first-child {
+  background: var(--surface);
+}
+.app-crop-table th.num {
+  text-align: right;
+}
+.app-crop-table th .hv-cust {
+  white-space: nowrap;
+}
+.app-crop-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.app-crop-cell small {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+}
+.app-crop-kg {
+  font-weight: 700;
+}
+.app-crop-amount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* The colour picker in CustomerTag: the chosen tag with the colour's name next to it. */
 .app-tag-picker {
   gap: var(--space-2);

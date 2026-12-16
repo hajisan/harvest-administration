@@ -523,6 +523,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview/crops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net weight and amount per crop and customer from one day to another
+         * @description Only crops with weighings in the period. A crop with several prices in the period is one line. Counted as the totals per customer, so a customer's crops add up to its total.
+         */
+        get: operations["crops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/overview/totals": {
         parameters: {
             query?: never;
@@ -1002,6 +1022,19 @@ export interface components {
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
             temporaryPassword: string;
         };
+        CropCustomerResponse: {
+            /** Format: uuid */
+            customerId: string;
+            totals: components["schemas"]["TotalsResponse"];
+        };
+        CropLineResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /** @description Only the customers the crop was weighed for. */
+            customers: components["schemas"]["CropCustomerResponse"][];
+            /** @description All customers together. */
+            total: components["schemas"]["TotalsResponse"];
+        };
         CropPriceRequest: {
             /** Format: uuid */
             cropId: string;
@@ -1103,6 +1136,14 @@ export interface components {
             /** Format: uuid */
             plantFamilyId?: string;
             variety?: string;
+        };
+        CropTotalsResponse: {
+            /** @description Only crops with weighings in the period, archived ones included. Not sorted: the crop's name and category come from the crops. */
+            crops: components["schemas"]["CropLineResponse"][];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
         };
         CurrentUserResponse: {
             email: string;
@@ -3502,6 +3543,54 @@ export interface operations {
                 content?: never;
             };
             /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    crops: {
+        parameters: {
+            query: {
+                /** @description The first day, e.g. 2026-12-01. */
+                from: string;
+                /** @description The last day, e.g. 2026-12-31. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The totals per crop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropTotalsResponse"];
+                };
+            };
+            /** @description A day is missing or invalid, or the period starts after it ends. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -81,6 +81,33 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
         long getMissingPriceGrams();
     }
 
+    /**
+     * The organisation's weighings from one day to another, both included, added up per crop and
+     * customer in SQL (US-OV-02), by the same rules as {@link #totalsPerCustomerBetween}, so the
+     * crops' lines of a customer add up to the customer's total.
+     */
+    @Query(
+            value = """
+                    select crop_id as "cropId",
+                           customer_id as "customerId",
+                           count(*) as "weighings",
+                           sum(net_grams) as "netGrams",
+                           coalesce(sum(round(price_per_kg * net_grams / 1000, 2)), 0) as "amount",
+                           count(*) filter (where price_status = 'MISSING') as "missingPriceWeighings",
+                           coalesce(sum(net_grams) filter (where price_status = 'MISSING'), 0)
+                               as "missingPriceGrams"
+                    from weighing
+                    where organisation_id = :organisationId and weighed_on between :from and :to
+                    group by crop_id, customer_id
+                    """,
+            nativeQuery = true)
+    List<CropPeriodTotalRow> totalsPerCropAndCustomerBetween(UUID organisationId, LocalDate from, LocalDate to);
+
+    /** A row of {@link #totalsPerCropAndCustomerBetween}. */
+    interface CropPeriodTotalRow extends PeriodTotalRow {
+        UUID getCropId();
+    }
+
     /** The weighings made against the order lines, the oldest first (ADR-0005). */
     @Query("""
             select w from Weighing w

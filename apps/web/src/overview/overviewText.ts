@@ -87,3 +87,11 @@ export const totalsFailureText: Record<Exclude<CommonFailure, 'session-ended'>, 
   forbidden: 'Kun administratorer kan se overblikket.',
   unavailable: 'Der er ingen forbindelse til serveren. Prøv igen.',
 }
+
+/** When the crops or categories for the table cannot be fetched. The cards above still show. */
+export const cropsFailureText: Record<Exclude<CommonFailure, 'session-ended'>, string> = {
+  invalid: 'Afgrøderne kunne ikke hentes. Genindlæs siden.',
+  'not-found': 'Afgrøderne kunne ikke hentes. Genindlæs siden.',
+  forbidden: 'Afgrøderne kunne ikke hentes. Genindlæs siden.',
+  unavailable: 'Der er ingen forbindelse til serveren. Prøv igen.',
+}
