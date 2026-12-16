@@ -37,9 +37,23 @@ import { Loading } from '../ui/Loading'
 import { Icon } from '../ui/Icon'
 import { DayContext, PageHeader } from '../ui/PageHeader'
 import { StatusBadge } from '../ui/StatusBadge'
+import {
+  changeFailureText,
+  correctedText,
+  historyRows,
+  weighingInSentence,
+  type WeighingAction,
+} from '../weighing/correctionText'
+import { DeleteWeighingSheet } from '../weighing/DeleteWeighingSheet'
+import { WeighedRow } from '../weighing/WeighedRow'
 import { useToast } from '../ui/toastContext'
 import { NewWeighingSheet, type DirectLine } from '../weighing/NewWeighingSheet'
-import { WeighingLine, type SaveFailure, type ScaleInput } from '../weighing/WeighingLine'
+import {
+  WeighingLine,
+  type CorrectionInput,
+  type SaveFailure,
+  type ScaleInput,
+} from '../weighing/WeighingLine'
 import {
   closeFailureText,
   containersText,
@@ -53,7 +67,9 @@ import {
 } from '../weighing/weighingText'
 import {
   weighingsApi as defaultWeighingsApi,
+  type ChangeFailure,
   type Weighing,
+  type WeighingChange,
   type WeighingsApi,
 } from '../weighing/weighingsApi'
 import { dayLabel, timeLabel, weekLabel } from '../weeks/dateText'
@@ -81,7 +97,16 @@ interface MasterData {
 }
 
 /** What is open in the middle column, or in the sheet on a phone. */
-type Chosen = { kind: 'line'; id: string } | ({ kind: 'direct' } & DirectLine)
+type Chosen =
+  { kind: 'line'; id: string } | ({ kind: 'direct' } & DirectLine) | { kind: 'weighed'; id: string }
+
+/** A weighing the gardener has asked to delete, named for the dialog and the toast. */
+interface ToDelete {
+  id: string
+  netGrams: number
+  cropId: string
+  customerId: string
+}
 
 /** A message over the list about something the page did, not the line being weighed. */
 interface PageFailure {
@@ -124,6 +149,8 @@ export function WeighingPage({
   const [chosen, setChosen] = useState<Chosen | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [pricing, setPricing] = useState<{ weighing: Weighing; anchor: HTMLElement } | null>(null)
+  const [history, setHistory] = useState<{ id: string; changes: WeighingChange[] } | null>(null)
+  const [deleting, setDeleting] = useState<ToDelete | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -203,6 +230,19 @@ export function WeighingPage({
     const reloaded = await harvestApi.toWeigh(day)
     if (reloaded.ok) setToWeigh(reloaded.value)
   }, [harvestApi, day])
+
+  // A weighing opened to be corrected shows its history (US-VE-02 AC3).
+  const correctingId = chosen?.kind === 'weighed' ? chosen.id : null
+  useEffect(() => {
+    if (!correctingId) return
+    let cancelled = false
+    void api.history(correctingId).then((result) => {
+      if (!cancelled && result.ok) setHistory({ id: correctingId, changes: result.value })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [api, correctingId])
 
   function cropOf(id: string) {
     return master?.crops.get(id)
@@ -289,6 +329,66 @@ export function WeighingPage({
     return failure
   }
 
+  /** A failed change to a saved weighing, as the line or the page shows it. */
+  function changeFailure(action: WeighingAction, reason: ChangeFailure): SaveFailure | null {
+    if (reason === 'session-ended') {
+      sessionEnded('session-ended')
+      return null
+    }
+    return { text: changeFailureText(action, reason), offline: reason === 'unavailable' }
+  }
+
+  async function saveCorrection(weighing: Weighing, input: CorrectionInput) {
+    const result = await api.correct(weighing.id, input)
+    if (!result.ok) return changeFailure('correct', result.reason)
+    const corrected = result.value
+    setWeighed((earlier) =>
+      (earlier ?? []).map((each) => (each.id === corrected.id ? corrected : each)),
+    )
+    setChosen(null)
+    showToast(correctedText(cropOf(corrected.cropId), customerName(corrected.customerId)))
+    // A weighing on an order line changes how much of the line is weighed.
+    void reloadLines()
+    return null
+  }
+
+  async function deleteWeighing(weighing: ToDelete) {
+    setDeleting(null)
+    setPageFailure(null)
+    const named = weighingInSentence(
+      weighing.netGrams,
+      cropOf(weighing.cropId),
+      customerName(weighing.customerId),
+    )
+    const result = await api.remove(weighing.id)
+    if (!result.ok) {
+      const failure = changeFailure('delete', result.reason)
+      if (failure) setPageFailure(failure)
+      return
+    }
+    setWeighed((earlier) => (earlier ?? []).filter((each) => each.id !== weighing.id))
+    if (chosen?.kind === 'weighed' && chosen.id === weighing.id) setChosen(null)
+    void reloadLines()
+    showToast(`${named} er slettet`, {
+      label: 'Fortryd',
+      onSelect: () => void restoreWeighing(weighing.id, named),
+    })
+  }
+
+  /** «Fortryd» after a deletion (US-VE-02 AC4): the weighing counts again. */
+  async function restoreWeighing(id: string, named: string) {
+    setPageFailure(null)
+    const result = await api.restore(id)
+    if (!result.ok) {
+      const failure = changeFailure('restore', result.reason)
+      if (failure) setPageFailure(failure)
+      return
+    }
+    showToast(`${named} er gendannet`)
+    void reloadWeighed()
+    void reloadLines()
+  }
+
   async function setClosed(line: ToWeighLine, closed: boolean) {
     setPageFailure(null)
     const named = lineInSentence(cropOf(line.cropId), customerName(line.customerId))
@@ -327,6 +427,18 @@ export function WeighingPage({
   const directCustomer = chosen?.kind === 'direct' ? customers.get(chosen.customerId) : undefined
   const lineCrop = openLine && cropOf(openLine.cropId)
   const lineCustomer = openLine && customers.get(openLine.customerId)
+  const correcting =
+    chosen?.kind === 'weighed' ? weighed?.find((each) => each.id === chosen.id) : undefined
+  const correctingCrop = correcting && cropOf(correcting.cropId)
+  const correctingCustomer = correcting && customers.get(correcting.customerId)
+  const correctingHistory =
+    correcting && master && history?.id === correcting.id
+      ? historyRows(history.changes, correcting.weighedOn, {
+          crops: master.crops,
+          customers,
+          containers,
+        })
+      : null
 
   return (
     <main className="app-page">
@@ -363,7 +475,9 @@ export function WeighingPage({
       {ready && !nothingAtAll && (
         <div
           className="app-weigh"
-          data-line={(openLine || chosen?.kind === 'direct') && !isPhone ? 'true' : 'false'}
+          data-line={
+            (openLine || chosen?.kind === 'direct' || correcting) && !isPhone ? 'true' : 'false'
+          }
         >
           <section className="app-split-list" aria-label="Vejninger">
             {filterCustomers.length > 1 && (
@@ -419,7 +533,7 @@ export function WeighingPage({
                 <li className="app-list-empty">Ingen vejninger i dag endnu.</li>
               )}
               {weighed.map((weighing) => (
-                <ListRow
+                <WeighedRow
                   key={weighing.id}
                   leading={
                     <time className="app-weigh-time" dateTime={weighing.createdAt}>
@@ -427,6 +541,12 @@ export function WeighingPage({
                     </time>
                   }
                   title={nameOf(weighing.cropId)}
+                  openLabel={`Ret ${nameOf(weighing.cropId)} til ${customerName(weighing.customerId)}, vejet ${timeLabel(weighing.createdAt)}`}
+                  selected={!isPhone && correcting?.id === weighing.id}
+                  onOpen={() => {
+                    setPageFailure(null)
+                    setChosen({ kind: 'weighed', id: weighing.id })
+                  }}
                   sub={
                     <span className="hv-row-sub app-weigh-row-sub">
                       <CustomerLetter customer={customers.get(weighing.customerId)} />
@@ -473,6 +593,31 @@ export function WeighingPage({
                   ? () => void setClosed(openLine, true)
                   : undefined
               }
+              onDeleteEarlier={(weighing) =>
+                setDeleting({
+                  id: weighing.id,
+                  netGrams: weighing.netGrams,
+                  cropId: openLine.cropId,
+                  customerId: openLine.customerId,
+                })
+              }
+            />
+          ) : correcting && correctingCrop && correctingCustomer ? (
+            <WeighingLine
+              key={`${correcting.id}-${correcting.grossGrams}-${correcting.cropId}-${correcting.customerId}`}
+              crop={correctingCrop}
+              customer={correctingCustomer}
+              containers={master.containers}
+              isPhone={isPhone}
+              onClose={() => setChosen(null)}
+              correcting={{
+                weighing: correcting,
+                crops: choosable.crops,
+                customers: choosable.customers,
+                history: correctingHistory,
+                onSave: (input) => saveCorrection(correcting, input),
+                onDelete: () => setDeleting(correcting),
+              }}
             />
           ) : chosen?.kind === 'direct' && directCrop && directCustomer ? (
             <WeighingLine
@@ -506,6 +651,18 @@ export function WeighingPage({
             setChosen({ kind: 'direct', ...line })
           }}
           onClose={() => setChoosing(false)}
+        />
+      )}
+
+      {deleting && (
+        <DeleteWeighingSheet
+          weighing={weighingInSentence(
+            deleting.netGrams,
+            cropOf(deleting.cropId),
+            customerName(deleting.customerId),
+          )}
+          onDelete={() => void deleteWeighing(deleting)}
+          onClose={() => setDeleting(null)}
         />
       )}
 

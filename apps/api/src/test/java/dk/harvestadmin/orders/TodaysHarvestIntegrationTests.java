@@ -421,6 +421,148 @@ class TodaysHarvestIntegrationTests {
         }
     }
 
+    /** US-VE-02 on a line: correcting or deleting a weighing changes how much of the line is weighed. */
+    @Nested
+    class CorrectingAWeighingOnALine {
+
+        @Test
+        void deletingAWeighingLowersHowMuchOfTheLineIsWeighedAndUndoRaisesItAgain() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 1, crate, 2_000);
+            String second = weighingIdOf(weigh(line, 1, crate, 2_000));
+
+            assertThat(gardenerBrowser.delete(weighing(second)).statusCode()).isEqualTo(204);
+
+            JsonNode listed = toWeigh(WEDNESDAY).get(0);
+            assertThat(listed.get("weighed").get("numerator").asLong()).isEqualTo(1);
+            assertThat(listed.get("weighings")).hasSize(1);
+            assertThat(gardenerBrowser.post(weighing(second) + "/restore", "").statusCode()).isEqualTo(200);
+            assertThat(toWeigh(WEDNESDAY).get(0).get("weighed").get("numerator").asLong()).isEqualTo(2);
+        }
+
+        @Test
+        void deletingAWeighingOfAWeighedLinePutsItBackOnTheList() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 2, crate, null);
+            mark(line, true);
+            weigh(line, 1, crate, 2_000);
+            String last = weighingIdOf(weigh(line, 1, crate, 2_000));
+            assertThat(toWeigh(WEDNESDAY)).isEmpty();
+
+            assertThat(gardenerBrowser.delete(weighing(last)).statusCode()).isEqualTo(204);
+
+            assertThat(toWeigh(WEDNESDAY).get(0).get("state").asString()).isEqualTo("PARTLY_WEIGHED");
+        }
+
+        @Test
+        void correctingTheNumberOfContainersChangesHowMuchIsWeighed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String weighed = weighingIdOf(weigh(line, 1, crate, 2_000));
+
+            HttpResponse<String> corrected = gardenerBrowser.put(weighing(weighed), correction(spinach, restaurantA, 2));
+
+            assertThat(corrected.statusCode()).as(corrected.body()).isEqualTo(200);
+            assertThat(toWeigh(WEDNESDAY).get(0).get("weighed").get("numerator").asLong()).isEqualTo(2);
+        }
+
+        @Test
+        void theCropOrCustomerOfAWeighingOnALineCannotBeChanged() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            JsonNode made = weigh(line, 1, crate, 2_000);
+            assertThat(made.get("weighing").get("cropAndCustomerFixed").asBoolean()).isTrue();
+            String weighed = weighingIdOf(made);
+
+            assertThat(gardenerBrowser
+                            .put(weighing(weighed), correction(spinach, restaurantB, 1))
+                            .statusCode())
+                    .isEqualTo(409);
+        }
+
+        @Test
+        void afterTheLastWeighingIsDeletedTheLineCanBeMarkedNotHarvested() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String only = weighingIdOf(weigh(line, 1, crate, 2_000));
+
+            assertThat(gardenerBrowser.delete(weighing(only)).statusCode()).isEqualTo(204);
+
+            assertThat(toWeigh(WEDNESDAY).get(0).get("state").asString()).isEqualTo("NOT_WEIGHED");
+            assertThat(mark(line, false).get("harvested").asBoolean()).isFalse();
+        }
+
+        @Test
+        void deletingTheLastWeighingOfAClosedLineReopensItSoItCanBeWeighedAgain() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String only = weighingIdOf(weigh(line, 1, crate, 2_000));
+            close(line, true);
+
+            assertThat(gardenerBrowser.delete(weighing(only)).statusCode()).isEqualTo(204);
+
+            assertThat(toWeigh(WEDNESDAY).get(0).get("closed").asBoolean()).isFalse();
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(201);
+        }
+
+        @Test
+        void deletingOneOfTwoWeighingsKeepsTheLineClosed() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            weigh(line, 1, crate, 2_000);
+            String second = weighingIdOf(weigh(line, 1, crate, 2_000));
+            close(line, true);
+
+            assertThat(gardenerBrowser.delete(weighing(second)).statusCode()).isEqualTo(204);
+
+            assertThat(toWeigh(WEDNESDAY)).isEmpty();
+        }
+
+        @Test
+        void undoOnALineThatIsNoLongerHarvestedIsAConflict() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String only = weighingIdOf(weigh(line, 1, crate, 2_000));
+            assertThat(gardenerBrowser.delete(weighing(only)).statusCode()).isEqualTo(204);
+            mark(line, false);
+
+            assertThat(gardenerBrowser.post(weighing(only) + "/restore", "").statusCode()).isEqualTo(409);
+            assertThat(weighingDeleted(only)).isTrue();
+        }
+
+        @Test
+        void undoOnACancelledLineIsAConflict() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String only = weighingIdOf(weigh(line, 1, crate, 2_000));
+            assertThat(gardenerBrowser.delete(weighing(only)).statusCode()).isEqualTo(204);
+            mark(line, false);
+            assertThat(kitchenA.put(cell(WEDNESDAY), "{\"lines\":[]}").statusCode()).isEqualTo(200);
+
+            assertThat(gardenerBrowser.post(weighing(only) + "/restore", "").statusCode()).isEqualTo(409);
+        }
+
+        private String correction(String cropId, String customerId, int count) {
+            return "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\",\"containerId\":\"" + crate
+                    + "\",\"containerCount\":" + count + ",\"grossGrams\":4000}";
+        }
+
+        private static String weighing(String id) {
+            return "/api/v1/weighings/" + id;
+        }
+
+        private boolean weighingDeleted(String id) {
+            return jdbc.sql("SELECT deleted_at IS NOT NULL FROM weighing WHERE id = ?")
+                    .param(UUID.fromString(id))
+                    .query(Boolean.class)
+                    .single();
+        }
+
+        private static String weighingIdOf(JsonNode weighed) {
+            return weighed.get("weighing").get("id").asString();
+        }
+    }
+
     /** US-VE-04, decided on the story: closing a partly weighed line, and undoing it. */
     @Nested
     class Closing {

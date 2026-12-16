@@ -239,6 +239,10 @@ const emptyWeighingsApi: WeighingsApi = {
   missingPrices: vi.fn(async () => ({ ok: true as const, value: [] })),
   setFree: vi.fn(),
   useValidPrice: vi.fn(),
+  correct: vi.fn(),
+  remove: vi.fn(),
+  restore: vi.fn(),
+  history: vi.fn(async () => ({ ok: true as const, value: [] })),
 }
 
 const exampleOrganisationApi: OrganisationApi = {

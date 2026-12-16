@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,7 +28,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Weighings registered at the scale (US-VE-01). Only {@code GARDENER} registers and reads them, and
- * only {@code ADMIN} resolves the ones missing a price (US-VE-03).
+ * only {@code ADMIN} resolves the ones missing a price (US-VE-03). {@code GARDENER} corrects, deletes
+ * and restores weighings dated today or yesterday, {@code ADMIN} any weighing, and both read a
+ * weighing's history (US-VE-02).
  */
 @RestController
 @RequestMapping("/api/v1/weighings")
@@ -38,6 +41,8 @@ class WeighingController {
     private static final String NOT_GARDENER = "Not a gardener, or the CSRF token is missing.";
     private static final String NOT_ADMIN = "Not an administrator, or the CSRF token is missing.";
     private static final String NOT_FOUND = "No such weighing in the organisation.";
+    private static final String MAY_NOT_CHANGE = "Not a gardener or an administrator, a gardener changing a weighing"
+            + " not dated today or yesterday, or the CSRF token is missing.";
 
     private final WeighingService service;
 
@@ -139,5 +144,87 @@ class WeighingController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     WeighingResponse useValidPrice(@AuthenticationPrincipal AuthenticatedUser admin, @PathVariable UUID id) {
         return WeighingResponse.from(service.useValidPrice(admin, id));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(
+            summary = "Correct a weighing",
+            description = "The values before are kept in the weighing's history with who changed them and when. The"
+                    + " day cannot be changed. Keeping the container keeps the tare it was weighed with. A new crop"
+                    + " or customer gets the price valid on the weighing's day, else the weighing keeps its price.")
+    @ApiResponse(responseCode = "200", description = "Corrected.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, or the net weight is not above 0 g.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = MAY_NOT_CHANGE, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such weighing, crop, customer or container in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The weighing is deleted, a new crop or customer is archived, or the crop or customer of a"
+                    + " weighing on an order line or from the spreadsheet would change.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    WeighingResponse correct(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody WeighingCorrectionRequest request) {
+        return WeighingResponse.from(service.correct(user, id, request.toCorrection()));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            summary = "Delete a weighing",
+            description = "It no longer counts in any total, but is kept as deleted with who and when, and can be"
+                    + " restored.")
+    @ApiResponse(responseCode = "204", description = "Deleted.")
+    @ApiResponse(responseCode = "403", description = MAY_NOT_CHANGE, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = NOT_FOUND,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The weighing is already deleted.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    void deleteWeighing(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        service.delete(user, id);
+    }
+
+    @PostMapping("/{id}/restore")
+    @Operation(summary = "Restore a deleted weighing", description = "It counts again.")
+    @ApiResponse(responseCode = "200", description = "Restored.")
+    @ApiResponse(responseCode = "403", description = MAY_NOT_CHANGE, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = NOT_FOUND,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The weighing is not deleted, or its order line is no longer harvested.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    WeighingResponse restoreWeighing(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        return WeighingResponse.from(service.restore(user, id));
+    }
+
+    @GetMapping("/{id}/history")
+    @Operation(
+            summary = "A weighing's history",
+            description = "Its registration and every correction, new price, deletion and restore, in order, with the"
+                    + " name of who made each and when. Also for a deleted weighing.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The history, the registration first.",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = WeighingChangeResponse.class))))
+    @ApiResponse(responseCode = "403", description = "Not a gardener or an administrator.", content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = NOT_FOUND,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    List<WeighingChangeResponse> history(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        return WeighingChangeResponse.from(service.history(user, id));
     }
 }

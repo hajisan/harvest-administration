@@ -23,6 +23,10 @@ import java.util.UUID;
  * container or a price later never changes a weighing (AC10, AC11). Without a valid price the
  * weighing is still saved and marked {@link PriceStatus#MISSING} (AC5). Only such a weighing gets a
  * price later, or is marked free (US-VE-03).
+ *
+ * <p>A weighing registered wrongly can be corrected, and deleted and restored (US-VE-02). It is never
+ * removed: a deleted weighing keeps its row with who and when, and its history is in
+ * {@link WeighingRevision}.
  */
 @Entity
 @Table(name = "weighing")
@@ -34,31 +38,35 @@ public class Weighing extends OrganisationOwnedEntity {
     static final String NET_NOT_ABOVE_ZERO = "The net weight must be above 0 g";
     static final String NOT_MISSING_PRICE = "The weighing is not missing a price";
     static final String HAS_PRICE = "The weighing has a price";
+    static final String KEY_FIXED =
+            "The crop and the customer of a weighing on an order line or from the spreadsheet cannot be changed";
+    static final String DELETED = "The weighing is deleted";
+    static final String NOT_DELETED = "The weighing is not deleted";
 
     private static final BigDecimal GRAMS_PER_KG = BigDecimal.valueOf(1000);
 
-    @Column(name = "crop_id", nullable = false, updatable = false)
+    @Column(name = "crop_id", nullable = false)
     private UUID cropId;
 
-    @Column(name = "customer_id", nullable = false, updatable = false)
+    @Column(name = "customer_id", nullable = false)
     private UUID customerId;
 
     @Column(name = "weighed_on", nullable = false, updatable = false)
     private LocalDate weighedOn;
 
-    @Column(name = "container_id", updatable = false)
+    @Column(name = "container_id")
     private UUID containerId;
 
-    @Column(name = "container_count", nullable = false, updatable = false)
+    @Column(name = "container_count", nullable = false)
     private int containerCount;
 
-    @Column(name = "tare_grams_each", nullable = false, updatable = false)
+    @Column(name = "tare_grams_each", nullable = false)
     private int tareGramsEach;
 
-    @Column(name = "gross_grams", nullable = false, updatable = false)
+    @Column(name = "gross_grams", nullable = false)
     private int grossGrams;
 
-    @Column(name = "net_grams", nullable = false, updatable = false)
+    @Column(name = "net_grams", nullable = false)
     private int netGrams;
 
     /** Set later only when a weighing missing a price gets one (US-VE-03). */
@@ -81,6 +89,13 @@ public class Weighing extends OrganisationOwnedEntity {
 
     @Column(name = "order_line_id", updatable = false)
     private UUID orderLineId;
+
+    /** Set while the weighing is deleted: it is kept for the organic inspection but no longer counts. */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
 
     protected Weighing() {
         // For JPA.
@@ -190,6 +205,92 @@ public class Weighing extends OrganisationOwnedEntity {
                 WeighingSource.SPREADSHEET);
     }
 
+    /** Looks up the price per kg of a crop for a customer on a day, or {@code null} if it has none. */
+    @FunctionalInterface
+    interface PriceLookup {
+        BigDecimal priceFor(UUID cropId, UUID customerId, LocalDate day);
+    }
+
+    /**
+     * Corrects what was registered wrongly (US-VE-02 AC1). The day is never changed.
+     *
+     * <p>The price follows BR-04: a new weight or container keeps the price the weighing has, so only
+     * the amount follows the new net weight. A new crop or customer is another sale, so the price is
+     * looked up again for the weighing's day, and a mark as free is dropped with it. A weighing on an
+     * order line has the line's crop and customer, and an imported weighing is its spreadsheet cell,
+     * so for those the crop and the customer cannot change.
+     */
+    void correct(UUID cropId, UUID customerId, Tare tare, int grossGrams, PriceLookup prices) {
+        requireNotDeleted();
+        boolean newSale = changesCropOrCustomer(cropId, customerId);
+        if (newSale && cropAndCustomerFixed()) {
+            throw new ConflictException(KEY_FIXED);
+        }
+        int gross = source == WeighingSource.SCALE ? validGross(grossGrams) : grossGrams;
+        int net = netOf(gross, tare);
+        this.cropId = Objects.requireNonNull(cropId);
+        this.customerId = Objects.requireNonNull(customerId);
+        this.containerId = tare.containerId();
+        this.containerCount = tare.containerCount();
+        this.tareGramsEach = tare.gramsEach();
+        this.grossGrams = gross;
+        this.netGrams = net;
+        if (newSale) {
+            this.pricePerKg = prices.priceFor(cropId, customerId, weighedOn);
+            this.priceStatus = pricePerKg == null ? PriceStatus.MISSING : PriceStatus.PRICED;
+        }
+    }
+
+    /**
+     * A weighing on an order line has the line's crop and customer, and an imported weighing is the
+     * spreadsheet cell of its crop and customer, so neither can be corrected to another crop or
+     * customer (US-VE-02). The web app reads this to lock the two choices.
+     */
+    public boolean cropAndCustomerFixed() {
+        return orderLineId != null || source == WeighingSource.SPREADSHEET;
+    }
+
+    /** Whether a correction to this crop and customer makes the weighing another sale. */
+    boolean changesCropOrCustomer(UUID newCropId, UUID newCustomerId) {
+        return !this.cropId.equals(newCropId) || !this.customerId.equals(newCustomerId);
+    }
+
+    /** Marks the weighing deleted, so it no longer counts, keeping who and when (US-VE-02 AC2). */
+    void markDeleted(UUID userId, Instant at) {
+        requireNotDeleted();
+        this.deletedBy = Objects.requireNonNull(userId);
+        this.deletedAt = Objects.requireNonNull(at);
+    }
+
+    /** Undoes a deletion, so the weighing counts again (US-VE-02 AC4). */
+    void restore() {
+        if (deletedAt == null) {
+            throw new ConflictException(NOT_DELETED);
+        }
+        this.deletedAt = null;
+        this.deletedBy = null;
+    }
+
+    private void requireNotDeleted() {
+        if (deletedAt != null) {
+            throw new ConflictException(DELETED);
+        }
+    }
+
+    /** What a correction or a new price can change, for the history (BR-10). */
+    WeighingValues values() {
+        return new WeighingValues(
+                cropId,
+                customerId,
+                containerId,
+                containerCount,
+                tareGramsEach,
+                grossGrams,
+                netGrams,
+                pricePerKg,
+                priceStatus);
+    }
+
     private static int validGross(int grossGrams) {
         if (grossGrams <= 0 || grossGrams > MAX_GROSS_GRAMS) {
             throw new InvalidValueException("The gross weight must be between 1 and " + MAX_GROSS_GRAMS + " g");
@@ -212,6 +313,7 @@ public class Weighing extends OrganisationOwnedEntity {
      * only "Mangler pris" is resolved this way.
      */
     void receivePrice(BigDecimal price) {
+        requireNotDeleted();
         if (priceStatus != PriceStatus.MISSING) {
             throw new ConflictException(NOT_MISSING_PRICE);
         }
@@ -225,6 +327,7 @@ public class Weighing extends OrganisationOwnedEntity {
      * is never made free: its price was valid on its day.
      */
     void markFree(boolean free) {
+        requireNotDeleted();
         if (priceStatus == PriceStatus.PRICED) {
             throw new ConflictException(HAS_PRICE);
         }
@@ -236,6 +339,11 @@ public class Weighing extends OrganisationOwnedEntity {
      * a price counts as 0 kr. until it gets one, and a free weighing counts as 0 kr.
      */
     public BigDecimal amount() {
+        return amountOf(netGrams, pricePerKg);
+    }
+
+    /** Net grams in kg times the price per kg, rounded to øre half up, or 0 kr. without a price (BR-06). */
+    static BigDecimal amountOf(int netGrams, BigDecimal pricePerKg) {
         if (pricePerKg == null) {
             return BigDecimal.ZERO.setScale(2);
         }
@@ -300,5 +408,18 @@ public class Weighing extends OrganisationOwnedEntity {
     /** The order line the weighing weighs, or {@code null} for a weighing without an order. */
     public UUID getOrderLineId() {
         return orderLineId;
+    }
+
+    /** Whether the weighing is deleted and no longer counts. */
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public UUID getDeletedBy() {
+        return deletedBy;
     }
 }

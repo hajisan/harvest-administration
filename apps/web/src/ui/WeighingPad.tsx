@@ -20,6 +20,8 @@ interface Props {
   message?: ReactNode
   /** The save button's text after "Gem vejning til": the customer's tag. */
   customer: ReactNode
+  /** Replaces "Gem vejning til" and the tag, e.g. «Gem ændring» when a weighing is corrected. */
+  saveText?: string
   onSave(): void
 }
 
@@ -41,6 +43,7 @@ export function WeighingPad({
   netText,
   message,
   customer,
+  saveText,
   onSave,
 }: Props) {
   const labelId = useId()
@@ -136,7 +139,7 @@ export function WeighingPad({
           className="hv-btn hv-btn-primary hv-btn-lg hv-btn-block hv-btn-save"
           onClick={onSave}
         >
-          Gem vejning til {customer}
+          {saveText ?? <>Gem vejning til {customer}</>}
         </button>
       </div>
     </div>

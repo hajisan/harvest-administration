@@ -168,6 +168,7 @@ function resolved(id: string, status: Weighing['priceStatus'], pricePerKg?: numb
     priceStatus: status,
     amount: 0,
     createdAt: '2026-05-26T09:00:00Z',
+    cropAndCustomerFixed: false,
   }
 }
 
@@ -185,6 +186,10 @@ function fakeWeighingsApi(missing: MissingPriceCrop[] = []): WeighingsApi {
       ok: true as const,
       value: resolved(id, 'PRICED', 100),
     })),
+    correct: vi.fn(),
+    remove: vi.fn(),
+    restore: vi.fn(),
+    history: vi.fn(async () => ({ ok: true as const, value: [] })),
   }
 }
 

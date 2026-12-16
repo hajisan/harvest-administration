@@ -278,6 +278,32 @@ class SpreadsheetImportIntegrationTests {
             assertThat(rowCounts()).isEqualTo(before);
         }
 
+        /**
+         * A cell whose weighing has been deleted in the app since (US-VE-02) stops the run as a changed
+         * cell, and the control figures no longer count it. How a rerun should treat cells the farm has
+         * corrected on purpose is not decided, so nothing is overwritten.
+         */
+        @Test
+        void deletedCellOnRerunIsRejected() {
+            importAs(admin, "--import-commit");
+            jdbc.sql("""
+                    UPDATE weighing SET deleted_at = now(), deleted_by = ?
+                    WHERE organisation_id = ? AND customer_id = ? AND crop_id = ? AND weighed_on = ?""")
+                    .params(admin.getId(), organisation(), customerId(RESTAURANT_A), cropId("Spinach"), WEEK_2_MONDAY)
+                    .update();
+            Map<String, Integer> before = rowCounts();
+
+            Run run = importAs(admin, "--import-commit");
+
+            assertThat(run.exitCode()).isEqualTo(SpreadsheetImportRunner.FAILED);
+            assertThat(run.out())
+                    .contains("Cells imported before that have changed in the sheet (1):")
+                    .contains("Uge 2 Nord!B4 (Spinach, 2030-01-07): 1000 g at 100.00 kr./kg imported, deleted in the"
+                            + " app since")
+                    .contains("Nothing is saved");
+            assertThat(rowCounts()).isEqualTo(before);
+        }
+
         /** A changed price stops the run too. */
         @Test
         void changedPriceOnRerunIsRejected() throws Exception {

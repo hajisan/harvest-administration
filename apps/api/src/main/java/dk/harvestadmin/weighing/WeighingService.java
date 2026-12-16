@@ -1,6 +1,7 @@
 package dk.harvestadmin.weighing;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.NotFoundException;
@@ -9,6 +10,7 @@ import dk.harvestadmin.crops.CropService;
 import dk.harvestadmin.customers.CustomerService;
 import dk.harvestadmin.prices.PriceLookupService;
 import dk.harvestadmin.prices.ValidPrice;
+import dk.harvestadmin.users.UserNameService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -20,6 +22,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
  * never weighings, only what has been delivered to them in kr. (US-BE-01 AC9). Every method only sees
  * the user's own organisation (ADR-0005).
  *
+ * <p>A weighing is corrected, deleted and restored by {@code GARDENER} on the days it can be
+ * registered, today and yesterday, and by {@code ADMIN} on any day. Both read its history (US-VE-02).
+ * Every change is written to the history in the same transaction (BR-10).
+ *
  * <p>Public, because the order page asks it what has been delivered so far (ADR-0009).
  */
 @Service
@@ -39,12 +48,16 @@ public class WeighingService {
     static final String CROP_ARCHIVED = "The crop is archived";
     static final String DAY_NOT_ALLOWED = "A weighing is dated today or yesterday";
     static final String NO_VALID_PRICE = "The crop has no price on the weighing's day";
+    static final String DAY_NOT_CHANGEABLE = "A gardener changes weighings dated today or yesterday";
 
     private final WeighingRepository weighings;
     private final CropService crops;
     private final CustomerService customers;
     private final ContainerService containers;
     private final PriceLookupService prices;
+    private final WeighingRevisions revisions;
+    private final UserNameService userNames;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     WeighingService(
@@ -53,12 +66,18 @@ public class WeighingService {
             CustomerService customers,
             ContainerService containers,
             PriceLookupService prices,
+            WeighingRevisions revisions,
+            UserNameService userNames,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.weighings = weighings;
         this.crops = crops;
         this.customers = customers;
         this.containers = containers;
         this.prices = prices;
+        this.revisions = revisions;
+        this.userNames = userNames;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -211,7 +230,9 @@ public class WeighingService {
     @PreAuthorize("hasRole('ADMIN')")
     public Weighing setFree(AuthenticatedUser admin, UUID weighingId, boolean free) {
         Weighing weighing = find(admin, weighingId);
+        WeighingValues before = weighing.values();
         weighing.markFree(free);
+        revisions.updated(weighing, before, admin.id());
         return weighing;
     }
 
@@ -230,8 +251,112 @@ public class WeighingService {
                         admin, weighing.getCropId(), weighing.getCustomerId(), weighing.getWeighedOn())
                 .map(ValidPrice::pricePerKg)
                 .orElseThrow(() -> new ConflictException(NO_VALID_PRICE));
+        WeighingValues before = weighing.values();
         weighing.receivePrice(price);
+        revisions.updated(weighing, before, admin.id());
         return weighing;
+    }
+
+    /**
+     * Corrects the crop, customer, container, number of containers or gross weight of a weighing
+     * (US-VE-02 AC1), keeping the values before with who and when in its history. Keeping the
+     * container keeps the tare the weighing was weighed with (US-VE-01 AC10), and a new container
+     * gets its tare now. A new crop or customer must be one that can be chosen, and gets the price
+     * valid on the weighing's day (BR-04).
+     */
+    @Transactional
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
+    public Weighing correct(AuthenticatedUser user, UUID weighingId, WeighingCorrection correction) {
+        Weighing weighing = find(user, weighingId);
+        requireMayChange(user, weighing);
+        if (!weighing.getCropId().equals(correction.cropId())
+                && crops.choice(user, correction.cropId()).archived()) {
+            throw new ConflictException(CROP_ARCHIVED);
+        }
+        if (!weighing.getCustomerId().equals(correction.customerId())) {
+            customers.requireChoosable(user, correction.customerId());
+        }
+        Tare tare = Objects.equals(weighing.getContainerId(), correction.containerId())
+                        && correction.containerId() != null
+                ? new Tare(correction.containerId(), countOf(correction.containerCount()), weighing.getTareGramsEach())
+                : tareOf(user, correction.containerId(), correction.containerCount());
+        WeighingValues before = weighing.values();
+        weighing.correct(
+                correction.cropId(),
+                correction.customerId(),
+                tare,
+                correction.grossGrams(),
+                (cropId, customerId, day) -> prices.priceFor(user, cropId, customerId, day)
+                        .map(ValidPrice::pricePerKg)
+                        .orElse(null));
+        revisions.updated(weighing, before, user.id());
+        return weighing;
+    }
+
+    /**
+     * Deletes a weighing, so it no longer counts anywhere, but keeps it with who and when (US-VE-02
+     * AC2). A weighing on an order line no longer counts on the line, and a closed line left without
+     * weighings is reopened by today's harvest.
+     */
+    @Transactional
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
+    public void delete(AuthenticatedUser user, UUID weighingId) {
+        Weighing weighing = find(user, weighingId);
+        requireMayChange(user, weighing);
+        weighing.markDeleted(user.id(), Instant.now(clock));
+        revisions.deleted(weighing);
+        if (weighing.getOrderLineId() != null) {
+            events.publishEvent(new WeighingDeletedFromOrderLine(
+                    user.organisationId(),
+                    weighing.getOrderLineId(),
+                    weighings.existsOnOrderLine(user.organisationId(), weighing.getOrderLineId())));
+        }
+    }
+
+    /**
+     * Restores a deleted weighing, so it counts again (US-VE-02 AC4). A weighing on an order line is
+     * only restored while the line is still harvested (409 otherwise).
+     */
+    @Transactional
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
+    public Weighing restore(AuthenticatedUser user, UUID weighingId) {
+        Weighing weighing = find(user, weighingId);
+        requireMayChange(user, weighing);
+        if (weighing.getOrderLineId() != null && weighing.isDeleted()) {
+            events.publishEvent(new WeighingRestoringOnOrderLine(user.organisationId(), weighing.getOrderLineId()));
+        }
+        weighing.restore();
+        revisions.restored(weighing, user.id());
+        return weighing;
+    }
+
+    /**
+     * The weighing's registration and every change after it, in order, with the name of who made
+     * each (US-VE-02 AC3). Also for a deleted weighing.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
+    public WeighingHistory history(AuthenticatedUser user, UUID weighingId) {
+        Weighing weighing = find(user, weighingId);
+        List<WeighingChange> changes = revisions.historyOf(weighing);
+        Map<UUID, String> names = userNames.namesOf(
+                user, changes.stream().map(WeighingChange::by).collect(Collectors.toSet()));
+        return new WeighingHistory(weighing, changes, names);
+    }
+
+    /**
+     * A gardener changes weighings on the days a weighing can be registered, today and yesterday; an
+     * administrator on any day (US-VE-02). Kitchens are stopped by the role check before this.
+     */
+    private void requireMayChange(AuthenticatedUser user, Weighing weighing) {
+        if (user.roles().contains(Role.ADMIN)) {
+            return;
+        }
+        LocalDate today = LocalDate.now(clock);
+        LocalDate day = weighing.getWeighedOn();
+        if (!day.equals(today) && !day.equals(today.minusDays(1))) {
+            throw new AccessDeniedException(DAY_NOT_CHANGEABLE);
+        }
     }
 
     private Weighing find(AuthenticatedUser user, UUID weighingId) {
@@ -282,6 +407,12 @@ public class WeighingService {
     }
 
     private static SpreadsheetWeighingResult alreadyImported(Weighing stored, SpreadsheetWeighing cell) {
+        if (stored.isDeleted()) {
+            return new SpreadsheetWeighingResult(
+                    SpreadsheetWeighingResult.Outcome.DELETED_SINCE_IMPORT,
+                    stored.getNetGrams(),
+                    stored.getPricePerKg());
+        }
         boolean same = stored.getNetGrams() == cell.netGrams()
                 && samePrice(stored.getPricePerKg(), cell.pricePerKg());
         return new SpreadsheetWeighingResult(
@@ -331,10 +462,14 @@ public class WeighingService {
             }
             return Tare.none();
         }
+        int count = countOf(containerCount);
+        return new Tare(containerId, count, containers.tareGrams(gardener, containerId));
+    }
+
+    private static int countOf(Integer containerCount) {
         if (containerCount == null) {
             throw new InvalidValueException("A container needs a number of containers");
         }
-        int gramsEach = containers.tareGrams(gardener, containerId);
-        return new Tare(containerId, containerCount, gramsEach);
+        return containerCount;
     }
 }

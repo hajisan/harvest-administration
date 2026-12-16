@@ -7,6 +7,9 @@ export type Weighing = components['schemas']['WeighingResponse']
 export type WeighingInput = components['schemas']['WeighingRequest']
 export type MissingPriceCrop = components['schemas']['MissingPriceCropResponse']
 export type MissingPriceWeighing = components['schemas']['MissingPriceWeighingResponse']
+export type WeighingCorrection = components['schemas']['WeighingCorrectionRequest']
+export type WeighingChange = components['schemas']['WeighingChangeResponse']
+export type WeighingValues = components['schemas']['WeighingValuesResponse']
 
 /**
  * Why resolving a weighing's price failed. A 409 means the weighing is no longer missing a price,
@@ -20,9 +23,19 @@ export type WeighingsFailure = CommonFailure | 'archived'
 export type WeighingsResult<T> = ApiResult<T, WeighingsFailure>
 
 /**
+ * Why correcting, deleting or restoring a weighing failed (US-VE-02). A 409 means the weighing was
+ * deleted or restored in the meantime, a new crop or customer is archived, or the order line of a
+ * weighing to restore is no longer harvested. A 403 means a gardener tried a weighing that is not
+ * from today or yesterday.
+ */
+export type ChangeFailure = CommonFailure | 'conflict'
+
+/**
  * Weighings registered at the scale (US-VE-01). Only gardeners register and read them, and only
  * administrators resolve the ones missing a price (US-VE-03). The tare and
  * the price per kg are copied onto the weighing by the API, which also works out the net weight.
+ * Gardeners correct, delete and restore today's and yesterday's weighings, and read their history
+ * (US-VE-02).
  */
 export function createWeighingsApi(client: Client<paths>) {
   return {
@@ -51,6 +64,37 @@ export function createWeighingsApi(client: Client<paths>) {
         () => client.POST('/api/v1/weighings/{id}/valid-price', { params: { path: { id } } }),
         'not-missing',
       ),
+
+    /** Corrects the crop, customer, container, number or gross weight (US-VE-02 AC1). */
+    correct: (
+      id: string,
+      correction: WeighingCorrection,
+    ): Promise<ApiResult<Weighing, ChangeFailure>> =>
+      attempt(
+        () => client.PUT('/api/v1/weighings/{id}', { params: { path: { id } }, body: correction }),
+        'conflict',
+      ),
+
+    /** Deletes a weighing, so it no longer counts. It is kept and can be restored (AC2). */
+    remove: (id: string): Promise<ApiResult<null, ChangeFailure>> =>
+      attempt(async () => {
+        // A 204 has no body, which `attempt` would otherwise read as a failure.
+        const { response } = await client.DELETE('/api/v1/weighings/{id}', {
+          params: { path: { id } },
+        })
+        return { data: response.ok ? null : undefined, response }
+      }, 'conflict'),
+
+    /** Undoes a deletion, so the weighing counts again (AC4). */
+    restore: (id: string): Promise<ApiResult<Weighing, ChangeFailure>> =>
+      attempt(
+        () => client.POST('/api/v1/weighings/{id}/restore', { params: { path: { id } } }),
+        'conflict',
+      ),
+
+    /** The registration and every change after it, in order (AC3). */
+    history: (id: string): Promise<ApiResult<WeighingChange[], CommonFailure>> =>
+      attempt(() => client.GET('/api/v1/weighings/{id}/history', { params: { path: { id } } })),
   }
 }
 

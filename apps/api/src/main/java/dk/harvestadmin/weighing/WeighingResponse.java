@@ -40,7 +40,12 @@ public record WeighingResponse(
                                 + " missing or the weighing is free.",
                         example = "38.00")
                 BigDecimal amount,
-        @Schema(requiredMode = REQUIRED) Instant createdAt) {
+        @Schema(requiredMode = REQUIRED) Instant createdAt,
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "True when a correction cannot change the crop or the customer: the weighing"
+                                + " was made on an order line or imported from the spreadsheet.")
+                boolean cropAndCustomerFixed) {
 
     static WeighingResponse from(Weighing weighing) {
         return new WeighingResponse(
@@ -56,6 +61,7 @@ public record WeighingResponse(
                 weighing.getPricePerKg(),
                 weighing.getPriceStatus(),
                 weighing.amount(),
-                weighing.getCreatedAt());
+                weighing.getCreatedAt(),
+                weighing.cropAndCustomerFixed());
     }
 }
