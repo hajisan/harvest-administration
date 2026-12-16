@@ -43,3 +43,37 @@ export function CustomerFilter({ customers, chosen, onChoose, countLabel }: Prop
     </div>
   )
 }
+
+interface NamedProps {
+  customers: readonly TaggedCustomerWithId[]
+  /** The chosen customer. There is always one: the variant has no «Alle». */
+  chosen: string
+  onChoose(customerId: string): void
+  /** What the row chooses, for screen readers: «Kundepris for». */
+  label: string
+}
+
+type TaggedCustomerWithId = { id: string; name: string; tagColour: TagColour }
+
+/**
+ * CustomerFilter's variant on Priser: the buttons choose whose prices are shown. There is no
+ * «Alle», and each button has the letter disc and the customer's full name instead of a number,
+ * 48px high and as wide as the name needs. The row scrolls sideways when the names do not fit.
+ */
+export function NamedCustomerFilter({ customers, chosen, onChoose, label }: NamedProps) {
+  return (
+    <div className="hv-custfilter app-custfilter-named" role="group" aria-label={label}>
+      {customers.map((customer) => (
+        <button
+          key={customer.id}
+          type="button"
+          aria-pressed={chosen === customer.id}
+          onClick={() => onChoose(customer.id)}
+        >
+          <CustomerDisc customer={customer} />
+          {customer.name}
+        </button>
+      ))}
+    </div>
+  )
+}

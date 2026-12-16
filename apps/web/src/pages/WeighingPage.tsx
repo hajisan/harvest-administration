@@ -17,6 +17,7 @@ import {
 } from '../customers/customersApi'
 import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
+import type { CustomerPricesApi } from '../prices/customerPricesApi'
 import { ResolvePrice } from '../prices/ResolvePrice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
@@ -66,6 +67,8 @@ interface Props {
   customersApi?: CustomersApi
   containersApi?: ContainersApi
   pricesApi?: PricesApi
+  /** Replaced in tests. */
+  customerPricesApi?: CustomerPricesApi
   /** Today on the device as an ISO date. Replaced in tests. */
   today?: string
 }
@@ -101,6 +104,7 @@ export function WeighingPage({
   customersApi = defaultCustomersApi,
   containersApi = defaultContainersApi,
   pricesApi = defaultPricesApi,
+  customerPricesApi,
   today,
 }: Props) {
   const { user, sessionEnded } = useAuth()
@@ -514,6 +518,7 @@ export function WeighingPage({
           anchor={pricing.anchor}
           isPhone={isPhone}
           pricesApi={pricesApi}
+          customerPricesApi={customerPricesApi}
           weighingsApi={api}
           onResolved={() => void reloadWeighed()}
           onClose={() => setPricing(null)}

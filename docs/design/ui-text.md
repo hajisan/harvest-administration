@@ -71,6 +71,8 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Kunde | Restauranterne og gårdbutikken, som høsten leveres til. |
 | Økologinummer | Gårdens økologi-certificeringsnummer. Ikke «økonummer». |
 | Ingen pris | En afgrøde, der ikke har en pris endnu. |
+| Pris for alle kunder | Standardprisen for en afgrøde. Den gælder for alle kunder, der ikke har en egen pris. |
+| Egen pris | En kundes egen pris for en afgrøde, fx «egen pris for Gårdbutik». Den gælder kun for kunden og går forud for prisen for alle kunder. Kundepriser er overskriften på Priser. |
 | Mangler pris | En vejning uden gyldig pris. Står til 0 kr. |
 | Tara, brutto, netto | Tara er de tomme beholdere, brutto er det, vægten viser, og netto er brutto minus tara. Det er netto, der faktureres. |
 | Linje uden vejning | Ting, der ikke vejes, fx blomster: tekst, antal, pris pr. stk. og kunde. |

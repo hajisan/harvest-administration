@@ -444,6 +444,27 @@ button.hv-row {
   height: 28px;
 }
 
+/* Customer prices on Priser (US-PR-03): CustomerFilter's variant with full names, no «Alle». */
+
+.app-custfilter-named {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+
+.app-custfilter-named button {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.app-customer-prices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 /* Price periods in the price list (US-PR-01). */
 
 .app-periods {

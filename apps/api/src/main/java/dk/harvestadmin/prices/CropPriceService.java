@@ -25,8 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  * changes and deletes them (US-AU-04). Every method only sees the user's own organisation
  * (ADR-0005).
  *
- * <p>Public, because weighing will look up the price valid on a day through {@link #priceOn} and
- * never through the repository (ADR-0009).
+ * <p>Public, because other features read default prices through it and never through the repository
+ * (ADR-0009). A weighing's price also depends on customer prices, so weighing asks
+ * {@link PriceLookupService#priceFor} instead (US-PR-03).
  */
 @Service
 public class CropPriceService {
@@ -95,7 +96,7 @@ public class CropPriceService {
             throw new NotFoundException("Crop");
         }
         LocalDate firstDay = CropPrice.firstDayOfWeek(isoYear, week);
-        PriceChain chain = new PriceChain(prices.findByCrop(admin.organisationId(), cropId));
+        PriceChain<CropPrice> chain = new PriceChain<>(prices.findByCrop(admin.organisationId(), cropId));
         CropPrice created = new CropPrice(
                 admin.organisationId(),
                 cropId,
@@ -110,7 +111,7 @@ public class CropPriceService {
         });
         CropPrice saved = saveAndFlush(created);
         events.publishEvent(new CropPriceCreated(
-                saved.getOrganisationId(),
+                admin,
                 saved.getCropId(),
                 saved.getValidFrom(),
                 saved.getValidTo(),
@@ -160,7 +161,7 @@ public class CropPriceService {
     public void delete(AuthenticatedUser admin, UUID id) {
         CropPrice price = find(admin, id);
         Optional<CropPrice> previous =
-                new PriceChain(prices.findByCrop(admin.organisationId(), price.getCropId())).before(price);
+                new PriceChain<>(prices.findByCrop(admin.organisationId(), price.getCropId())).before(price);
         // Deleted first: Hibernate updates before it deletes, and the longer period would overlap.
         prices.delete(price);
         prices.flush();

@@ -496,6 +496,111 @@
         "required" : [ "email", "id", "mustChangePassword", "name", "roles" ],
         "type" : "object"
       },
+      "CustomerPriceRequest" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fromWeek" : {
+            "description" : "ISO 8601 week the price starts in, on its Monday. Week 53 only in years that have it.",
+            "example" : 20,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "fromYear" : {
+            "description" : "ISO 8601 year of the week the price starts in.",
+            "example" : 2026,
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          },
+          "pricePerKg" : {
+            "description" : "Kroner per kg, above 0, at most two decimals.",
+            "example" : 90.0,
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "toWeek" : {
+            "description" : "The last ISO 8601 week, up to and including its Sunday. After it the default price applies.",
+            "example" : 30,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "toYear" : {
+            "description" : "ISO 8601 year of the last week. Give it with toWeek, or leave both out to keep the price until the customer's next price starts.",
+            "example" : 2026,
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cropId", "customerId", "fromWeek", "fromYear", "pricePerKg" ],
+        "type" : "object"
+      },
+      "CustomerPriceResponse" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fromWeek" : {
+            "description" : "ISO 8601 week of validFrom.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "fromYear" : {
+            "description" : "ISO 8601 year of validFrom's week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "pricePerKg" : {
+            "description" : "Kroner per kg.",
+            "example" : 90.0,
+            "type" : "number"
+          },
+          "toWeek" : {
+            "description" : "ISO 8601 week of validTo.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "toYear" : {
+            "description" : "ISO 8601 year of validTo's week.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "validFrom" : {
+            "description" : "First day the price is valid.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "validTo" : {
+            "description" : "Last day the price is valid. Missing when it is valid until a new price starts.",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "customerId", "fromWeek", "fromYear", "id", "pricePerKg", "validFrom" ],
+        "type" : "object"
+      },
       "CustomerRequest" : {
         "properties" : {
           "invoiced" : {
@@ -2501,6 +2606,218 @@
         },
         "summary" : "Make an archived crop available again",
         "tags" : [ "Crops" ]
+      }
+    },
+    "/api/v1/customer-prices" : {
+      "get" : {
+        "operationId" : "listCustomerPrices",
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, or a user without a role yet."
+          }
+        },
+        "summary" : "Customer prices in the user's organisation, the oldest first per crop and customer",
+        "tags" : [ "Customer prices" ]
+      },
+      "post" : {
+        "description" : "Without toYear and toWeek the price is valid until the customer's next price for the crop starts. With them it ends on Sunday of that week, and the default price applies again. The customer's price valid on that Monday ends the day before.",
+        "operationId" : "createCustomerPrice",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerPriceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerPriceResponse"
+                }
+              }
+            },
+            "description" : "Created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, a week does not exist in its year, only one of toYear and toWeek is given, or the last week is before the first."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such crop or customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The customer already has a price for the crop in the period, or the customer is archived."
+          }
+        },
+        "summary" : "Give a customer its own price from Monday of an ISO week",
+        "tags" : [ "Customer prices" ]
+      }
+    },
+    "/api/v1/customer-prices/{id}" : {
+      "delete" : {
+        "description" : "The customer's price before it, if it ended the day before, takes over the deleted period. Otherwise the default price applies.",
+        "operationId" : "deleteCustomerPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer price in the organisation."
+          }
+        },
+        "summary" : "Delete a customer price",
+        "tags" : [ "Customer prices" ]
+      },
+      "get" : {
+        "operationId" : "getCustomerPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, or a user without a role yet."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer price in the organisation."
+          }
+        },
+        "summary" : "One customer price",
+        "tags" : [ "Customer prices" ]
+      },
+      "put" : {
+        "description" : "The period stays the same.",
+        "operationId" : "changeCustomerPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PriceChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerPriceResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The price is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer price in the organisation."
+          }
+        },
+        "summary" : "Correct the price of a customer price period",
+        "tags" : [ "Customer prices" ]
       }
     },
     "/api/v1/customers" : {

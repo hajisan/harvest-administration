@@ -56,7 +56,7 @@ export function fromWeekInSentence(price: CropPrice, current: Day = today()): st
 }
 
 /** The price valid on the day, given as an ISO date. At most one, because periods never overlap. */
-export function priceOn(prices: CropPrice[], isoDay: string): CropPrice | undefined {
+export function priceOn<P extends CropPrice>(prices: readonly P[], isoDay: string): P | undefined {
   return prices.find(
     (price) =>
       price.validFrom <= isoDay && (price.validTo === undefined || isoDay <= price.validTo),

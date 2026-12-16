@@ -6,17 +6,18 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The default prices of one crop as a chain of periods: a price is valid from its first day until
- * the day before the next price starts (US-PR-01 AC2). It decides how the neighbours of a new or
- * deleted price change, so the service only has to save them in the right order.
+ * The prices of one chain as periods: the default prices of one crop, or the prices of one crop
+ * for one customer. A price is valid from its first day until the day before the next price starts
+ * (US-PR-01 AC2), or until its own last day. It decides how the neighbours of a new or deleted price
+ * change, so the services only have to save them in the right order.
  */
-final class PriceChain {
+final class PriceChain<P extends PricePeriod> {
 
-    private final List<CropPrice> prices;
+    private final List<P> prices;
 
-    PriceChain(List<CropPrice> pricesOfOneCrop) {
-        this.prices = pricesOfOneCrop.stream()
-                .sorted(Comparator.comparing(CropPrice::getValidFrom))
+    PriceChain(List<P> pricesOfOneChain) {
+        this.prices = pricesOfOneChain.stream()
+                .sorted(Comparator.comparing(PricePeriod::getValidFrom))
                 .toList();
     }
 
@@ -25,7 +26,7 @@ final class PriceChain {
      * ends it the day before. A price that starts on the day itself is not returned: a second
      * price on the same day is an overlap, which the database rejects (AC3).
      */
-    Optional<CropPrice> endedBy(LocalDate firstDay) {
+    Optional<P> endedBy(LocalDate firstDay) {
         return prices.stream()
                 .filter(price -> price.getValidFrom().isBefore(firstDay) && price.covers(firstDay))
                 .findFirst();
@@ -34,7 +35,7 @@ final class PriceChain {
     /** The last day of a new price from the day: the day before the next price, or none. */
     Optional<LocalDate> lastDayOfNewPrice(LocalDate firstDay) {
         return prices.stream()
-                .map(CropPrice::getValidFrom)
+                .map(PricePeriod::getValidFrom)
                 .filter(start -> start.isAfter(firstDay))
                 .findFirst()
                 .map(start -> start.minusDays(1));
@@ -44,7 +45,7 @@ final class PriceChain {
      * The price that ends the day before the given price starts. When the given price is deleted,
      * this one takes over its period, so deleting a price undoes adding it.
      */
-    Optional<CropPrice> before(CropPrice price) {
+    Optional<P> before(P price) {
         LocalDate dayBefore = price.getValidFrom().minusDays(1);
         return prices.stream()
                 .filter(candidate -> dayBefore.equals(candidate.getValidTo()))
