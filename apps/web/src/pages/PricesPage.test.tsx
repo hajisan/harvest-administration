@@ -7,7 +7,13 @@ import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
 import { failureText } from '../prices/failureText'
 import type { CropPrice, CropPriceInput, PricesApi, PricesResult } from '../prices/pricesApi'
-import type { CustomersApi } from '../customers/customersApi'
+import type { Customer, CustomersApi } from '../customers/customersApi'
+import type {
+  CustomerPrice,
+  CustomerPriceInput,
+  CustomerPricesApi,
+} from '../prices/customerPricesApi'
+import { overlapForCustomerText } from '../prices/customerPriceText'
 import type { MissingPriceCrop, Weighing, WeighingsApi } from '../weighing/weighingsApi'
 
 function userWith(...roles: Role[]): CurrentUser {
@@ -182,18 +188,61 @@ function fakeWeighingsApi(missing: MissingPriceCrop[] = []): WeighingsApi {
   }
 }
 
+/**
+ * Keeps customer prices like the API for one chain per crop and customer: without a last week a
+ * price lasts until the customer's next one, and a second price from the same week is an overlap.
+ */
+function fakeCustomerPricesApi(initial: CustomerPrice[] = []): CustomerPricesApi {
+  let prices = [...initial]
+  return {
+    list: vi.fn(async () => ({ ok: true as const, value: prices })),
+    create: vi.fn(async (input: CustomerPriceInput) => {
+      const same = (p: CustomerPrice) =>
+        p.cropId === input.cropId && p.customerId === input.customerId
+      if (prices.some((p) => same(p) && p.fromWeek === input.fromWeek)) {
+        return { ok: false as const, reason: 'overlap' as const }
+      }
+      const created: CustomerPrice = {
+        id: `own-${input.customerId}-${input.fromWeek}`,
+        cropId: input.cropId,
+        customerId: input.customerId,
+        validFrom: '2026-05-11',
+        fromYear: input.fromYear,
+        fromWeek: input.fromWeek,
+        ...(input.toWeek
+          ? { validTo: '2026-06-21', toYear: input.toYear, toWeek: input.toWeek }
+          : {}),
+        pricePerKg: input.pricePerKg,
+      }
+      prices = [...prices, created]
+      return ok(created)
+    }),
+    changePrice: vi.fn(async (id: string, pricePerKg: number) => {
+      prices = prices.map((p) => (p.id === id ? { ...p, pricePerKg } : p))
+      return ok(prices.find((p) => p.id === id)!)
+    }),
+    remove: vi.fn(async (id: string) => {
+      prices = prices.filter((p) => p.id !== id)
+      return ok(null)
+    }),
+  }
+}
+
 function renderPrices(
   user: CurrentUser,
   api: PricesApi,
   crops: Crop[] = [spinach, kale],
   weighingsApi: WeighingsApi = fakeWeighingsApi(),
+  customerPricesApi: CustomerPricesApi = fakeCustomerPricesApi(),
+  customers: CustomersApi = customersApi,
 ) {
   render(
     <MemoryRouter initialEntries={['/priser']}>
       <App
         authApi={fakeAuthApi(user)}
         cropsApi={fakeCropsApi(crops)}
-        customersApi={customersApi}
+        customersApi={customers}
+        customerPricesApi={customerPricesApi}
         pricesApi={api}
         weighingsApi={weighingsApi}
         pricesToday="2026-06-01"
@@ -529,5 +578,250 @@ describe('weighings missing a price on Priser (US-VE-03)', () => {
     await screen.findByRole('button', { name: /Spinat/ })
     expect(screen.queryByRole('button', { name: 'Sæt pris' })).not.toBeInTheDocument()
     expect(weighingsApi.missingPrices).not.toHaveBeenCalled()
+  })
+})
+
+const farmShop: Customer = {
+  id: 'farm-shop',
+  name: 'Gårdbutik',
+  invoiced: false,
+  archived: false,
+  tagColour: 'HINDBAER',
+}
+
+/** The two restaurants and the farm shop, which is not invoiced. */
+function customersWithFarmShop(): CustomersApi {
+  return {
+    ...customersApi,
+    list: vi.fn(async () => {
+      const restaurants = await customersApi.list()
+      return {
+        ok: true as const,
+        value: [...(restaurants.ok ? restaurants.value : []), farmShop],
+      }
+    }),
+  }
+}
+
+const restaurantBFromWeek20: CustomerPrice = {
+  id: 'own-b-20',
+  cropId: spinach.id,
+  customerId: 'restaurant-b',
+  validFrom: '2026-05-11',
+  fromYear: 2026,
+  fromWeek: 20,
+  pricePerKg: 120,
+}
+
+/** Opens «Sæt egen pris for …» for the chosen customer and saves the price. */
+async function setOwnPrice(
+  detail: HTMLElement,
+  customerName: string,
+  price: string,
+  week: string,
+  lastWeek = '',
+) {
+  const customers = within(detail).getByRole('group', { name: 'Kundepris for' })
+  await userEvent.click(within(customers).getByRole('button', { name: customerName }))
+  await userEvent.click(
+    within(detail).getByRole('button', { name: `Sæt egen pris for ${customerName}` }),
+  )
+  const form = within(detail).getByRole('form', { name: `Ny pris for ${customerName}` })
+  await userEvent.type(within(form).getByLabelText('Pris pr. kg'), price)
+  await userEvent.type(within(form).getByLabelText('Fra uge'), week)
+  if (lastWeek) await userEvent.type(within(form).getByLabelText('Til uge'), lastWeek)
+  await userEvent.click(within(form).getByRole('button', { name: 'Gem pris' }))
+}
+
+describe('customer prices on Priser (US-PR-03)', () => {
+  it('AC1: gives Restaurant B its own price, and Restaurant A keeps the price for every customer', async () => {
+    const customerPrices = fakeCustomerPricesApi()
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      customerPrices,
+    )
+
+    const detail = await chooseCrop('Spinat')
+    await setOwnPrice(detail, 'Restaurant B', '120', '20')
+
+    expect(customerPrices.create).toHaveBeenCalledWith({
+      cropId: spinach.id,
+      customerId: 'restaurant-b',
+      fromYear: 2026,
+      fromWeek: 20,
+      pricePerKg: 120,
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Prisen for spinat til Restaurant B er gemt: 120 kr. pr. kg fra uge 20',
+    )
+    const own = await within(detail).findByRole('list', { name: 'Priser for Restaurant B' })
+    expect(own).toHaveTextContent('120 kr. pr. kg')
+    expect(own).toHaveTextContent('Gælder i dag')
+    expect(
+      screen.getByRole('button', {
+        name: /Spinat\s*Fra uge 20, egen pris for Restaurant B\s*100 kr\. pr\. kg/,
+      }),
+    ).toBeInTheDocument()
+
+    const customers = within(detail).getByRole('group', { name: 'Kundepris for' })
+    await userEvent.click(within(customers).getByRole('button', { name: 'Restaurant A' }))
+    expect(
+      within(detail).getByText('Restaurant A bruger prisen for alle kunder.'),
+    ).toBeInTheDocument()
+  })
+
+  it('AC1: shows first the customer that has its own price', async () => {
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      fakeCustomerPricesApi([restaurantBFromWeek20]),
+    )
+
+    const detail = await chooseCrop('Spinat')
+    const customers = within(detail).getByRole('group', { name: 'Kundepris for' })
+    expect(within(customers).getByRole('button', { name: 'Restaurant B' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(within(detail).getByRole('list', { name: 'Priser for Restaurant B' })).toHaveTextContent(
+      'Fra uge 20',
+    )
+  })
+
+  it('sends «Til uge», in the year after when it is before the first week', async () => {
+    const customerPrices = fakeCustomerPricesApi()
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi(),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      customerPrices,
+    )
+
+    const detail = await chooseCrop('Spinat')
+    await setOwnPrice(detail, 'Restaurant B', '120', '20', '25')
+    expect(customerPrices.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fromWeek: 20, toYear: 2026, toWeek: 25 }),
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Prisen for spinat til Restaurant B er gemt: 120 kr. pr. kg fra uge 20 til og med uge 25',
+    )
+
+    await setOwnPrice(detail, 'Restaurant A', '110', '50', '2')
+    expect(customerPrices.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fromYear: 2026, fromWeek: 50, toYear: 2027, toWeek: 2 }),
+    )
+  })
+
+  it('AC2: the farm shop, which is not invoiced, can get its own price', async () => {
+    const customerPrices = fakeCustomerPricesApi()
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      customerPrices,
+      customersWithFarmShop(),
+    )
+
+    const detail = await chooseCrop('Spinat')
+    await setOwnPrice(detail, 'Gårdbutik', '60', '20')
+
+    expect(customerPrices.create).toHaveBeenCalledWith(
+      expect.objectContaining({ customerId: farmShop.id, pricePerKg: 60 }),
+    )
+    expect(
+      await within(detail).findByRole('list', { name: 'Priser for Gårdbutik' }),
+    ).toHaveTextContent('60 kr. pr. kg')
+  })
+
+  it('AC3: a second price for the customer from the same week shows a clear message', async () => {
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      fakeCustomerPricesApi([restaurantBFromWeek20]),
+    )
+
+    const detail = await chooseCrop('Spinat')
+    await setOwnPrice(detail, 'Restaurant B', '130', '20')
+
+    expect(await within(detail).findByRole('alert')).toHaveTextContent(
+      overlapForCustomerText('Restaurant B'),
+    )
+  })
+
+  it('corrects and deletes a customer price', async () => {
+    const customerPrices = fakeCustomerPricesApi([restaurantBFromWeek20])
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      customerPrices,
+    )
+
+    const detail = await chooseCrop('Spinat')
+    await userEvent.click(
+      within(detail).getByRole('button', { name: 'Ret prisen for Restaurant B fra uge 20' }),
+    )
+    const edit = within(detail).getByRole('form', {
+      name: 'Ret prisen for Restaurant B fra uge 20',
+    })
+    await userEvent.clear(within(edit).getByLabelText('Pris pr. kg'))
+    await userEvent.type(within(edit).getByLabelText('Pris pr. kg'), '125')
+    await userEvent.click(within(edit).getByRole('button', { name: 'Gem pris' }))
+    expect(customerPrices.changePrice).toHaveBeenCalledWith('own-b-20', 125)
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Prisen for spinat til Restaurant B fra uge 20 er rettet til 125 kr. pr. kg',
+    )
+
+    await userEvent.click(
+      within(detail).getByRole('button', { name: 'Slet prisen for Restaurant B fra uge 20' }),
+    )
+    await userEvent.click(within(detail).getByRole('button', { name: 'Slet prisen' }))
+    expect(customerPrices.remove).toHaveBeenCalledWith('own-b-20')
+    expect(
+      await within(detail).findByText('Restaurant B bruger prisen for alle kunder.'),
+    ).toBeInTheDocument()
+  })
+
+  it('AC4: a gardener without ADMIN sees customer prices but cannot set, correct or delete them', async () => {
+    renderPrices(
+      userWith('GARDENER'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi(),
+      fakeCustomerPricesApi([restaurantBFromWeek20]),
+    )
+
+    const detail = await chooseCrop('Spinat')
+    expect(within(detail).getByRole('list', { name: 'Priser for Restaurant B' })).toHaveTextContent(
+      '120 kr. pr. kg',
+    )
+    expect(within(detail).queryByRole('button', { name: /Sæt egen pris/ })).not.toBeInTheDocument()
+    expect(within(detail).queryByRole('button', { name: /Ret|Slet|Gem/ })).not.toBeInTheDocument()
+  })
+
+  it('offers the customer price as the valid price for a weighing missing one', async () => {
+    renderPrices(
+      userWith('ADMIN'),
+      fakePricesApi([spinachFromWeek20]),
+      [spinach, kale],
+      fakeWeighingsApi([spinachMissing]),
+      fakeCustomerPricesApi([restaurantBFromWeek20]),
+    )
+
+    const panel = await openPriceFor('Spinat')
+    expect(panel).toHaveTextContent('Restaurant B, tir. 26. maj, 2.350 g')
+    expect(
+      await within(panel).findByRole('button', { name: 'Brug gældende pris (120 kr. pr. kg)' }),
+    ).toBeInTheDocument()
   })
 })

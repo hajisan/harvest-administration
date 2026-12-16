@@ -45,6 +45,7 @@ import {
 import { MissingPrices } from '../prices/MissingPrices'
 import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
+import type { CustomerPricesApi } from '../prices/customerPricesApi'
 import { FailureBanner } from '../ui/Banner'
 import { CustomerTag } from '../ui/CustomerTag'
 import { Field } from '../ui/Field'
@@ -61,6 +62,8 @@ interface Props {
   api?: OverviewApi
   weighingsApi?: WeighingsApi
   pricesApi?: PricesApi
+  /** Replaced in tests. */
+  customerPricesApi?: CustomerPricesApi
   cropsApi?: CropsApi
   customersApi?: CustomersApi
   organisationApi?: OrganisationApi
@@ -87,6 +90,7 @@ export function OverviewPage({
   api = defaultOverviewApi,
   weighingsApi = defaultWeighingsApi,
   pricesApi = defaultPricesApi,
+  customerPricesApi,
   cropsApi = defaultCropsApi,
   customersApi = defaultCustomersApi,
   organisationApi = defaultOrganisationApi,
@@ -273,6 +277,7 @@ export function OverviewPage({
           <MissingPrices
             weighingsApi={weighingsApi}
             pricesApi={pricesApi}
+            customerPricesApi={customerPricesApi}
             cropsApi={cropsApi}
             customersApi={customersApi}
             current={current}

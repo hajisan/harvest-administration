@@ -14,7 +14,11 @@ import {
   priceSavedText,
   validPriceUsedText,
 } from './missingPriceText'
-import { priceOn } from './priceText'
+import { validPricePerKg as validPriceFor } from './customerPriceText'
+import {
+  customerPricesApi as defaultCustomerPricesApi,
+  type CustomerPricesApi,
+} from './customerPricesApi'
 import type { PricesApi } from './pricesApi'
 
 /** The weighing missing a price that the panel is for. */
@@ -34,6 +38,8 @@ interface Props {
   anchor: HTMLElement | null
   isPhone: boolean
   pricesApi: PricesApi
+  /** Replaced in tests. */
+  customerPricesApi?: CustomerPricesApi
   weighingsApi: WeighingsApi
   /** After the weighing has a price or is free, or the mark is undone: read the lists again. */
   onResolved(): void
@@ -53,6 +59,7 @@ export function ResolvePrice({
   anchor,
   isPhone,
   pricesApi,
+  customerPricesApi = defaultCustomerPricesApi,
   weighingsApi,
   onResolved,
   onClose,
@@ -63,18 +70,30 @@ export function ResolvePrice({
   const name = cropLabel(crop)
   const inSentence = cropInSentence(crop)
 
-  // Read when the panel opens, so a price set a moment ago on another device is offered.
+  // Read when the panel opens, so a price set a moment ago on another device is offered. The
+  // customer's own price wins over the price for every customer (US-PR-03). Without both lists the
+  // valid price is not known, so it is not offered.
   useEffect(() => {
     let cancelled = false
-    void pricesApi.list().then((result) => {
-      if (cancelled || !result.ok) return
-      const ofCrop = result.value.filter((price) => price.cropId === weighing.cropId)
-      setValidPricePerKg(priceOn(ofCrop, weighing.weighedOn)?.pricePerKg)
-    })
+    void Promise.all([pricesApi.list(), customerPricesApi.list()]).then(
+      ([defaults, customerPrices]) => {
+        if (cancelled || !defaults.ok || !customerPrices.ok) return
+        const ofCrop = <P extends { cropId: string }>(prices: P[]) =>
+          prices.filter((price) => price.cropId === weighing.cropId)
+        setValidPricePerKg(
+          validPriceFor(
+            ofCrop(defaults.value),
+            ofCrop(customerPrices.value),
+            weighing.customerId,
+            weighing.weighedOn,
+          ),
+        )
+      },
+    )
     return () => {
       cancelled = true
     }
-  }, [pricesApi, weighing.cropId, weighing.weighedOn])
+  }, [pricesApi, customerPricesApi, weighing.cropId, weighing.customerId, weighing.weighedOn])
 
   function done(message: string, undo?: () => void) {
     showToast(message, undo && { label: 'Fortryd', onSelect: undo })

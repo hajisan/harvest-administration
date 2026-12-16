@@ -33,6 +33,7 @@ import type { CustomersApi } from './customers/customersApi'
 import type { SeasonsApi } from './seasons/seasonsApi'
 import type { OrganisationApi } from './organisation/organisationApi'
 import type { PricesApi } from './prices/pricesApi'
+import type { CustomerPricesApi } from './prices/customerPricesApi'
 import type { HarvestPlansApi } from './harvestplans/harvestPlansApi'
 import type { WeighingsApi } from './weighing/weighingsApi'
 import type { OrdersApi } from './orders/ordersApi'
@@ -50,6 +51,7 @@ interface Props {
   seasonsApi?: SeasonsApi
   organisationApi?: OrganisationApi
   pricesApi?: PricesApi
+  customerPricesApi?: CustomerPricesApi
   /** The year the seasons page shows first. */
   seasonsYear?: number
   /** Today as an ISO date on the price list. */
@@ -81,6 +83,7 @@ export default function App({
   seasonsYear,
   organisationApi,
   pricesApi,
+  customerPricesApi,
   pricesToday,
   harvestPlansApi,
   harvestPlanToday,
@@ -130,6 +133,7 @@ export default function App({
                   customersApi={customersApi}
                   containersApi={containersApi}
                   pricesApi={pricesApi}
+                  customerPricesApi={customerPricesApi}
                   today={weighingToday}
                 />,
               )}
@@ -147,6 +151,7 @@ export default function App({
                 paths.prices,
                 <PricesPage
                   api={pricesApi}
+                  customerPricesApi={customerPricesApi}
                   cropsApi={cropsApi}
                   customersApi={customersApi}
                   weighingsApi={weighingsApi}
@@ -159,6 +164,7 @@ export default function App({
                   api={overviewApi}
                   weighingsApi={weighingsApi}
                   pricesApi={pricesApi}
+                  customerPricesApi={customerPricesApi}
                   cropsApi={cropsApi}
                   customersApi={customersApi}
                   organisationApi={organisationApi}

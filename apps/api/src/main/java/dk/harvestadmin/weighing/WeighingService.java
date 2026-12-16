@@ -7,7 +7,8 @@ import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.containers.ContainerService;
 import dk.harvestadmin.crops.CropService;
 import dk.harvestadmin.customers.CustomerService;
-import dk.harvestadmin.prices.CropPriceService;
+import dk.harvestadmin.prices.PriceLookupService;
+import dk.harvestadmin.prices.ValidPrice;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -43,7 +44,7 @@ public class WeighingService {
     private final CropService crops;
     private final CustomerService customers;
     private final ContainerService containers;
-    private final CropPriceService prices;
+    private final PriceLookupService prices;
     private final Clock clock;
 
     WeighingService(
@@ -51,7 +52,7 @@ public class WeighingService {
             CropService crops,
             CustomerService customers,
             ContainerService containers,
-            CropPriceService prices,
+            PriceLookupService prices,
             Clock clock) {
         this.weighings = weighings;
         this.crops = crops;
@@ -127,7 +128,9 @@ public class WeighingService {
                 day,
                 tare,
                 grossGrams,
-                prices.priceOn(gardener, cropId, day).orElse(null),
+                prices.priceFor(gardener, cropId, customerId, day)
+                        .map(ValidPrice::pricePerKg)
+                        .orElse(null),
                 gardener.id(),
                 Instant.now(clock)));
     }
@@ -213,7 +216,8 @@ public class WeighingService {
     }
 
     /**
-     * Gives a weighing missing a price the default price valid on its day. That happens when the
+     * Gives a weighing missing a price the price valid for its customer on its day: the customer's own
+     * price if it has one, else the default price (US-PR-03). That happens when the
      * price was already there, e.g. an imported weighing in a week where the spreadsheet row had
      * no price, but another row of the crop had. A weighing with a price, a free weighing, or a day
      * without a price is a conflict.
@@ -222,7 +226,9 @@ public class WeighingService {
     @PreAuthorize("hasRole('ADMIN')")
     public Weighing useValidPrice(AuthenticatedUser admin, UUID weighingId) {
         Weighing weighing = find(admin, weighingId);
-        BigDecimal price = prices.priceOn(admin, weighing.getCropId(), weighing.getWeighedOn())
+        BigDecimal price = prices.priceFor(
+                        admin, weighing.getCropId(), weighing.getCustomerId(), weighing.getWeighedOn())
+                .map(ValidPrice::pricePerKg)
                 .orElseThrow(() -> new ConflictException(NO_VALID_PRICE));
         weighing.receivePrice(price);
         return weighing;

@@ -136,4 +136,14 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
               and w.weighedOn between :from and :to
             """)
     List<Weighing> findMissingPriceOfCropBetween(UUID organisationId, UUID cropId, LocalDate from, LocalDate to);
+
+    /** The customer's weighings of the crop missing a price from one day to another, both included (BR-04). */
+    @Query("""
+            select w from Weighing w
+            where w.organisationId = :organisationId and w.cropId = :cropId and w.customerId = :customerId
+              and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
+              and w.weighedOn between :from and :to
+            """)
+    List<Weighing> findMissingPriceOfCropAndCustomerBetween(
+            UUID organisationId, UUID cropId, UUID customerId, LocalDate from, LocalDate to);
 }

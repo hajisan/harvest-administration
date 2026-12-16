@@ -16,12 +16,15 @@ import {
   missingTitle,
   weighingsCount,
 } from './missingPriceText'
+import type { CustomerPricesApi } from './customerPricesApi'
 import type { PricesApi } from './pricesApi'
 import { ResolvePrice } from './ResolvePrice'
 
 interface Props {
   weighingsApi: WeighingsApi
   pricesApi: PricesApi
+  /** Replaced in tests. */
+  customerPricesApi?: CustomerPricesApi
   cropsApi: CropsApi
   customersApi: CustomersApi
   current: Day
@@ -52,6 +55,7 @@ interface Loaded {
 export function MissingPrices({
   weighingsApi,
   pricesApi,
+  customerPricesApi,
   cropsApi,
   customersApi,
   current,
@@ -205,6 +209,7 @@ export function MissingPrices({
           anchor={anchor}
           isPhone={isPhone}
           pricesApi={pricesApi}
+          customerPricesApi={customerPricesApi}
           weighingsApi={weighingsApi}
           onResolved={() => {
             reload()

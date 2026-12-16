@@ -9,7 +9,18 @@ import {
   type CropsApi,
 } from '../crops/cropsApi'
 import { byCropLabel, cropInSentence, cropLabel } from '../crops/cropText'
-import { customersApi as defaultCustomersApi, type CustomersApi } from '../customers/customersApi'
+import {
+  customersApi as defaultCustomersApi,
+  type Customer,
+  type CustomersApi,
+} from '../customers/customersApi'
+import { CustomerPrices } from '../prices/CustomerPrices'
+import { ownPricesNote } from '../prices/customerPriceText'
+import {
+  customerPricesApi as defaultCustomerPricesApi,
+  type CustomerPrice,
+  type CustomerPricesApi,
+} from '../prices/customerPricesApi'
 import { failureText } from '../prices/failureText'
 import { MissingPrices } from '../prices/MissingPrices'
 import { NewPriceForm } from '../prices/NewPriceForm'
@@ -33,21 +44,24 @@ interface Props {
   api?: PricesApi
   cropsApi?: CropsApi
   customersApi?: CustomersApi
+  customerPricesApi?: CustomerPricesApi
   weighingsApi?: WeighingsApi
   /** Today as an ISO date. Replaced in tests, so they do not depend on today's date. */
   today?: string
 }
 
 /**
- * The price list (US-PR-01): one default price per kg for every customer, in periods. Gardeners and
- * administrators see it, only administrators set, correct and delete prices. The API enforces the
- * same rule. The crops are listed on the left by category, the chosen crop's prices on the right.
- * Administrators also see the weighings missing a price here and set their price (US-VE-03).
+ * The price list (US-PR-01): one default price per kg for every customer, in periods, and the
+ * customers' own prices (US-PR-03). Gardeners and administrators see it, only administrators set,
+ * correct and delete prices. The API enforces the same rule. The crops are listed on the left by
+ * category, the chosen crop's prices on the right. Administrators also see the weighings missing a
+ * price here and set their price (US-VE-03).
  */
 export function PricesPage({
   api = defaultPricesApi,
   cropsApi = defaultCropsApi,
   customersApi = defaultCustomersApi,
+  customerPricesApi = defaultCustomerPricesApi,
   weighingsApi = defaultWeighingsApi,
   today,
 }: Props) {
@@ -59,32 +73,58 @@ export function PricesPage({
   const [crops, setCrops] = useState<Crop[] | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [prices, setPrices] = useState<CropPrice[] | null>(null)
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [customerPrices, setCustomerPrices] = useState<CustomerPrice[] | null>(null)
   const [loadFailure, setLoadFailure] = useState<CommonFailure | null>(null)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pricesChanged, setPricesChanged] = useState(0)
 
   const loadPrices = useCallback(async () => {
-    const result = await api.list()
-    if (result.ok) {
+    const [result, customerResult] = await Promise.all([api.list(), customerPricesApi.list()])
+    if (result.ok && customerResult.ok) {
       setPrices(result.value)
+      setCustomerPrices(customerResult.value)
       setLoadFailure(null)
-    } else if (result.reason === 'session-ended') sessionEnded('session-ended')
-    else setLoadFailure(result.reason)
-  }, [api, sessionEnded])
+      return
+    }
+    const reason = !result.ok ? result.reason : !customerResult.ok ? customerResult.reason : null
+    if (reason === 'session-ended') sessionEnded('session-ended')
+    else if (reason) setLoadFailure(reason)
+  }, [api, customerPricesApi, sessionEnded])
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([cropsApi.listCrops(false), cropsApi.listCategories(), api.list()]).then(
-      ([cropsResult, categoriesResult, pricesResult]) => {
+    Promise.all([
+      cropsApi.listCrops(false),
+      cropsApi.listCategories(),
+      api.list(),
+      customersApi.list(),
+      customerPricesApi.list(),
+    ]).then(
+      ([cropsResult, categoriesResult, pricesResult, customersResult, customerPricesResult]) => {
         if (cancelled) return
-        if (cropsResult.ok && categoriesResult.ok && pricesResult.ok) {
+        if (
+          cropsResult.ok &&
+          categoriesResult.ok &&
+          pricesResult.ok &&
+          customersResult.ok &&
+          customerPricesResult.ok
+        ) {
           setCrops([...cropsResult.value].sort(byCropLabel))
           setCategories(categoriesResult.value)
           setPrices(pricesResult.value)
+          setCustomers(customersResult.value)
+          setCustomerPrices(customerPricesResult.value)
           return
         }
-        const failed = [cropsResult, categoriesResult, pricesResult].find((result) => !result.ok)
+        const failed = [
+          cropsResult,
+          categoriesResult,
+          pricesResult,
+          customersResult,
+          customerPricesResult,
+        ].find((result) => !result.ok)
         const reason = failed && !failed.ok ? failed.reason : null
         if (reason === 'session-ended') sessionEnded('session-ended')
         // The lists never answer 409, so a name conflict cannot occur here.
@@ -94,7 +134,7 @@ export function PricesPage({
     return () => {
       cancelled = true
     }
-  }, [api, cropsApi, sessionEnded])
+  }, [api, cropsApi, customersApi, customerPricesApi, sessionEnded])
 
   const pricesByCrop = useMemo(() => {
     const byCrop = new Map<string, CropPrice[]>()
@@ -103,6 +143,27 @@ export function PricesPage({
     }
     return byCrop
   }, [prices])
+
+  const customerPricesByCrop = useMemo(() => {
+    const byCrop = new Map<string, CustomerPrice[]>()
+    for (const price of customerPrices ?? []) {
+      byCrop.set(price.cropId, [...(byCrop.get(price.cropId) ?? []), price])
+    }
+    return byCrop
+  }, [customerPrices])
+
+  /** The names of the customers with their own price for the crop today, in the customer list's order. */
+  function ownPricesToday(cropId: string): string[] {
+    const ofCrop = customerPricesByCrop.get(cropId) ?? []
+    return customers
+      .filter((customer) =>
+        priceOn(
+          ofCrop.filter((price) => price.customerId === customer.id),
+          day,
+        ),
+      )
+      .map((customer) => customer.name)
+  }
 
   const groups = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('da')
@@ -145,6 +206,7 @@ export function PricesPage({
           <MissingPrices
             weighingsApi={weighingsApi}
             pricesApi={api}
+            customerPricesApi={customerPricesApi}
             cropsApi={cropsApi}
             customersApi={customersApi}
             current={current}
@@ -165,7 +227,7 @@ export function PricesPage({
         )}
       </div>
 
-      {crops && crops.length > 0 && prices && (
+      {crops && crops.length > 0 && prices && customerPrices && (
         <ListDetail
           listLabel="Afgrøder"
           listTop={
@@ -185,11 +247,13 @@ export function PricesPage({
                 <ListGroup key={category.id} label={category.name} count={inGroup.length} />,
                 ...inGroup.map((crop) => {
                   const now = priceOn(pricesByCrop.get(crop.id) ?? [], day)
+                  const note = ownPricesNote(ownPricesToday(crop.id))
+                  const weeks = now ? weeksLabel(now) : 'Ingen pris'
                   return (
                     <ListRow
                       key={crop.id}
                       title={cropLabel(crop)}
-                      sub={now ? weeksLabel(now) : 'Ingen pris'}
+                      sub={note ? `${weeks}, ${note}` : weeks}
                       end={now ? priceLabel(now.pricePerKg) : '–'}
                       selected={crop.id === selectedId}
                       onSelect={() => setSelectedId(crop.id)}
@@ -204,6 +268,9 @@ export function PricesPage({
               <CropPrices
                 crop={selected}
                 prices={pricesByCrop.get(selected.id) ?? []}
+                customers={customers}
+                customerPrices={customerPricesByCrop.get(selected.id) ?? []}
+                customerPricesApi={customerPricesApi}
                 day={day}
                 current={current}
                 canEdit={canEdit}
@@ -225,6 +292,9 @@ export function PricesPage({
 interface CropPricesProps {
   crop: Crop
   prices: CropPrice[]
+  customers: Customer[]
+  customerPrices: CustomerPrice[]
+  customerPricesApi: CustomerPricesApi
   day: string
   current: Day
   canEdit: boolean
@@ -233,10 +303,16 @@ interface CropPricesProps {
   onSessionEnded(): void
 }
 
-/** The chosen crop: a new price for administrators, and its periods with the newest first. */
+/**
+ * The chosen crop: a new price for every customer for administrators, its periods with the newest
+ * first, and the customers' own prices.
+ */
 function CropPrices({
   crop,
   prices,
+  customers,
+  customerPrices,
+  customerPricesApi,
   day,
   current,
   canEdit,
@@ -254,9 +330,18 @@ function CropPrices({
       {canEdit && (
         <NewPriceForm
           key={crop.id}
-          cropId={crop.id}
+          label="Ny pris"
+          title="Ny pris for alle kunder"
+          help={
+            <>
+              Prisen gælder fra mandag i ugen, til næste pris begynder. Prisen før slutter dagen
+              før. Ugenumre efter ISO 8601.
+            </>
+          }
           initialYear={current.year}
-          save={api.create}
+          save={({ fromYear, fromWeek, pricePerKg }) =>
+            api.create({ cropId: crop.id, fromYear, fromWeek, pricePerKg })
+          }
           onSaved={(price) =>
             onChanged(
               `Prisen for ${name} er gemt: ${priceLabel(price.pricePerKg)} ${fromWeekInSentence(price, current)}`,
@@ -268,7 +353,9 @@ function CropPrices({
       <h3 className="title-3">Prisperioder</h3>
       {prices.length === 0 ? (
         <p className="app-muted">
-          Afgrøden har ingen pris endnu. Vejninger får ingen pris, før der er sat en.
+          {customerPrices.length === 0
+            ? 'Afgrøden har ingen pris endnu. Vejninger får ingen pris, før der er sat en.'
+            : 'Afgrøden har ingen pris for alle kunder. Kunder uden egen pris får ingen pris, før der er sat en.'}
         </p>
       ) : (
         <ul className="app-periods">
@@ -288,6 +375,19 @@ function CropPrices({
           ))}
         </ul>
       )}
+      <CustomerPrices
+        key={crop.id}
+        crop={crop}
+        cropName={name}
+        customers={customers}
+        prices={customerPrices}
+        day={day}
+        current={current}
+        canEdit={canEdit}
+        api={customerPricesApi}
+        onChanged={onChanged}
+        onSessionEnded={onSessionEnded}
+      />
     </section>
   )
 }

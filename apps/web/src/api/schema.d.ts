@@ -275,6 +275,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer prices in the user's organisation, the oldest first per crop and customer */
+        get: operations["listCustomerPrices"];
+        put?: never;
+        /**
+         * Give a customer its own price from Monday of an ISO week
+         * @description Without toYear and toWeek the price is valid until the customer's next price for the crop starts. With them it ends on Sunday of that week, and the default price applies again. The customer's price valid on that Monday ends the day before.
+         */
+        post: operations["createCustomerPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One customer price */
+        get: operations["getCustomerPrice"];
+        /**
+         * Correct the price of a customer price period
+         * @description The period stays the same.
+         */
+        put: operations["changeCustomerPrice"];
+        post?: never;
+        /**
+         * Delete a customer price
+         * @description The customer's price before it, if it ended the day before, takes over the deleted period. Otherwise the default price applies.
+         */
+        delete: operations["deleteCustomerPrice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers": {
         parameters: {
             query?: never;
@@ -1153,6 +1199,84 @@ export interface components {
             mustChangePassword: boolean;
             name: string;
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
+        };
+        CustomerPriceRequest: {
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the price starts in, on its Monday. Week 53 only in years that have it.
+             * @example 20
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week the price starts in.
+             * @example 2026
+             */
+            fromYear: number;
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 90
+             */
+            pricePerKg: number;
+            /**
+             * Format: int32
+             * @description The last ISO 8601 week, up to and including its Sunday. After it the default price applies.
+             * @example 30
+             */
+            toWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the last week. Give it with toWeek, or leave both out to keep the price until the customer's next price starts.
+             * @example 2026
+             */
+            toYear?: number;
+        };
+        CustomerPriceResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validFrom.
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validFrom's week.
+             */
+            fromYear: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Kroner per kg.
+             * @example 90
+             */
+            pricePerKg: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validTo.
+             */
+            toWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validTo's week.
+             */
+            toYear?: number;
+            /**
+             * Format: date
+             * @description First day the price is valid.
+             */
+            validFrom: string;
+            /**
+             * Format: date
+             * @description Last day the price is valid. Missing when it is valid until a new price starts.
+             */
+            validTo?: string;
         };
         CustomerRequest: {
             /** @description Gets a monthly statement to invoice from. */
@@ -2736,6 +2860,233 @@ export interface operations {
                 content?: never;
             };
             /** @description No such crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listCustomerPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, or a user without a role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPriceResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, a week does not exist in its year, only one of toYear and toWeek is given, or the last week is before the first. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop or customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer already has a price for the crop in the period, or the customer is archived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, or a user without a role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPriceResponse"];
+                };
+            };
+            /** @description The price is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer price in the organisation. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -12,6 +12,8 @@ interface Props {
   price: CropPrice
   /** The crop inside a sentence, for the confirmations: "spinat". */
   cropName: string
+  /** The customer of a customer price (US-PR-03), named in buttons and confirmations. */
+  customerName?: string
   /** Today, so the dates only carry a year that is not the current one. */
   current: Day
   /** Whether the price is valid today. */
@@ -26,10 +28,14 @@ interface Props {
 
 type Mode = 'view' | 'edit' | 'confirm-delete'
 
-/** One period of a crop's default price, with correct and delete for administrators. */
+/**
+ * One period of a crop's price for every customer, or of one customer's own price, with correct and
+ * delete for administrators.
+ */
 export function PricePeriod({
   price,
   cropName,
+  customerName,
   current,
   validToday,
   canEdit,
@@ -43,7 +49,10 @@ export function PricePeriod({
   const [failure, setFailure] = useState<PricesFailure | 'price-invalid' | null>(null)
   const [busy, setBusy] = useState(false)
   const weeks = weeksLabel(price)
-  const weeksInSentence = weeks.charAt(0).toLowerCase() + weeks.slice(1)
+  const weeksOnly = weeks.charAt(0).toLowerCase() + weeks.slice(1)
+  // "for Restaurant B fra uge 20" for a customer price, so its buttons differ from the shared one's.
+  const weeksInSentence = customerName ? `for ${customerName} ${weeksOnly}` : weeksOnly
+  const subject = customerName ? `${cropName} til ${customerName}` : cropName
 
   function handle<T>(result: PricesResult<T>, message: string) {
     if (result.ok) {
@@ -64,10 +73,7 @@ export function PricePeriod({
     setFailure(null)
     const result = await changePrice(pricePerKg)
     setBusy(false)
-    handle(
-      result,
-      `Prisen for ${cropName} ${weeksInSentence} er rettet til ${priceLabel(pricePerKg)}`,
-    )
+    handle(result, `Prisen for ${subject} ${weeksOnly} er rettet til ${priceLabel(pricePerKg)}`)
   }
 
   async function handleDelete() {
@@ -75,7 +81,7 @@ export function PricePeriod({
     setFailure(null)
     const result = await remove()
     setBusy(false)
-    handle(result, `Prisen for ${cropName} ${weeksInSentence} er slettet`)
+    handle(result, `Prisen for ${subject} ${weeksOnly} er slettet`)
   }
 
   function changeMode(next: Mode) {
