@@ -29,4 +29,14 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Query("select count(u) > 0 from AppUser u join u.roles r"
             + " where u.organisationId = :organisationId and u.active = true and r = :role")
     boolean existsActiveWithRole(UUID organisationId, Role role);
+
+    /**
+     * Whether the organisation has another user than the given one who can act as an
+     * administrator: active, with {@code ADMIN}, and with their own password. A user with a
+     * temporary password has no roles until they have chosen one (US-AU-03).
+     */
+    @Query("select count(u) > 0 from AppUser u join u.roles r"
+            + " where u.organisationId = :organisationId and u.id <> :userId and u.active = true"
+            + " and u.mustChangePassword = false and r = dk.harvestadmin.auth.Role.ADMIN")
+    boolean existsOtherAdminWhoCanAct(UUID organisationId, UUID userId);
 }

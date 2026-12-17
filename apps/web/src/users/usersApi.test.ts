@@ -67,6 +67,42 @@ describe('usersApi', () => {
     })
   })
 
+  it('#91 AC4: maps the last administrator 409 on a role change to last admin', async () => {
+    const { api } = usersApiAnswering(
+      Response.json(
+        { detail: 'The organisation must keep at least one active administrator' },
+        { status: 409 },
+      ),
+    )
+
+    expect(await api.changeRoles(user.id, ['GARDENER'])).toEqual({
+      ok: false,
+      reason: 'last-admin',
+    })
+  })
+
+  it('#91 AC4: maps the last administrator 409 on deactivation to last admin', async () => {
+    const { api } = usersApiAnswering(
+      Response.json(
+        { detail: 'The organisation must keep at least one active administrator' },
+        { status: 409 },
+      ),
+    )
+
+    expect(await api.changeActive(user.id, false)).toEqual({ ok: false, reason: 'last-admin' })
+  })
+
+  it('maps 409 on deactivating oneself to own admin access', async () => {
+    const { api } = usersApiAnswering(
+      Response.json({ detail: 'You cannot deactivate yourself' }, { status: 409 }),
+    )
+
+    expect(await api.changeActive(user.id, false)).toEqual({
+      ok: false,
+      reason: 'own-admin-access',
+    })
+  })
+
   it('AC5: puts the active flag on the user', async () => {
     const { api, fetch } = usersApiAnswering(Response.json({ ...user, active: false }))
 

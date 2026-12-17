@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,16 +19,21 @@ import dk.harvestadmin.auth.UserSessions;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.customers.CustomerService;
+import dk.harvestadmin.organisation.OrganisationService;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Business rules of user administration (US-AU-02, US-AU-03, US-MD-02 AC4), without Spring or a database. */
+/**
+ * Business rules of user administration (US-AU-02, US-AU-03, US-MD-02 AC4, #91), without Spring or
+ * a database.
+ */
 class UserServiceTests {
 
     private static final UUID ORGANISATION = UUID.randomUUID();
@@ -36,7 +42,9 @@ class UserServiceTests {
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final UserSessions sessions = mock(UserSessions.class);
     private final CustomerService customers = mock(CustomerService.class);
-    private final UserService administration = new UserService(users, passwordEncoder, sessions, customers);
+    private final OrganisationService organisations = mock(OrganisationService.class);
+    private final UserService administration =
+            new UserService(users, passwordEncoder, sessions, customers, organisations);
 
     private AuthenticatedUser admin;
 
@@ -266,6 +274,99 @@ class UserServiceTests {
         administration.changeRoles(admin, kitchen.getId(), Set.of(Role.KITCHEN, Role.GARDENER));
 
         assertThat(kitchen.getCustomerId()).isEqualTo(restaurantA);
+    }
+
+    /** #91 AC1. */
+    @Test
+    void deactivatingTheLastActiveAdministratorIsRefused() {
+        AppUser lastAdmin = existingUser(Role.ADMIN);
+
+        assertThatThrownBy(() -> administration.changeActive(admin, lastAdmin.getId(), false))
+                .isInstanceOf(LastActiveAdminException.class)
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("The organisation must keep at least one active administrator");
+        assertThat(lastAdmin.isActive()).isTrue();
+        verify(sessions, never()).endAllSessionsOf(any());
+    }
+
+    /** #91 AC1. */
+    @Test
+    void removingAdminFromTheLastActiveAdministratorIsRefused() {
+        AppUser lastAdmin = existingUser(Role.ADMIN, Role.GARDENER);
+
+        assertThatThrownBy(() -> administration.changeRoles(admin, lastAdmin.getId(), Set.of(Role.GARDENER)))
+                .isInstanceOf(LastActiveAdminException.class);
+        assertThat(lastAdmin.getRoles()).containsExactlyInAnyOrder(Role.ADMIN, Role.GARDENER);
+        verify(sessions, never()).endAllSessionsOf(any());
+    }
+
+    /** #91 AC1. */
+    @Test
+    void administratorCanBeDeactivatedWhenAnotherActiveAdministratorRemains() {
+        AppUser otherAdmin = existingUser(Role.ADMIN);
+        when(users.existsOtherAdminWhoCanAct(ORGANISATION, otherAdmin.getId())).thenReturn(true);
+
+        administration.changeActive(admin, otherAdmin.getId(), false);
+
+        assertThat(otherAdmin.isActive()).isFalse();
+    }
+
+    /** #91 AC1. */
+    @Test
+    void adminRoleCanBeRemovedWhenAnotherActiveAdministratorRemains() {
+        AppUser otherAdmin = existingUser(Role.ADMIN);
+        when(users.existsOtherAdminWhoCanAct(ORGANISATION, otherAdmin.getId())).thenReturn(true);
+
+        administration.changeRoles(admin, otherAdmin.getId(), Set.of(Role.GARDENER));
+
+        assertThat(otherAdmin.getRoles()).containsExactly(Role.GARDENER);
+    }
+
+    /** #91: an administrator with a temporary password cannot act yet, so losing them leaves the others. */
+    @Test
+    void administratorWithTemporaryPasswordCanBeDeactivatedWithoutAnotherAdministrator() {
+        AppUser newAdmin = existingUser(Role.ADMIN);
+        newAdmin.resetPassword("{test}temporary");
+
+        administration.changeActive(admin, newAdmin.getId(), false);
+
+        assertThat(newAdmin.isActive()).isFalse();
+    }
+
+    /** #91 AC3: the check reads the state after the lock, so a change committed meanwhile is seen. */
+    @Test
+    void locksTheOrganisationBeforeCheckingForAnotherAdministrator() {
+        AppUser otherAdmin = existingUser(Role.ADMIN);
+        when(users.existsOtherAdminWhoCanAct(ORGANISATION, otherAdmin.getId())).thenReturn(true);
+
+        administration.changeActive(admin, otherAdmin.getId(), false);
+
+        InOrder order = inOrder(organisations, users);
+        order.verify(organisations).lockForUserChanges(admin);
+        order.verify(users).findByIdAndOrganisationId(otherAdmin.getId(), ORGANISATION);
+        order.verify(users).existsOtherAdminWhoCanAct(ORGANISATION, otherAdmin.getId());
+    }
+
+    /** #91: removing the admin role takes the same lock as deactivation. */
+    @Test
+    void removingAdminRoleLocksTheOrganisation() {
+        AppUser otherAdmin = existingUser(Role.ADMIN);
+        when(users.existsOtherAdminWhoCanAct(ORGANISATION, otherAdmin.getId())).thenReturn(true);
+
+        administration.changeRoles(admin, otherAdmin.getId(), Set.of(Role.GARDENER));
+
+        verify(organisations).lockForUserChanges(admin);
+    }
+
+    /** #91: reactivating or keeping the admin role cannot leave the organisation without one. */
+    @Test
+    void changesThatKeepAdministratorsDoNotLock() {
+        AppUser otherAdmin = existingUser(Role.ADMIN);
+
+        administration.changeRoles(admin, otherAdmin.getId(), Set.of(Role.ADMIN, Role.GARDENER));
+        administration.changeActive(admin, otherAdmin.getId(), true);
+
+        verify(organisations, never()).lockForUserChanges(any());
     }
 
     private AppUser existingUser(Role... roles) {

@@ -75,7 +75,8 @@ class UserController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "An administrator cannot remove their own admin role.",
+            description = "An administrator cannot remove their own admin role, and the organisation must keep"
+                    + " at least one active administrator with their own password.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     UserResponse changeRoles(
             @AuthenticationPrincipal AuthenticatedUser admin,
@@ -93,7 +94,8 @@ class UserController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "An administrator cannot deactivate themselves.",
+            description = "An administrator cannot deactivate themselves, and the organisation must keep"
+                    + " at least one active administrator with their own password.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     UserResponse changeActive(
             @AuthenticationPrincipal AuthenticatedUser admin,

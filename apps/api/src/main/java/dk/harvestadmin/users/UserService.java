@@ -6,6 +6,7 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.UserSessions;
 import dk.harvestadmin.customers.CustomerService;
+import dk.harvestadmin.organisation.OrganisationService;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Deactivating a user, changing their roles or resetting their password ends the user's
  * sessions, because the session holds the roles and status from login, and a forgotten password
  * may mean a lost device. The user is logged out on their next request.
+ *
+ * <p>The organisation always keeps at least one administrator who can act (#91). Deactivating a
+ * user or removing their {@code ADMIN} role locks the organisation first and checks the rule after
+ * the lock, so two administrators who remove each other at the same moment cannot both succeed.
  */
 @Service
 @PreAuthorize("hasRole('ADMIN')")
@@ -34,16 +39,19 @@ class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserSessions sessions;
     private final CustomerService customers;
+    private final OrganisationService organisations;
 
     UserService(
             AppUserRepository users,
             PasswordEncoder passwordEncoder,
             UserSessions sessions,
-            CustomerService customers) {
+            CustomerService customers,
+            OrganisationService organisations) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
         this.customers = customers;
+        this.organisations = organisations;
     }
 
     @Transactional(readOnly = true)
@@ -74,7 +82,9 @@ class UserService {
         if (admin.id().equals(userId) && !roles.contains(Role.ADMIN)) {
             throw new OwnAdminAccessException("You cannot remove your own admin role");
         }
-        AppUser user = findInOrganisation(admin, userId);
+        AppUser user = roles.contains(Role.ADMIN)
+                ? findInOrganisation(admin, userId)
+                : findLockedKeepingAnAdmin(admin, userId);
         if (!user.getRoles().equals(roles)) {
             user.changeRoles(roles);
             sessions.endAllSessionsOf(userId);
@@ -88,7 +98,7 @@ class UserService {
         if (admin.id().equals(userId) && !active) {
             throw new OwnAdminAccessException("You cannot deactivate yourself");
         }
-        AppUser user = findInOrganisation(admin, userId);
+        AppUser user = active ? findInOrganisation(admin, userId) : findLockedKeepingAnAdmin(admin, userId);
         if (active) {
             user.reactivate();
         } else {
@@ -125,6 +135,22 @@ class UserService {
             customers.requireChoosable(admin, customerId);
         }
         user.linkToCustomer(customerId);
+        return user;
+    }
+
+    /**
+     * Finds a user who is about to lose administrator access, under the organisation's lock. The
+     * user is read after the lock, so a change another administrator just committed is seen.
+     *
+     * @throws LastActiveAdminException if the user is the organisation's last administrator who
+     *     can act
+     */
+    private AppUser findLockedKeepingAnAdmin(AuthenticatedUser admin, UUID userId) {
+        organisations.lockForUserChanges(admin);
+        AppUser user = findInOrganisation(admin, userId);
+        if (user.canActAsAdmin() && !users.existsOtherAdminWhoCanAct(admin.organisationId(), userId)) {
+            throw new LastActiveAdminException();
+        }
         return user;
     }
 
