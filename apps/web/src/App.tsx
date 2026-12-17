@@ -19,6 +19,7 @@ import { HarvestPlanPage } from './pages/HarvestPlanPage'
 import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
 import { OverviewPage } from './pages/OverviewPage'
+import { MonthlyStatementPage } from './pages/MonthlyStatementPage'
 import { PricesPage } from './pages/PricesPage'
 import { NoRolePage } from './pages/StartPages'
 import { TodaysHarvestPage } from './pages/TodaysHarvestPage'
@@ -39,6 +40,7 @@ import type { WeighingsApi } from './weighing/weighingsApi'
 import type { OrdersApi } from './orders/ordersApi'
 import type { TodaysHarvestApi } from './todaysharvest/todaysHarvestApi'
 import type { OverviewApi } from './overview/overviewApi'
+import type { StatementsApi } from './statements/statementsApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -69,8 +71,9 @@ interface Props {
   /** Today on the device as an ISO date on Dagens høst. */
   todaysHarvestToday?: string
   overviewApi?: OverviewApi
-  /** Today as an ISO date on Overblik. */
+  /** Today as an ISO date on Overblik and Månedsopgørelse. */
   overviewToday?: string
+  statementsApi?: StatementsApi
 }
 
 export default function App({
@@ -95,6 +98,7 @@ export default function App({
   todaysHarvestToday,
   overviewApi,
   overviewToday,
+  statementsApi,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -168,6 +172,19 @@ export default function App({
                   cropsApi={cropsApi}
                   customersApi={customersApi}
                   organisationApi={organisationApi}
+                  today={overviewToday}
+                />,
+              )}
+              {page(
+                paths.monthlyStatement,
+                <MonthlyStatementPage
+                  api={statementsApi}
+                  overviewApi={overviewApi}
+                  weighingsApi={weighingsApi}
+                  pricesApi={pricesApi}
+                  customerPricesApi={customerPricesApi}
+                  cropsApi={cropsApi}
+                  customersApi={customersApi}
                   today={overviewToday}
                 />,
               )}

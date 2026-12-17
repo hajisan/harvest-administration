@@ -113,6 +113,43 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
         UUID getCropId();
     }
 
+    /**
+     * One customer's weighings from one day to another, both included, added up per crop, price
+     * status and price per kg (US-MO-01), by the same rules as {@link #totalsPerCustomerBetween}:
+     * each amount is rounded to øre before the sum (BR-06), so the lines add up to the customer's
+     * total exactly.
+     */
+    @Query(
+            value = """
+                    select crop_id as "cropId",
+                           price_status as "priceStatus",
+                           price_per_kg as "pricePerKg",
+                           count(*) as "weighings",
+                           sum(net_grams) as "netGrams",
+                           coalesce(sum(round(price_per_kg * net_grams / 1000, 2)), 0) as "amount"
+                    from weighing
+                    where organisation_id = :organisationId and customer_id = :customerId
+                      and weighed_on between :from and :to and deleted_at is null
+                    group by crop_id, price_status, price_per_kg
+                    """,
+            nativeQuery = true)
+    List<StatementLineRow> statementLinesBetween(UUID organisationId, UUID customerId, LocalDate from, LocalDate to);
+
+    /** A row of {@link #statementLinesBetween}. */
+    interface StatementLineRow {
+        UUID getCropId();
+
+        String getPriceStatus();
+
+        BigDecimal getPricePerKg();
+
+        long getWeighings();
+
+        long getNetGrams();
+
+        BigDecimal getAmount();
+    }
+
     /** The weighings made against the order lines, the oldest first (ADR-0005). */
     @Query("""
             select w from Weighing w

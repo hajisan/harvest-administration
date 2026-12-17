@@ -128,6 +128,15 @@ export function monthLabel(year: number, month: number, current: Day = today()):
 }
 
 /**
+ * "November 2026" next to the arrows on Månedsopgørelse, and "november 2026" in its title: a
+ * document always has the year (docs/design/ui-text.md).
+ */
+export function statementMonthLabel(year: number, month: number, capitalised = true): string {
+  const text = `${MONTH_NAMES[month - 1]} ${year}`
+  return capitalised ? capitalise(text) : text
+}
+
+/**
  * A period that is still running, up to and including today: "December, til og med 15. dec.",
  * "Uge 51, til og med 15. dec.", "2026, til og med 15. dec.".
  */

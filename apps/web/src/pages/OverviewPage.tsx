@@ -20,6 +20,7 @@ import {
   type OrganisationApi,
 } from '../organisation/organisationApi'
 import { CropTotalsTable } from '../overview/CropTotalsTable'
+import { OverviewTabs } from '../overview/OverviewTabs'
 import {
   overviewApi as defaultOverviewApi,
   type CropTotals,
@@ -226,6 +227,7 @@ export function OverviewPage({
     <main className="app-page">
       <PageHeader title="Overblik" />
       <OrganicCertNumber number={certNumber} className="app-pagehead-cert" />
+      <OverviewTabs />
       <div className="app-page-body app-overview">
         <div className="app-overview-bar">
           <SegmentedControl label="Periode" segments={segments} value={kind} onChange={choose} />

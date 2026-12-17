@@ -930,6 +930,52 @@
         "required" : [ "customerId", "id", "netGrams", "weighedOn" ],
         "type" : "object"
       },
+      "MonthlyStatementResponse" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "from" : {
+            "description" : "The month's first day.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "One line per crop and price. Weighings marked free and weighings missing a price are lines of their own. Not sorted by name: the crop's name and category come from the crops.",
+            "items" : {
+              "$ref" : "#/components/schemas/StatementLineResponse"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "example" : "2026-03",
+            "type" : "string"
+          },
+          "organicCertNumber" : {
+            "description" : "The farm's organic certification number. Missing until the administrator enters one.",
+            "type" : "string"
+          },
+          "organisationName" : {
+            "description" : "The farm's name for the statement's head.",
+            "type" : "string"
+          },
+          "to" : {
+            "description" : "The month's last day.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/StatementTotalResponse",
+            "description" : "The lines added up."
+          }
+        },
+        "required" : [ "customerId", "customerName", "from", "lines", "month", "organisationName", "to", "total" ],
+        "type" : "object"
+      },
       "OrderCellRequest" : {
         "properties" : {
           "customerId" : {
@@ -1355,6 +1401,74 @@
           }
         },
         "required" : [ "endsOn", "fromWeek", "id", "name", "spansNewYear", "startsOn", "toWeek", "year" ],
+        "type" : "object"
+      },
+      "StatementLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The weighings' amounts in kr., each rounded to øre before they are added up. 0 for weighings marked free or missing a price.",
+            "example" : 3480.0,
+            "type" : "number"
+          },
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 29000,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pricePerKg" : {
+            "description" : "The price copied onto the weighings. Missing for weighings marked free or missing a price.",
+            "example" : 120.0,
+            "type" : "number"
+          },
+          "priceStatus" : {
+            "enum" : [ "PRICED", "MISSING", "FREE" ],
+            "type" : "string"
+          },
+          "weighings" : {
+            "example" : 4,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "cropId", "netGrams", "priceStatus", "weighings" ],
+        "type" : "object"
+      },
+      "StatementTotalResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The lines' amounts added up.",
+            "example" : 9299.5,
+            "type" : "number"
+          },
+          "missingPriceGrams" : {
+            "description" : "Net grams of the weighings missing a price.",
+            "example" : 3500,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "missingPriceWeighings" : {
+            "description" : "Weighings missing a price.",
+            "example" : 1,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "netGrams" : {
+            "description" : "Net grams of every line.",
+            "example" : 89500,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "weighings" : {
+            "example" : 12,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "missingPriceGrams", "missingPriceWeighings", "netGrams", "weighings" ],
         "type" : "object"
       },
       "ToWeighLineResponse" : {
@@ -3597,6 +3711,80 @@
         },
         "summary" : "Set a crop's status, quantity and note on a week's harvest plan",
         "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/monthly-statements" : {
+      "get" : {
+        "description" : "One line per crop and price with net weight, price per kg and amount, and the total. Each weighing counts in the month of its date, and each weighing's amount is rounded to øre before the amounts are added up, so the lines add up to the total.",
+        "operationId" : "statement",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The month, e.g. 2026-03.",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "example" : "2026-03",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MonthlyStatementResponse"
+                }
+              }
+            },
+            "description" : "The statement."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The customer or the month is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The customer is not invoiced and has no monthly statement."
+          }
+        },
+        "summary" : "A customer's monthly statement as it stands now",
+        "tags" : [ "Monthly statements" ]
       }
     },
     "/api/v1/orders/items/{itemId}/days/{day}" : {

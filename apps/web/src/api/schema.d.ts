@@ -495,6 +495,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monthly-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A customer's monthly statement as it stands now
+         * @description One line per crop and price with net weight, price per kg and amount, and the total. Each weighing counts in the month of its date, and each weighing's amount is rounded to øre before the amounts are added up, so the lines add up to the total.
+         */
+        get: operations["statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/items/{itemId}/days/{day}": {
         parameters: {
             query?: never;
@@ -1520,6 +1540,31 @@ export interface components {
             /** Format: date */
             weighedOn: string;
         };
+        MonthlyStatementResponse: {
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            /**
+             * Format: date
+             * @description The month's first day.
+             */
+            from: string;
+            /** @description One line per crop and price. Weighings marked free and weighings missing a price are lines of their own. Not sorted by name: the crop's name and category come from the crops. */
+            lines: components["schemas"]["StatementLineResponse"][];
+            /** @example 2026-03 */
+            month: string;
+            /** @description The farm's organic certification number. Missing until the administrator enters one. */
+            organicCertNumber?: string;
+            /** @description The farm's name for the statement's head. */
+            organisationName: string;
+            /**
+             * Format: date
+             * @description The month's last day.
+             */
+            to: string;
+            /** @description The lines added up. */
+            total: components["schemas"]["StatementTotalResponse"];
+        };
         OrderCellRequest: {
             /**
              * Format: uuid
@@ -1762,6 +1807,62 @@ export interface components {
              * @description Year the season starts in. The dates are for this season.
              */
             year: number;
+        };
+        StatementLineResponse: {
+            /**
+             * @description The weighings' amounts in kr., each rounded to øre before they are added up. 0 for weighings marked free or missing a price.
+             * @example 3480
+             */
+            amount: number;
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: int64
+             * @example 29000
+             */
+            netGrams: number;
+            /**
+             * @description The price copied onto the weighings. Missing for weighings marked free or missing a price.
+             * @example 120
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            priceStatus: "PRICED" | "MISSING" | "FREE";
+            /**
+             * Format: int32
+             * @example 4
+             */
+            weighings: number;
+        };
+        StatementTotalResponse: {
+            /**
+             * @description The lines' amounts added up.
+             * @example 9299.5
+             */
+            amount: number;
+            /**
+             * Format: int64
+             * @description Net grams of the weighings missing a price.
+             * @example 3500
+             */
+            missingPriceGrams: number;
+            /**
+             * Format: int32
+             * @description Weighings missing a price.
+             * @example 1
+             */
+            missingPriceWeighings: number;
+            /**
+             * Format: int64
+             * @description Net grams of every line.
+             * @example 89500
+             */
+            netGrams: number;
+            /**
+             * Format: int32
+             * @example 12
+             */
+            weighings: number;
         };
         ToWeighLineResponse: {
             /** @description Closed by the gardener with less weighed than ordered. */
@@ -3865,6 +3966,71 @@ export interface operations {
                 };
             };
             /** @description The week is closed, or kitchens have ordered the crop. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    statement: {
+        parameters: {
+            query: {
+                customerId: string;
+                /** @description The month, e.g. 2026-03. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyStatementResponse"];
+                };
+            };
+            /** @description The customer or the month is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced and has no monthly statement. */
             409: {
                 headers: {
                     [name: string]: unknown;
