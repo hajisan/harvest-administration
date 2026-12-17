@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.customers.CustomerResponse;
 import dk.harvestadmin.customers.TagColour;
+import dk.harvestadmin.deliveryfees.DeliveryDay;
 import dk.harvestadmin.weighing.PriceStatus;
 import dk.harvestadmin.weighing.StatementLineTotal;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class MonthlyStatementTests {
 
     private static final CustomerResponse RESTAURANT_B =
-            new CustomerResponse(UUID.randomUUID(), "Restaurant B", true, false, TagColour.KOBBER);
+            new CustomerResponse(UUID.randomUUID(), "Restaurant B", true, true, false, TagColour.KOBBER);
     private static final UUID KALE = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID SPINACH = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
@@ -80,8 +82,63 @@ class MonthlyStatementTests {
         assertThat(statement.total()).isEqualTo(MonthlyStatement.Total.NONE);
     }
 
+    /**
+     * US-MO-01 AC7 and US-PR-07: the delivery fee lines count in the total, and the crop lines and
+     * the fee lines add up to it exactly.
+     */
+    @Test
+    void cropLinesAndDeliveryFeeLinesAddUpToTotal() {
+        MonthlyStatement statement = withDays(
+                List.of(priced(KALE, "10.01", 3, 1_665, "16.68"), priced(SPINACH, "12.50", 2, 2_000, "25.00")),
+                List.of(fee("2030-03-04", true, "75.50"), fee("2030-03-11", true, "80.00")));
+
+        BigDecimal sumOfLines = statement.lines().stream()
+                .map(StatementLineTotal::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .add(statement.feeLines().stream().map(DeliveryDay::amount).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertThat(statement.total().amount()).isEqualByComparingTo(sumOfLines).isEqualByComparingTo("197.18");
+        assertThat(statement.total().deliveryFees()).isEqualTo(2);
+        assertThat(statement.total().deliveryFeeAmount()).isEqualByComparingTo("155.50");
+        assertThat(statement.total().netGrams()).isEqualTo(3_665);
+    }
+
+    /** US-PR-07 AC5: the fee is per delivery, one line per delivery day with the fee set. */
+    @Test
+    void feeIsOneLinePerDeliveryDayWithTheFeeSet() {
+        MonthlyStatement statement = withDays(
+                List.of(priced(KALE, "40.00", 1, 1_000, "40.00")),
+                List.of(fee("2030-03-11", true, "80.00"), fee("2030-03-04", false, "80.00"), fee("2030-03-18", true, "80.00")));
+
+        assertThat(statement.deliveryDays())
+                .extracting(DeliveryDay::day)
+                .containsExactly(day("2030-03-04"), day("2030-03-11"), day("2030-03-18"));
+        assertThat(statement.feeLines()).extracting(DeliveryDay::day).containsExactly(day("2030-03-11"), day("2030-03-18"));
+        assertThat(statement.total().amount()).isEqualByComparingTo("200.00");
+    }
+
+    /** A day before the first amount cannot be charged, so it adds nothing. */
+    @Test
+    void dayWithoutAmountIsNotCharged() {
+        MonthlyStatement statement = withDays(List.of(), List.of(new DeliveryDay(day("2030-03-04"), true, null)));
+
+        assertThat(statement.feeLines()).isEmpty();
+        assertThat(statement.total()).isEqualTo(MonthlyStatement.Total.NONE);
+    }
+
     private static MonthlyStatement statement(StatementLineTotal... lines) {
-        return MonthlyStatement.of(RESTAURANT_B, YearMonth.of(2030, 3), "Example Farm", "DK-ØKO-000", List.of(lines));
+        return withDays(List.of(lines), List.of());
+    }
+
+    private static MonthlyStatement withDays(List<StatementLineTotal> lines, List<DeliveryDay> days) {
+        return MonthlyStatement.of(RESTAURANT_B, YearMonth.of(2030, 3), "Example Farm", "DK-ØKO-000", lines, days);
+    }
+
+    private static DeliveryDay fee(String date, boolean set, String amount) {
+        return new DeliveryDay(day(date), set, new BigDecimal(amount));
+    }
+
+    private static LocalDate day(String date) {
+        return LocalDate.parse(date);
     }
 
     private static StatementLineTotal priced(UUID crop, String price, int weighings, long grams, String amount) {

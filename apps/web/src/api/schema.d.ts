@@ -347,7 +347,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change a customer's name, whether it is invoiced, and the colour of its tag */
+        /** Change a customer's name, whether it is invoiced, whether it can be charged a delivery fee, and the colour of its tag */
         put: operations["change_1"];
         post?: never;
         delete?: never;
@@ -391,6 +391,84 @@ export interface paths {
          */
         post: operations["restore"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fee-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The delivery fee's amounts, each from a date, in date order */
+        get: operations["rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fee-rates/{validFrom}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the delivery fee's amount from a date
+         * @description Deliveries from the date use it until the next amount starts, also deliveries whose fee was set before. An amount from the same date is replaced. Returns all amounts.
+         */
+        put: operations["setRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customers with the delivery fee set on a day */
+        get: operations["setOn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fees/{customerId}/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the delivery fee for a customer and day
+         * @description From Vejning, the day is the day on the device, today or yesterday. The fee only counts on a day with weighings for the customer. Setting it again changes nothing.
+         */
+        put: operations["set"];
+        post?: never;
+        /**
+         * Remove the delivery fee for a customer and day
+         * @description It is kept as removed with who and when. Removing a fee that is not set changes nothing.
+         */
+        delete: operations["remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1363,6 +1441,8 @@ export interface components {
             validTo?: string;
         };
         CustomerRequest: {
+            /** @description Can be charged a delivery fee (US-PR-07): Vejning shows the switch for it, and the monthly statement its delivery days. Only has an effect for an invoiced customer. Without it, a new customer cannot and a changed one keeps its own. */
+            deliveryFeeApplies?: boolean;
             /** @description Gets a monthly statement to invoice from. */
             invoiced: boolean;
             /** @example Restaurant A */
@@ -1376,6 +1456,8 @@ export interface components {
         CustomerResponse: {
             /** @description No longer delivered to. Hidden from choices. */
             archived: boolean;
+            /** @description Can be charged a delivery fee (US-PR-07). */
+            deliveryFeeApplies: boolean;
             /** Format: uuid */
             id: string;
             /** @description Gets a monthly statement to invoice from. */
@@ -1394,6 +1476,50 @@ export interface components {
             invoiced: boolean;
             name: string;
             totals: components["schemas"]["TotalsResponse"];
+        };
+        DeliveryDayResponse: {
+            /**
+             * @description The amount valid on the day. Missing before the first amount, when the fee cannot be set.
+             * @example 100
+             */
+            amount?: number;
+            /** Format: date */
+            day: string;
+            feeSet: boolean;
+        };
+        DeliveryFeeLineResponse: {
+            /**
+             * @description The amount valid on the day.
+             * @example 100
+             */
+            amount: number;
+            /** Format: date */
+            day: string;
+        };
+        DeliveryFeeRateRequest: {
+            /**
+             * @description Kroner per delivery, 0 or more, at most two decimals.
+             * @example 100
+             */
+            amount: number;
+        };
+        DeliveryFeeRateResponse: {
+            /**
+             * @description Kroner per delivery.
+             * @example 100
+             */
+            amount: number;
+            /**
+             * Format: date
+             * @description The first delivery day the amount is used for.
+             */
+            validFrom: string;
+        };
+        DeliveryFeeResponse: {
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date */
+            deliveredOn: string;
         };
         FreeRequest: {
             /** @description True marks the weighing free, false undoes it. */
@@ -1544,6 +1670,10 @@ export interface components {
             /** Format: uuid */
             customerId: string;
             customerName: string;
+            /** @description The days in the month with at least one weighing for the customer, in date order, each with whether the delivery fee is set. Empty for a customer that cannot be charged a delivery fee. */
+            deliveryDays: components["schemas"]["DeliveryDayResponse"][];
+            /** @description One line per delivery day with the delivery fee set, in date order (US-PR-07). Empty for a customer that cannot be charged a delivery fee. */
+            deliveryFeeLines: components["schemas"]["DeliveryFeeLineResponse"][];
             /**
              * Format: date
              * @description The month's first day.
@@ -1562,7 +1692,7 @@ export interface components {
              * @description The month's last day.
              */
             to: string;
-            /** @description The lines added up. */
+            /** @description The lines and the delivery fee lines added up. */
             total: components["schemas"]["StatementTotalResponse"];
         };
         OrderCellRequest: {
@@ -1836,10 +1966,21 @@ export interface components {
         };
         StatementTotalResponse: {
             /**
-             * @description The lines' amounts added up.
+             * @description The lines' and the delivery fee lines' amounts added up.
              * @example 9299.5
              */
             amount: number;
+            /**
+             * @description The delivery fee lines' amounts added up.
+             * @example 200
+             */
+            deliveryFeeAmount: number;
+            /**
+             * Format: int32
+             * @description Delivery fee lines.
+             * @example 2
+             */
+            deliveryFees: number;
             /**
              * Format: int64
              * @description Net grams of the weighings missing a price.
@@ -3598,6 +3739,241 @@ export interface operations {
             };
             /** @description The organisation already has eight active customers. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The amounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeeRateResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The first delivery day the amount is used for. */
+                validFrom: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryFeeRateRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeeRateResponse"][];
+                };
+            };
+            /** @description The amount or the date is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another administrator saved an amount from the same date at the same moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    setOn: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The fees set on the day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeeResponse"][];
+                };
+            };
+            /** @description The day is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Set. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener on a day other than today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced or cannot be charged a delivery fee, or no amount is valid on the day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener on a day other than today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

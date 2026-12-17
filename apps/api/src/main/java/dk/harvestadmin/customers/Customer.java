@@ -33,6 +33,9 @@ public class Customer extends OrganisationOwnedEntity {
     private boolean invoiced;
 
     @Column(nullable = false)
+    private boolean deliveryFeeApplies;
+
+    @Column(nullable = false)
     private boolean archived;
 
     @Column(nullable = false)
@@ -53,6 +56,11 @@ public class Customer extends OrganisationOwnedEntity {
     void change(String newName, boolean newInvoiced) {
         name = validName(newName);
         invoiced = newInvoiced;
+    }
+
+    /** Whether Vejning shows the delivery fee switch for the customer and the statement its delivery days (US-PR-07). */
+    void changeDeliveryFeeApplies(boolean applies) {
+        deliveryFeeApplies = applies;
     }
 
     void changeTagColour(TagColour newTagColour) {
@@ -84,6 +92,10 @@ public class Customer extends OrganisationOwnedEntity {
 
     public boolean isInvoiced() {
         return invoiced;
+    }
+
+    public boolean isDeliveryFeeApplies() {
+        return deliveryFeeApplies;
     }
 
     public boolean isArchived() {

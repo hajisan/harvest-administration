@@ -71,11 +71,14 @@ class CustomerController {
     CustomerResponse create(
             @AuthenticationPrincipal AuthenticatedUser admin, @Valid @RequestBody CustomerRequest request) {
         return CustomerResponse.from(
-                service.create(admin, request.name(), request.invoiced(), request.tagColour()));
+                service.create(
+                        admin, request.name(), request.invoiced(), request.deliveryFeeApplies(), request.tagColour()));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Change a customer's name, whether it is invoiced, and the colour of its tag")
+    @Operation(
+            summary = "Change a customer's name, whether it is invoiced, whether it can be charged a delivery fee,"
+                    + " and the colour of its tag")
     @ApiResponse(responseCode = "200", description = "Changed.")
     @ApiResponse(
             responseCode = "400",
@@ -95,7 +98,8 @@ class CustomerController {
             @PathVariable UUID id,
             @Valid @RequestBody CustomerRequest request) {
         return CustomerResponse.from(
-                service.change(admin, id, request.name(), request.invoiced(), request.tagColour()));
+                service.change(
+                        admin, id, request.name(), request.invoiced(), request.deliveryFeeApplies(), request.tagColour()));
     }
 
     @PostMapping("/{id}/archive")

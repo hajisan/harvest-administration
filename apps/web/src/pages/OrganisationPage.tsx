@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
+import { DeliveryFeeSettings } from '../deliveryfees/DeliveryFeeSettings'
+import type { DeliveryFeesApi } from '../deliveryfees/deliveryFeesApi'
 import { failureText } from '../organisation/failureText'
 import { OrganicCertNumber } from '../organisation/OrganicCertNumber'
 import { FailureBanner } from '../ui/Banner'
@@ -19,10 +21,16 @@ import {
 interface Props {
   /** Replaced in tests. */
   api?: OrganisationApi
+  deliveryFeesApi?: DeliveryFeesApi
+  /** Today as an ISO date. Replaced in tests. */
+  today?: string
 }
 
-/** Administration: the farm's own details, so far its organic certification number (US-MD-05). */
-export function OrganisationPage({ api = defaultApi }: Props) {
+/**
+ * Administration: the farm's own details, its organic certification number (US-MD-05) and the
+ * delivery fee's amount (US-PR-07).
+ */
+export function OrganisationPage({ api = defaultApi, deliveryFeesApi, today }: Props) {
   const { sessionEnded } = useAuth()
   const showToast = useToast()
   const [organisation, setOrganisation] = useState<Organisation | null>(null)
@@ -104,6 +112,7 @@ export function OrganisationPage({ api = defaultApi }: Props) {
           </span>
         </form>
       )}
+      {organisation && <DeliveryFeeSettings api={deliveryFeesApi} today={today} />}
     </section>
   )
 }

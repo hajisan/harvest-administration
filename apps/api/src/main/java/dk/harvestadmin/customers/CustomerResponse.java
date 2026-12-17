@@ -10,6 +10,8 @@ public record CustomerResponse(
         @Schema(requiredMode = REQUIRED) UUID id,
         @Schema(requiredMode = REQUIRED) String name,
         @Schema(requiredMode = REQUIRED, description = "Gets a monthly statement to invoice from.") boolean invoiced,
+        @Schema(requiredMode = REQUIRED, description = "Can be charged a delivery fee (US-PR-07).")
+                boolean deliveryFeeApplies,
         @Schema(requiredMode = REQUIRED, description = "No longer delivered to. Hidden from choices.")
                 boolean archived,
         @Schema(requiredMode = REQUIRED, description = "The colour of the customer's tag, unique among active customers.")
@@ -20,6 +22,7 @@ public record CustomerResponse(
                 customer.getId(),
                 customer.getName(),
                 customer.isInvoiced(),
+                customer.isDeliveryFeeApplies(),
                 customer.isArchived(),
                 customer.getTagColour());
     }

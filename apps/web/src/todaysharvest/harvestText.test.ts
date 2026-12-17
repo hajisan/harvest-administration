@@ -10,6 +10,7 @@ const restaurantA: Customer = {
   name: 'Restaurant A',
   invoiced: true,
   archived: false,
+  deliveryFeeApplies: false,
   tagColour: 'BLAABAER',
 }
 const restaurantB: Customer = {
@@ -17,6 +18,7 @@ const restaurantB: Customer = {
   name: 'Restaurant B',
   invoiced: true,
   archived: false,
+  deliveryFeeApplies: false,
   tagColour: 'KOBBER',
 }
 const shop: Customer = {
@@ -24,6 +26,7 @@ const shop: Customer = {
   name: 'Gårdbutik',
   invoiced: false,
   archived: false,
+  deliveryFeeApplies: false,
   tagColour: 'HINDBAER',
 }
 

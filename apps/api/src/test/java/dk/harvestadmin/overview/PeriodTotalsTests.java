@@ -77,7 +77,7 @@ class PeriodTotalsTests {
     }
 
     private static CustomerResponse customer(String name, boolean invoiced, boolean archived) {
-        return new CustomerResponse(UUID.randomUUID(), name, invoiced, archived, TagColour.BLAABAER);
+        return new CustomerResponse(UUID.randomUUID(), name, invoiced, false, archived, TagColour.BLAABAER);
     }
 
     private static PeriodTotal total(CustomerResponse customer, long grams, String amount, long missingGrams) {

@@ -115,7 +115,7 @@ public class CustomerService {
     public ImportedCustomer findOrCreate(AuthenticatedUser admin, String name) {
         return customers.findByName(admin.organisationId(), Customer.validName(name))
                 .map(existing -> new ImportedCustomer(existing.getId(), false))
-                .orElseGet(() -> new ImportedCustomer(create(admin, name, true, null).getId(), true));
+                .orElseGet(() -> new ImportedCustomer(create(admin, name, true, null, null).getId(), true));
     }
 
     /**
@@ -124,21 +124,30 @@ public class CustomerService {
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
-    public Customer create(AuthenticatedUser admin, String name, boolean invoiced, TagColour tagColour) {
+    public Customer create(
+            AuthenticatedUser admin, String name, boolean invoiced, Boolean deliveryFeeApplies, TagColour tagColour) {
         String validName = Customer.validName(name);
         rejectTakenName(admin, validName, null);
         Set<TagColour> taken = coloursOfActiveCustomers(admin, null);
         TagColour colour = tagColour == null ? firstFree(taken) : free(tagColour, taken);
-        return saveAndFlush(new Customer(admin.organisationId(), validName, invoiced, colour));
+        Customer customer = new Customer(admin.organisationId(), validName, invoiced, colour);
+        customer.changeDeliveryFeeApplies(Boolean.TRUE.equals(deliveryFeeApplies));
+        return saveAndFlush(customer);
     }
 
     /**
-     * Changes name, invoicing and, when given, the tag colour. Without a colour the customer keeps
-     * its own. An archived customer occupies no colour, so any colour can be stored for it.
+     * Changes name, invoicing and, when given, the delivery fee switch and the tag colour. Without
+     * them the customer keeps its own. An archived customer occupies no colour, so any colour can be stored for it.
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
-    public Customer change(AuthenticatedUser admin, UUID id, String name, boolean invoiced, TagColour tagColour) {
+    public Customer change(
+            AuthenticatedUser admin,
+            UUID id,
+            String name,
+            boolean invoiced,
+            Boolean deliveryFeeApplies,
+            TagColour tagColour) {
         Customer customer = find(admin, id);
         // Checked before the change: the lookups would otherwise flush the changed customer first.
         rejectTakenName(admin, Customer.validName(name), id);
@@ -146,6 +155,9 @@ public class CustomerService {
             free(tagColour, coloursOfActiveCustomers(admin, id));
         }
         customer.change(name, invoiced);
+        if (deliveryFeeApplies != null) {
+            customer.changeDeliveryFeeApplies(deliveryFeeApplies);
+        }
         if (tagColour != null) {
             customer.changeTagColour(tagColour);
         }

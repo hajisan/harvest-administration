@@ -6,6 +6,7 @@ import App from '../App'
 import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
 import type { CustomersApi } from '../customers/customersApi'
+import type { DeliveryFeesApi } from '../deliveryfees/deliveryFeesApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
 import type { CustomerTotals, OverviewApi, Totals } from '../overview/overviewApi'
 import type { PricesApi } from '../prices/pricesApi'
@@ -88,6 +89,7 @@ const customersApi: CustomersApi = {
         name: 'Restaurant A',
         invoiced: true,
         archived: false,
+        deliveryFeeApplies: false,
         tagColour: 'BLAABAER' as const,
       },
       {
@@ -95,6 +97,7 @@ const customersApi: CustomersApi = {
         name: 'Restaurant B',
         invoiced: true,
         archived: false,
+        deliveryFeeApplies: true,
         tagColour: 'KOBBER' as const,
       },
       {
@@ -102,6 +105,7 @@ const customersApi: CustomersApi = {
         name: 'Gårdbutik',
         invoiced: false,
         archived: false,
+        deliveryFeeApplies: false,
         tagColour: 'HINDBAER' as const,
       },
       {
@@ -109,6 +113,7 @@ const customersApi: CustomersApi = {
         name: 'Gammel Restaurant',
         invoiced: true,
         archived: true,
+        deliveryFeeApplies: false,
         tagColour: 'FJORD' as const,
       },
     ],
@@ -180,11 +185,48 @@ const restaurantBLines: StatementLine[] = [
   statementLine('parsnip', undefined, 700, 0, 'FREE'),
 ]
 
-function fakeStatementsApi(lines: StatementLine[] = restaurantBLines): StatementsApi {
+/**
+ * Restaurant B's delivery days in November: the 4th with the fee set in Vejning, the 11th without.
+ * Ticking and unticking changes them like the API.
+ */
+function fakeDeliveryFees(
+  days: Record<string, boolean> = { '2026-11-04': true, '2026-11-11': false },
+  amount = 75,
+) {
+  const feeSet = new Map<string, boolean>(Object.entries(days))
+  const api: DeliveryFeesApi = {
+    rates: vi.fn(),
+    setRate: vi.fn(),
+    setOn: vi.fn(),
+    change: vi.fn(async (_customerId: string, day: string, set: boolean) => {
+      feeSet.set(day, set)
+      return { ok: true as const, value: null }
+    }),
+  }
+  return { api, feeSet, amount }
+}
+
+type Fees = ReturnType<typeof fakeDeliveryFees>
+
+function fakeStatementsApi(
+  lines: StatementLine[] = restaurantBLines,
+  fees: Fees = fakeDeliveryFees({}),
+): StatementsApi {
   return {
     statement: vi.fn(async (customerId: string, month: string) => {
       const [year, monthNumber] = month.split('-').map(Number)
       const last = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+      const ownLines = customerId === 'restaurant-b' ? lines : []
+      const deliveryDays =
+        customerId === 'restaurant-b'
+          ? [...fees.feeSet]
+              .filter(([day]) => day.startsWith(month))
+              .map(([day, feeSet]) => ({ day, feeSet, amount: fees.amount }))
+          : []
+      const deliveryFeeLines = deliveryDays
+        .filter((day) => day.feeSet)
+        .map(({ day, amount }) => ({ day, amount }))
+      const deliveryFeeAmount = deliveryFeeLines.length * fees.amount
       const value: MonthlyStatement = {
         customerId,
         customerName: customerId === 'restaurant-a' ? 'Restaurant A' : 'Restaurant B',
@@ -193,23 +235,18 @@ function fakeStatementsApi(lines: StatementLine[] = restaurantBLines): Statement
         to: `${month}-${last}`,
         organisationName: 'Testgården',
         organicCertNumber: '12345',
-        lines: customerId === 'restaurant-b' ? lines : [],
-        total:
-          customerId === 'restaurant-b'
-            ? {
-                weighings: lines.length,
-                netGrams: lines.reduce((sum, each) => sum + each.netGrams, 0),
-                amount: lines.reduce((sum, each) => sum + Number(each.amount), 0),
-                missingPriceWeighings: 1,
-                missingPriceGrams: 2_400,
-              }
-            : {
-                weighings: 0,
-                netGrams: 0,
-                amount: 0,
-                missingPriceWeighings: 0,
-                missingPriceGrams: 0,
-              },
+        lines: ownLines,
+        deliveryFeeLines,
+        deliveryDays,
+        total: {
+          weighings: ownLines.length,
+          netGrams: ownLines.reduce((sum, each) => sum + each.netGrams, 0),
+          amount: ownLines.reduce((sum, each) => sum + Number(each.amount), 0) + deliveryFeeAmount,
+          missingPriceWeighings: customerId === 'restaurant-b' ? 1 : 0,
+          missingPriceGrams: customerId === 'restaurant-b' ? 2_400 : 0,
+          deliveryFees: deliveryFeeLines.length,
+          deliveryFeeAmount,
+        },
       }
       return { ok: true as const, value }
     }),
@@ -280,11 +317,13 @@ function renderStatement({
   user = userWith('ADMIN'),
   api = fakeStatementsApi(),
   weighingsApi = fakeWeighingsApi(),
+  deliveryFeesApi = fakeDeliveryFees().api,
   path = '/overblik/maanedsopgoerelse',
 }: {
   user?: CurrentUser
   api?: StatementsApi
   weighingsApi?: WeighingsApi
+  deliveryFeesApi?: DeliveryFeesApi
   path?: string
 } = {}) {
   render(
@@ -294,6 +333,7 @@ function renderStatement({
         organisationApi={organisationApi}
         overviewApi={fakeOverviewApi()}
         statementsApi={api}
+        deliveryFeesApi={deliveryFeesApi}
         weighingsApi={weighingsApi}
         pricesApi={fakePricesApi()}
         cropsApi={fakeCropsApi()}
@@ -316,10 +356,8 @@ function rowTexts(table: HTMLElement) {
     .getAllByRole('row')
     .slice(1)
     .map((row) =>
-      within(row)
-        .getAllByRole('cell')
-        .map((cell) => cell.textContent)
-        .join(' | '),
+      // A group heading such as «Levering» is a header cell of its own row.
+      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent).join(' | '),
     )
 }
 
@@ -490,5 +528,111 @@ describe('Månedsopgørelse (US-MO-01)', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('radio', { name: /Restaurant B/ })).not.toBeInTheDocument()
     expect(api.statement).not.toHaveBeenCalled()
+  })
+})
+
+describe('Månedsopgørelse with the delivery fee (US-PR-07, US-MO-01 AC7)', () => {
+  function renderWithFees(fees = fakeDeliveryFees()) {
+    const api = fakeStatementsApi(restaurantBLines, fees)
+    renderStatement({ api, deliveryFeesApi: fees.api })
+    return { api, fees }
+  }
+
+  it('AC3: lists each delivery day under «Leveringsdage», ticked when the fee was set in Vejning', async () => {
+    renderWithFees()
+    await chooseRestaurantB()
+
+    const days = await screen.findByRole('region', { name: 'Leveringsdage' })
+    expect(within(days).getByText(/Gebyret er 75,00 kr\. pr\. levering\./)).toBeInTheDocument()
+    const first = within(days).getByRole('checkbox', { name: 'Ons. 4. nov., leveret af gartner' })
+    const second = within(days).getByRole('checkbox', { name: 'Ons. 11. nov., leveret af gartner' })
+    expect(first).toHaveAttribute('aria-checked', 'true')
+    expect(second).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('US-MO-01 AC7: the fee is a line per delivery day under «Levering», and the lines add up to the total', async () => {
+    renderWithFees()
+    const table = await chooseRestaurantB()
+
+    const rows = rowTexts(table)
+    expect(rows).toContain('Levering ons. 4. nov. | – | – | 75,00 kr.')
+    expect(within(table).getByRole('columnheader', { name: 'Levering' })).toBeInTheDocument()
+    // 1.280,00 + 840,00 + 12,48 for the crops and 75,00 for the delivery.
+    expect(rows.at(-1)).toBe('I alt | 16,3 kg |  | 2.207,48 kr.')
+  })
+
+  it('AC3: ticking a forgotten day sets the fee and the statement is read again with its line', async () => {
+    const { api, fees } = renderWithFees()
+    await chooseRestaurantB()
+    const days = await screen.findByRole('region', { name: 'Leveringsdage' })
+
+    await userEvent.click(
+      within(days).getByRole('checkbox', { name: 'Ons. 11. nov., leveret af gartner' }),
+    )
+
+    expect(fees.api.change).toHaveBeenCalledWith('restaurant-b', '2026-11-11', true)
+    await waitFor(() =>
+      expect(rowTexts(screen.getByRole('table'))).toContain(
+        'Levering ons. 11. nov. | – | – | 75,00 kr.',
+      ),
+    )
+    expect(api.statement).toHaveBeenLastCalledWith('restaurant-b', '2026-11')
+  })
+
+  it('AC4: unticking a day removes the fee from the statement', async () => {
+    const { fees } = renderWithFees()
+    await chooseRestaurantB()
+    const days = await screen.findByRole('region', { name: 'Leveringsdage' })
+
+    await userEvent.click(
+      within(days).getByRole('checkbox', { name: 'Ons. 4. nov., leveret af gartner' }),
+    )
+
+    expect(fees.api.change).toHaveBeenCalledWith('restaurant-b', '2026-11-04', false)
+    await waitFor(() =>
+      expect(screen.queryByRole('columnheader', { name: 'Levering' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('AC8: a customer without «Kan få leveringsgebyr» has no delivery days', async () => {
+    renderWithFees()
+    await screen.findByRole('heading', { name: 'Restaurant A, november 2026' })
+
+    expect(screen.queryByRole('region', { name: 'Leveringsdage' })).not.toBeInTheDocument()
+  })
+
+  it('a day before the first amount cannot be ticked', async () => {
+    const fees = fakeDeliveryFees({ '2026-11-04': false })
+    const api = fakeStatementsApi(restaurantBLines, fees)
+    vi.mocked(api.statement).mockImplementation(async (customerId, month) => ({
+      ok: true as const,
+      value: {
+        customerId,
+        customerName: 'Restaurant B',
+        month,
+        from: `${month}-01`,
+        to: `${month}-30`,
+        organisationName: 'Testgården',
+        lines: [],
+        deliveryFeeLines: [],
+        deliveryDays: [{ day: '2026-11-04', feeSet: false }],
+        total: {
+          weighings: 0,
+          netGrams: 0,
+          amount: 0,
+          missingPriceWeighings: 0,
+          missingPriceGrams: 0,
+          deliveryFees: 0,
+          deliveryFeeAmount: 0,
+        },
+      },
+    }))
+    renderStatement({ api, deliveryFeesApi: fees.api })
+    await userEvent.click(await screen.findByRole('radio', { name: /Restaurant B/ }))
+
+    const days = await screen.findByRole('region', { name: 'Leveringsdage' })
+    expect(
+      within(days).getByRole('checkbox', { name: 'Ons. 4. nov., intet leveringsgebyr' }),
+    ).toBeDisabled()
   })
 })

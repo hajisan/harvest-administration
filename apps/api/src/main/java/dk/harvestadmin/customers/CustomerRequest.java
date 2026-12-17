@@ -17,6 +17,11 @@ public record CustomerRequest(
                 @NotNull
                 Boolean invoiced,
         @Schema(
+                        description = "Can be charged a delivery fee (US-PR-07): Vejning shows the switch for it,"
+                                + " and the monthly statement its delivery days. Only has an effect for an invoiced"
+                                + " customer. Without it, a new customer cannot and a changed one keeps its own.")
+                Boolean deliveryFeeApplies,
+        @Schema(
                         description = "The tag's colour, which no other active customer may have. Without it, a new "
                                 + "customer gets the first free colour and a changed one keeps its own.")
                 TagColour tagColour) {}

@@ -603,6 +603,10 @@
       },
       "CustomerRequest" : {
         "properties" : {
+          "deliveryFeeApplies" : {
+            "description" : "Can be charged a delivery fee (US-PR-07): Vejning shows the switch for it, and the monthly statement its delivery days. Only has an effect for an invoiced customer. Without it, a new customer cannot and a changed one keeps its own.",
+            "type" : "boolean"
+          },
           "invoiced" : {
             "description" : "Gets a monthly statement to invoice from.",
             "type" : "boolean"
@@ -628,6 +632,10 @@
             "description" : "No longer delivered to. Hidden from choices.",
             "type" : "boolean"
           },
+          "deliveryFeeApplies" : {
+            "description" : "Can be charged a delivery fee (US-PR-07).",
+            "type" : "boolean"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -645,7 +653,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "archived", "id", "invoiced", "name", "tagColour" ],
+        "required" : [ "archived", "deliveryFeeApplies", "id", "invoiced", "name", "tagColour" ],
         "type" : "object"
       },
       "CustomerTotalsResponse" : {
@@ -666,6 +674,81 @@
           }
         },
         "required" : [ "customerId", "invoiced", "name", "totals" ],
+        "type" : "object"
+      },
+      "DeliveryDayResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The amount valid on the day. Missing before the first amount, when the fee cannot be set.",
+            "example" : 100.0,
+            "type" : "number"
+          },
+          "day" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "feeSet" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "day", "feeSet" ],
+        "type" : "object"
+      },
+      "DeliveryFeeLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The amount valid on the day.",
+            "example" : 100.0,
+            "type" : "number"
+          },
+          "day" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "day" ],
+        "type" : "object"
+      },
+      "DeliveryFeeRateRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Kroner per delivery, 0 or more, at most two decimals.",
+            "example" : 100.0,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "amount" ],
+        "type" : "object"
+      },
+      "DeliveryFeeRateResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Kroner per delivery.",
+            "example" : 100.0,
+            "type" : "number"
+          },
+          "validFrom" : {
+            "description" : "The first delivery day the amount is used for.",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "validFrom" ],
+        "type" : "object"
+      },
+      "DeliveryFeeResponse" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "deliveredOn" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "customerId", "deliveredOn" ],
         "type" : "object"
       },
       "FreeRequest" : {
@@ -939,6 +1022,20 @@
           "customerName" : {
             "type" : "string"
           },
+          "deliveryDays" : {
+            "description" : "The days in the month with at least one weighing for the customer, in date order, each with whether the delivery fee is set. Empty for a customer that cannot be charged a delivery fee.",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryDayResponse"
+            },
+            "type" : "array"
+          },
+          "deliveryFeeLines" : {
+            "description" : "One line per delivery day with the delivery fee set, in date order (US-PR-07). Empty for a customer that cannot be charged a delivery fee.",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryFeeLineResponse"
+            },
+            "type" : "array"
+          },
           "from" : {
             "description" : "The month's first day.",
             "format" : "date",
@@ -970,10 +1067,10 @@
           },
           "total" : {
             "$ref" : "#/components/schemas/StatementTotalResponse",
-            "description" : "The lines added up."
+            "description" : "The lines and the delivery fee lines added up."
           }
         },
-        "required" : [ "customerId", "customerName", "from", "lines", "month", "organisationName", "to", "total" ],
+        "required" : [ "customerId", "customerName", "deliveryDays", "deliveryFeeLines", "from", "lines", "month", "organisationName", "to", "total" ],
         "type" : "object"
       },
       "OrderCellRequest" : {
@@ -1440,9 +1537,20 @@
       "StatementTotalResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "The lines' amounts added up.",
+            "description" : "The lines' and the delivery fee lines' amounts added up.",
             "example" : 9299.5,
             "type" : "number"
+          },
+          "deliveryFeeAmount" : {
+            "description" : "The delivery fee lines' amounts added up.",
+            "example" : 200.0,
+            "type" : "number"
+          },
+          "deliveryFees" : {
+            "description" : "Delivery fee lines.",
+            "example" : 2,
+            "format" : "int32",
+            "type" : "integer"
           },
           "missingPriceGrams" : {
             "description" : "Net grams of the weighings missing a price.",
@@ -1468,7 +1576,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "missingPriceGrams", "missingPriceWeighings", "netGrams", "weighings" ],
+        "required" : [ "amount", "deliveryFeeAmount", "deliveryFees", "missingPriceGrams", "missingPriceWeighings", "netGrams", "weighings" ],
         "type" : "object"
       },
       "ToWeighLineResponse" : {
@@ -3219,7 +3327,7 @@
             "description" : "Another customer has this name, or another active customer has the colour."
           }
         },
-        "summary" : "Change a customer's name, whether it is invoiced, and the colour of its tag",
+        "summary" : "Change a customer's name, whether it is invoiced, whether it can be charged a delivery fee, and the colour of its tag",
         "tags" : [ "Customers" ]
       }
     },
@@ -3321,6 +3429,250 @@
         },
         "summary" : "Make an archived customer available again",
         "tags" : [ "Customers" ]
+      }
+    },
+    "/api/v1/delivery-fee-rates" : {
+      "get" : {
+        "operationId" : "rates",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeliveryFeeRateResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "The amounts."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator."
+          }
+        },
+        "summary" : "The delivery fee's amounts, each from a date, in date order",
+        "tags" : [ "Delivery fees" ]
+      }
+    },
+    "/api/v1/delivery-fee-rates/{validFrom}" : {
+      "put" : {
+        "description" : "Deliveries from the date use it until the next amount starts, also deliveries whose fee was set before. An amount from the same date is replaced. Returns all amounts.",
+        "operationId" : "setRate",
+        "parameters" : [ {
+          "description" : "The first delivery day the amount is used for.",
+          "in" : "path",
+          "name" : "validFrom",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeliveryFeeRateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeliveryFeeRateResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "Saved."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The amount or the date is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Another administrator saved an amount from the same date at the same moment."
+          }
+        },
+        "summary" : "Set the delivery fee's amount from a date",
+        "tags" : [ "Delivery fees" ]
+      }
+    },
+    "/api/v1/delivery-fees" : {
+      "get" : {
+        "operationId" : "setOn",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeliveryFeeResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "The fees set on the day."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The day is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen."
+          }
+        },
+        "summary" : "The customers with the delivery fee set on a day",
+        "tags" : [ "Delivery fees" ]
+      }
+    },
+    "/api/v1/delivery-fees/{customerId}/{day}" : {
+      "delete" : {
+        "description" : "It is kept as removed with who and when. Removing a fee that is not set changes nothing.",
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, a gardener on a day other than today or yesterday, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          }
+        },
+        "summary" : "Remove the delivery fee for a customer and day",
+        "tags" : [ "Delivery fees" ]
+      },
+      "put" : {
+        "description" : "From Vejning, the day is the day on the device, today or yesterday. The fee only counts on a day with weighings for the customer. Setting it again changes nothing.",
+        "operationId" : "set",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Set."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, a gardener on a day other than today or yesterday, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The customer is not invoiced or cannot be charged a delivery fee, or no amount is valid on the day."
+          }
+        },
+        "summary" : "Set the delivery fee for a customer and day",
+        "tags" : [ "Delivery fees" ]
       }
     },
     "/api/v1/harvest-plans" : {
