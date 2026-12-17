@@ -5,7 +5,6 @@ import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dk.harvestadmin.harvestplans.HarvestPlanItemStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,9 +23,10 @@ public record OrderCropResponse(
                 Integer planContainerCount,
         @Schema(description = "The plan's container. Missing when the plan has no quantity for the crop.")
                 UUID planContainerId,
-        @Schema(description = "The default price per kg on the week's Monday. Missing when the crop has none.",
-                        example = "38.50")
-                BigDecimal pricePerKg,
+        @Schema(requiredMode = REQUIRED,
+                        description = "The kitchen's own price per kg on each order day, Monday to Saturday. Prices"
+                                + " follow the delivery day.")
+                List<OrderDayPriceResponse> prices,
         @Schema(description = "Left to order in the plan's container for both kitchens together. Below zero when"
                         + " more is ordered than planned. Missing when the plan has no quantity.")
                 QuantityLeftResponse left,
@@ -45,7 +45,7 @@ public record OrderCropResponse(
                 row.crop().note(),
                 row.crop().hasQuantity() ? row.crop().containerCount() : null,
                 row.crop().hasQuantity() ? row.crop().containerId() : null,
-                row.pricePerKg(),
+                row.prices().stream().map(OrderDayPriceResponse::from).toList(),
                 row.left().map(QuantityLeftResponse::from).orElse(null),
                 row.orderable(),
                 row.lines().stream().map(OrderLineResponse::from).toList());

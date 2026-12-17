@@ -36,11 +36,11 @@ interface CropPriceRepository extends JpaRepository<CropPrice, UUID> {
             """)
     Optional<CropPrice> findValidOn(UUID organisationId, UUID cropId, LocalDate day);
 
-    /** The prices valid on the day for the crops, at most one per crop. */
+    /** The default prices for the crops that are valid on at least one day from the first to the last day. */
     @Query("""
             select p from CropPrice p
             where p.organisationId = :organisationId and p.cropId in :cropIds
-              and p.validFrom <= :day and (p.validTo is null or p.validTo >= :day)
+              and p.validFrom <= :lastDay and (p.validTo is null or p.validTo >= :firstDay)
             """)
-    List<CropPrice> findValidOnForCrops(UUID organisationId, Collection<UUID> cropIds, LocalDate day);
+    List<CropPrice> findOverlapping(UUID organisationId, Collection<UUID> cropIds, LocalDate firstDay, LocalDate lastDay);
 }

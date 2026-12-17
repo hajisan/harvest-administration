@@ -11,7 +11,8 @@ import dk.harvestadmin.crops.CropService;
 import dk.harvestadmin.harvestplans.PlannedCrop;
 import dk.harvestadmin.harvestplans.PlannedCropService;
 import dk.harvestadmin.harvestplans.PlannedWeek;
-import dk.harvestadmin.prices.CropPriceService;
+import dk.harvestadmin.prices.CustomerDayPrices;
+import dk.harvestadmin.prices.PriceLookupService;
 import dk.harvestadmin.users.KitchenCustomerService;
 import dk.harvestadmin.weighing.WeighingService;
 import java.math.BigDecimal;
@@ -51,7 +52,7 @@ class OrderService {
     private final KitchenCustomerService kitchens;
     private final CropService crops;
     private final ContainerService containers;
-    private final CropPriceService prices;
+    private final PriceLookupService prices;
     private final WeighingService weighings;
     private final Clock clock;
 
@@ -61,7 +62,7 @@ class OrderService {
             KitchenCustomerService kitchens,
             CropService crops,
             ContainerService containers,
-            CropPriceService prices,
+            PriceLookupService prices,
             WeighingService weighings,
             Clock clock) {
         this.lines = lines;
@@ -77,13 +78,20 @@ class OrderService {
     /** One of the week's order days, and whether the kitchens can still order for it. */
     record OrderDay(LocalDate date, boolean open) {}
 
+    /** The kitchen's price per kg for a crop on a delivery day, or {@code null} when it has none. */
+    record DayPrice(LocalDate day, BigDecimal pricePerKg) {}
+
     /**
-     * A crop on the plan as the order page shows it: the default price per kg on the week's Monday
-     * (US-PR-02 comes later for price changes during the week and customer prices), what is left to
-     * order for both kitchens, whether it can be ordered, and both kitchens' lines.
+     * A crop on the plan as the order page shows it: the kitchen's own price per kg on each order
+     * day (US-PR-02), what is left to order for both kitchens, whether it can be ordered, and both
+     * kitchens' lines.
      */
     record OrderRow(
-            PlannedCrop crop, BigDecimal pricePerKg, Optional<Fraction> left, boolean orderable, List<OrderLine> lines) {}
+            PlannedCrop crop,
+            List<DayPrice> prices,
+            Optional<Fraction> left,
+            boolean orderable,
+            List<OrderLine> lines) {}
 
     /** The order page's week for the kitchen's customer. */
     record OrderWeek(
@@ -171,9 +179,12 @@ class OrderService {
         if (plannedCrops.isEmpty()) {
             return List.of();
         }
-        LocalDate monday = plannedCrops.getFirst().monday();
-        Map<UUID, BigDecimal> pricePerKg = prices.pricesOn(
-                kitchen, plannedCrops.stream().map(PlannedCrop::cropId).collect(Collectors.toSet()), monday);
+        List<LocalDate> orderDays = OrderWindow.orderDays(plannedCrops.getFirst().monday());
+        CustomerDayPrices kitchenPrices = prices.kitchenPrices(
+                kitchen,
+                plannedCrops.stream().map(PlannedCrop::cropId).collect(Collectors.toSet()),
+                orderDays.getFirst(),
+                orderDays.getLast());
         Map<UUID, List<OrderLine>> linesByItem = lines
                 .findByItems(kitchen.organisationId(), plannedCrops.stream().map(PlannedCrop::itemId).toList())
                 .stream()
@@ -184,9 +195,13 @@ class OrderService {
                     List<OrderLine> itemLines = linesByItem.getOrDefault(crop.itemId(), List.of());
                     Quantity planned =
                             crop.hasQuantity() ? new Quantity(crop.containerCount(), crop.containerId()) : null;
+                    List<DayPrice> dayPrices = orderDays.stream()
+                            .map(day -> new DayPrice(
+                                    day, kitchenPrices.pricePerKgOn(crop.cropId(), day).orElse(null)))
+                            .toList();
                     return new OrderRow(
                             crop,
-                            pricePerKg.get(crop.cropId()),
+                            dayPrices,
                             LeftToOrder.of(planned, itemLines.stream().map(OrderLine::quantity).toList(), conversion),
                             crop.status().canBeOrdered() && !crop.closed(),
                             itemLines);

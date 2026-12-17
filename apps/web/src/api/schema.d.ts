@@ -1555,13 +1555,22 @@ export interface components {
              * @description The plan's container. Missing when the plan has no quantity for the crop.
              */
             planContainerId?: string;
+            /** @description The kitchen's own price per kg on each order day, Monday to Saturday. Prices follow the delivery day. */
+            prices: components["schemas"]["OrderDayPriceResponse"][];
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        OrderDayPriceResponse: {
             /**
-             * @description The default price per kg on the week's Monday. Missing when the crop has none.
+             * Format: date
+             * @description The delivery day, Monday to Saturday.
+             */
+            date: string;
+            /**
+             * @description The kitchen's customer's own price, else the price for every customer. Missing when the crop has no price on the day.
              * @example 38.5
              */
             pricePerKg?: number;
-            /** @enum {string} */
-            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
         };
         OrderDayResponse: {
             /** Format: date */
