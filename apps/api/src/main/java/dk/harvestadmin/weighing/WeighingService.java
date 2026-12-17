@@ -200,6 +200,27 @@ public class WeighingService {
                 .toList();
     }
 
+    /**
+     * One customer's weighings from {@code from} to {@code to}, both included, added up per crop
+     * and price for the monthly statement (US-MO-01). A crop weighed at two prices is two lines
+     * (AC3), and the weighings marked free and those missing a price are lines of their own. Each
+     * weighing counts on its own date (BR-07), and deleted weighings do not count.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<StatementLineTotal> statementLinesBetween(
+            AuthenticatedUser admin, UUID customerId, LocalDate from, LocalDate to) {
+        return weighings.statementLinesBetween(admin.organisationId(), customerId, from, to).stream()
+                .map(row -> new StatementLineTotal(
+                        row.getCropId(),
+                        PriceStatus.valueOf(row.getPriceStatus()),
+                        row.getPricePerKg(),
+                        Math.toIntExact(row.getWeighings()),
+                        row.getNetGrams(),
+                        row.getAmount().setScale(2)))
+                .toList();
+    }
+
     private static PeriodTotal periodTotal(WeighingRepository.PeriodTotalRow row) {
         return new PeriodTotal(
                 row.getCustomerId(),

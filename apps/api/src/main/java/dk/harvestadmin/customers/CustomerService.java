@@ -87,6 +87,17 @@ public class CustomerService {
                 .isPresent();
     }
 
+    /**
+     * The customer with the id in the user's organisation, archived or not, as a record, so another
+     * feature can use its name and whether it is invoiced (ADR-0009), e.g. the monthly statement
+     * (US-MO-01). One from another organisation is not found.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public CustomerResponse get(AuthenticatedUser user, UUID id) {
+        return CustomerResponse.from(find(user, id));
+    }
+
     /** Whether the customer exists in the user's organisation. Archived customers count. */
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")

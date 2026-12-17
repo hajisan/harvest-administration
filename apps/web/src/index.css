@@ -2007,3 +2007,178 @@ button.hv-row.app-check-row {
 .app-sheet-text {
   margin: 0;
 }
+
+/*
+ * «Overblik» and «Månedsopgørelse» under the page header (US-OV-01, US-MO-01). The style guide has
+ * no component for them: they follow the boards, with the line under the chosen tab in `primary`.
+ */
+.app-subtabs {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 max(var(--space-4), calc((100% - var(--content-max)) / 2)) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  overflow-x: auto;
+}
+.app-subtab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 4px solid transparent;
+  margin-bottom: -1px;
+}
+.app-subtab[aria-current='page'] {
+  color: var(--on-surface);
+  border-bottom-color: var(--primary);
+}
+.app-subtab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/*
+ * Månedsopgørelse (US-MO-01): the statement as a document on the left, the customer and the month
+ * on the right, as on the board. The customer list is not a component in the style guide.
+ */
+.app-page-body.app-statement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--space-4);
+}
+.app-statement-doc,
+.app-statement-side {
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.app-statement-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-5);
+}
+.app-statement-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 38px;
+  color: var(--on-surface);
+}
+.app-statement-sub {
+  margin: var(--space-1) 0 0;
+  font-size: 17px;
+  color: var(--on-surface-variant);
+}
+.app-statement-farm {
+  text-align: right;
+}
+.app-statement-farm-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--on-surface);
+}
+.app-statement-cert {
+  margin: var(--space-1) 0 0;
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+.app-statement-scroll {
+  overflow-x: auto;
+}
+.app-statement-table th.num {
+  text-align: right;
+}
+.app-statement-crop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-statement-side-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+.app-statement-customers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-statement-customer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-lg);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--on-surface);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.app-statement-customer[aria-checked='true'] {
+  background: var(--primary-container);
+  border-color: var(--on-surface);
+  box-shadow: inset 0 0 0 1px var(--on-surface);
+}
+.app-statement-customer:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.app-statement-customer:disabled {
+  cursor: default;
+  background: var(--surface-variant);
+  color: var(--on-surface-variant);
+}
+.app-statement-customer:disabled .hv-cust-letter {
+  opacity: 0.6;
+}
+.app-statement-customer-name {
+  flex: 1;
+  min-width: 0;
+}
+.app-statement-customer-note {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+.app-statement-month {
+  justify-content: space-between;
+}
+@media (max-width: 899px) {
+  .app-page-body.app-statement {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-statement-side {
+    order: -1;
+  }
+  .app-statement-doc,
+  .app-statement-side {
+    padding: var(--space-4);
+  }
+  .app-statement-title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .app-statement-farm {
+    text-align: left;
+  }
+}

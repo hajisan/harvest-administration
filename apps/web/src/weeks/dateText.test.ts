@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   monthLabel,
+  statementMonthLabel,
   throughLabel,
   timeLabel,
   dateLabel,
@@ -115,6 +116,11 @@ describe('months and running periods', () => {
   it('writes a month as a heading, with the year when it is another year', () => {
     expect(monthLabel(2026, 12, in2026)).toBe('December')
     expect(monthLabel(2025, 11, in2026)).toBe('November 2025')
+  })
+
+  it('writes the month of a statement always with the year, capitalised by the arrows', () => {
+    expect(statementMonthLabel(2026, 11)).toBe('November 2026')
+    expect(statementMonthLabel(2026, 3, false)).toBe('marts 2026')
   })
 
   it('writes a period that runs up to and including a day', () => {

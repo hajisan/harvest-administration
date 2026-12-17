@@ -37,6 +37,8 @@ interface Props {
    * Without it, all of them.
    */
   period?: { from: string; to: string }
+  /** Only one customer's weighings, as on Månedsopgørelse (US-MO-01 AC5). Without it, every customer's. */
+  customerId?: string
 }
 
 interface Loaded {
@@ -46,8 +48,9 @@ interface Loaded {
 }
 
 /**
- * The weighings missing a price, for administrators on Priser (US-VE-03 AC1 and AC2) and, for the
- * chosen period, on Overblik (US-OV-01 AC7): a banner with their number and «Sæt pris», which
+ * The weighings missing a price, for administrators on Priser (US-VE-03 AC1 and AC2), for the
+ * chosen period on Overblik (US-OV-01 AC7) and for the month and customer on Månedsopgørelse
+ * (US-MO-01 AC5): a banner with their number and «Sæt pris», which
  * opens the list grouped by crop. A crop opens the price panel
  * for its oldest weighing, with that weighing's week as «Gælder fra», because one price from a week
  * covers all the crop's weighings from that week on.
@@ -62,6 +65,7 @@ export function MissingPrices({
   reloadKey,
   onPricesChanged,
   period,
+  customerId,
 }: Props) {
   const { sessionEnded } = useAuth()
   const isPhone = useIsPhone()
@@ -118,17 +122,20 @@ export function MissingPrices({
   const to = period?.to
   const missing = useMemo<MissingPriceCrop[]>(() => {
     if (!loaded) return []
-    if (from === undefined || to === undefined) return loaded.missing
-    // ISO days compare as text.
+    if ((from === undefined || to === undefined) && customerId === undefined) return loaded.missing
     return loaded.missing
       .map((group) => ({
         ...group,
         weighings: group.weighings.filter(
-          (weighing) => weighing.weighedOn >= from && weighing.weighedOn <= to,
+          (weighing) =>
+            // ISO days compare as text.
+            (from === undefined || weighing.weighedOn >= from) &&
+            (to === undefined || weighing.weighedOn <= to) &&
+            (customerId === undefined || weighing.customerId === customerId),
         ),
       }))
       .filter((group) => group.weighings.length > 0)
-  }, [loaded, from, to])
+  }, [loaded, from, to, customerId])
 
   const items = useMemo<MissingPriceItem[]>(() => {
     if (!loaded) return []
