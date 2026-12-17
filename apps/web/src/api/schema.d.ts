@@ -4933,7 +4933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description An administrator cannot deactivate themselves. */
+            /** @description An administrator cannot deactivate themselves, and the organisation must keep at least one active administrator with their own password. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5116,7 +5116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description An administrator cannot remove their own admin role. */
+            /** @description An administrator cannot remove their own admin role, and the organisation must keep at least one active administrator with their own password. */
             409: {
                 headers: {
                     [name: string]: unknown;

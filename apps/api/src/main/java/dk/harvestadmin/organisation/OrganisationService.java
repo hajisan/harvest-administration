@@ -4,6 +4,7 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.NotFoundException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,6 +33,18 @@ public class OrganisationService {
         Organisation organisation = find(admin);
         organisation.changeOrganicCertNumber(number);
         return OrganisationResponse.from(organisation);
+    }
+
+    /**
+     * Locks the administrator's organisation until the caller's transaction ends, so changes that
+     * must check a rule across the whole organisation happen one at a time (#91). A second
+     * administrator's change waits here and sees the first one's result when it continues. Must
+     * run inside the caller's transaction, because the lock ends with the transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @PreAuthorize("hasRole('ADMIN')")
+    public void lockForUserChanges(AuthenticatedUser admin) {
+        organisations.findByIdForUpdate(admin.organisationId()).orElseThrow(() -> new NotFoundException("Organisation"));
     }
 
     private Organisation find(AuthenticatedUser user) {

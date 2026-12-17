@@ -226,6 +226,38 @@ describe('user administration (US-AU-02)', () => {
     expect(screen.getByRole('button', { name: 'Genaktiver' })).toBeInTheDocument()
   })
 
+  it('#91 AC4: refusing to deactivate the last administrator is shown on the user card', async () => {
+    const usersApi = fakeUsersApi({
+      changeActive: vi.fn(async () => ({ ok: false as const, reason: 'last-admin' as const })),
+    })
+    renderAdmin(usersApi)
+    const detail = await openUser('Test Gardener')
+
+    fireEvent.click(within(detail).getByRole('button', { name: 'Deaktiver' }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Deaktiver brugeren' }))
+
+    expect(await within(detail).findByRole('alert')).toHaveTextContent(
+      'Ændringen er ikke gemt. Gården skal have mindst én aktiv administrator. Giv en anden bruger rollen Administrator først.',
+    )
+    const card = screen.getByRole('listitem', { name: 'Test Gardener' })
+    expect(within(card).queryByText('Deaktiveret')).not.toBeInTheDocument()
+  })
+
+  it('#91 AC4: refusing to remove the last administrator role is shown on the user card', async () => {
+    const usersApi = fakeUsersApi({
+      changeRoles: vi.fn(async () => ({ ok: false as const, reason: 'last-admin' as const })),
+    })
+    renderAdmin(usersApi)
+    const detail = await openUser('Test Gardener')
+
+    fireEvent.click(within(detail).getByRole('checkbox', { name: 'Køkken' }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Gem roller' }))
+
+    expect(await within(detail).findByRole('alert')).toHaveTextContent(
+      'Gården skal have mindst én aktiv administrator.',
+    )
+  })
+
   it('an admin cannot deactivate themselves or remove their own admin role', async () => {
     renderAdmin(fakeUsersApi())
     const own = await openUser('Test Admin')

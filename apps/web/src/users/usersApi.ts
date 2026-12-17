@@ -7,11 +7,22 @@ export type User = components['schemas']['UserResponse']
 export type NewUser = components['schemas']['CreateUserRequest']
 type Role = User['roles'][number]
 
-/** Why a user request failed. The 409s are named after what each request conflicts with. */
+/**
+ * Why a user request failed. The 409s are named after what each request conflicts with.
+ * `last-admin` means the change would leave the farm without an active administrator (#91).
+ */
 export type UsersFailure =
-  CommonFailure | 'email-taken' | 'own-admin-access' | 'own-password' | 'cannot-link-customer'
+  | CommonFailure
+  | 'email-taken'
+  | 'own-admin-access'
+  | 'last-admin'
+  | 'own-password'
+  | 'cannot-link-customer'
 
 export type UsersResult<T> = ApiResult<T, UsersFailure>
+
+/** The API's text for the last administrator, in apps/api LastActiveAdminException. */
+const LAST_ACTIVE_ADMIN = 'The organisation must keep at least one active administrator'
 
 /** Every request answers with the same failure type, so callers can handle them alike. */
 function request<T>(
@@ -19,6 +30,24 @@ function request<T>(
   conflict?: UsersFailure,
 ): Promise<UsersResult<T>> {
   return attempt(send, conflict)
+}
+
+/**
+ * A request that removes a user's admin access. Its 409 means either an administrator acting on
+ * themselves or the last active administrator, told apart by the API's text.
+ */
+async function adminAccessRequest<T>(
+  send: () => Promise<{ data?: T; error?: { detail?: string }; response: Response }>,
+): Promise<UsersResult<T>> {
+  let detail: string | undefined
+  const result = await attempt(async () => {
+    const answer = await send()
+    detail = answer.error?.detail
+    return answer
+  }, 'own-admin-access')
+  return !result.ok && result.reason === 'own-admin-access' && detail === LAST_ACTIVE_ADMIN
+    ? { ok: false, reason: 'last-admin' }
+    : result
 }
 
 /** User administration for administrators (US-AU-02, US-AU-03). */
@@ -30,16 +59,13 @@ export function createUsersApi(client: Client<paths>) {
       request(() => client.POST('/api/v1/users', { body: user }), 'email-taken'),
 
     changeRoles: (id: string, roles: Role[]) =>
-      request(
-        () => client.PUT('/api/v1/users/{id}/roles', { params: { path: { id } }, body: { roles } }),
-        'own-admin-access',
+      adminAccessRequest(() =>
+        client.PUT('/api/v1/users/{id}/roles', { params: { path: { id } }, body: { roles } }),
       ),
 
     changeActive: (id: string, active: boolean) =>
-      request(
-        () =>
-          client.PUT('/api/v1/users/{id}/active', { params: { path: { id } }, body: { active } }),
-        'own-admin-access',
+      adminAccessRequest(() =>
+        client.PUT('/api/v1/users/{id}/active', { params: { path: { id } }, body: { active } }),
       ),
 
     /**

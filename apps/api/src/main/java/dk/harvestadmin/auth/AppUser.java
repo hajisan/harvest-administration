@@ -98,6 +98,14 @@ public class AppUser extends OrganisationOwnedEntity {
         return Set.copyOf(roles);
     }
 
+    /**
+     * Whether the user can act as an administrator: active, with {@code ADMIN}, and with their own
+     * password. A user with a temporary password has no roles until they have chosen one (US-AU-03).
+     */
+    public boolean canActAsAdmin() {
+        return active && roles.contains(Role.ADMIN) && !mustChangePassword;
+    }
+
     /** The customer the user orders for, or {@code null} when not linked. */
     public UUID getCustomerId() {
         return customerId;
