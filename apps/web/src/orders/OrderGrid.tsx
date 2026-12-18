@@ -4,6 +4,7 @@ import { Icon } from '../ui/Icon'
 import type { Day } from '../weeks/weeks'
 import { CellLines } from './CellLines'
 import { ContainersAndPrice, LeftMark, NoteButton, StatusMark } from './CropInfo'
+import { DayBusy } from './DayBusy'
 import { quantityText } from './orderText'
 import { canOpen, cellLines, nameOf, type CropGroup, type MasterData } from './orderModel'
 import type { OrderCrop, OrderDay, OrderLine } from './ordersApi'
@@ -11,6 +12,8 @@ import type { OrderCrop, OrderDay, OrderLine } from './ordersApi'
 interface Props {
   days: readonly OrderDay[]
   groups: readonly CropGroup[]
+  /** The crops to harvest on each day, for both kitchens together (US-BE-02 AC3). */
+  toHarvest: ReadonlyMap<string, number>
   ownCustomerId: string
   master: MasterData
   /** Today, so a date in another year is written with its year. */
@@ -24,11 +27,13 @@ interface Props {
 /**
  * The week grid on an iPad, as the kitchens know it from the spreadsheet (US-BE-01 AC1): the crops
  * that can be ordered as rows, grouped by category, and Monday to Saturday as columns. A day that is
- * over has a lock. A cell shows both kitchens' lines and opens the panel for the kitchen's own.
+ * over has a lock, and every day shows how busy it is (US-BE-02 AC3). A cell shows both kitchens'
+ * lines and opens the panel for the kitchen's own.
  */
 export function OrderGrid({
   days,
   groups,
+  toHarvest,
   ownCustomerId,
   master,
   current,
@@ -46,10 +51,11 @@ export function OrderGrid({
           </th>
           {days.map((day) => (
             <th key={day.date} scope="col" className="app-order-day-head">
-              <span>
+              <span className="app-order-day-title">
                 {weekdayAndDateLabel(day.date)}
                 {!day.open && <Icon icon={Lock} />}
               </span>
+              <DayBusy toHarvest={toHarvest.get(day.date) ?? 0} />
             </th>
           ))}
         </tr>
@@ -89,7 +95,7 @@ export function OrderGrid({
                           type="button"
                           className="app-order-cell-btn"
                           aria-pressed={selected}
-                          aria-label={cellName(name, day.date, own, master, current)}
+                          aria-label={cellName(name, day.date, own, others, master, current)}
                           onClick={() => onOpen(crop, day.date)}
                         >
                           {lines}
@@ -109,14 +115,22 @@ export function OrderGrid({
   )
 }
 
-/** "Spinat, tor. 1. aug.: 2 × kasse", or "..., bestil" for an empty cell, read by screen readers. */
+/**
+ * The whole cell in one sentence for screen readers: "Spinat, tor. 1. aug.: 2 × kasse, Restaurant
+ * B 1 × kasse", or "..., bestil" when the kitchen has no lines there (US-BE-02 AC1).
+ */
 function cellName(
   crop: string,
   date: string,
   own: readonly OrderLine[],
+  others: readonly OrderLine[],
   master: MasterData,
   current: Day,
 ): string {
-  const ordered = own.map((line) => quantityText(line, master.containers)).join(', ')
-  return `${crop}, ${dayInSentence(date, current)}: ${own.length > 0 ? ordered : 'bestil'}`
+  const ordered = own.map((line) => quantityText(line, master.containers))
+  const theirs = others.map(
+    (line) =>
+      `${master.customers.get(line.customerId)?.name ?? '–'} ${quantityText(line, master.containers)}`,
+  )
+  return `${crop}, ${dayInSentence(date, current)}: ${[...(own.length > 0 ? ordered : ['bestil']), ...theirs].join(', ')}`
 }

@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -27,8 +29,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 /**
  * US-BE-01 against the running application and a real PostgreSQL database, over HTTP with cookies
@@ -471,6 +475,75 @@ class OrderIntegrationTests {
             weigh(restaurantA, 2_500, WEDNESDAY);
 
             assertThat(week(kitchenA, WEEK_31).get("deliveredSoFar").decimalValue()).isEqualByComparingTo("0");
+        }
+    }
+
+    /** US-BE-02: what a kitchen sees of the other kitchen's order. AC2 is {@link Access}. */
+    @Nested
+    class OtherKitchensOrder {
+
+        private static final Set<String> LINE_FIELDS =
+                Set.of("id", "customerId", "deliveryDate", "containerCount", "containerId", "note");
+
+        /**
+         * US-BE-02 AC1 and US-PR-02: the other kitchen's lines have its customer and never a price or
+         * an amount, neither in the week nor in the answer to saving a cell.
+         */
+        @Test
+        void otherKitchensLinesCarryNoPriceOrAmount() throws Exception {
+            price(spinach, 31, "40.00");
+            idOf(adminBrowser.post(
+                    "/api/v1/customer-prices",
+                    "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantB
+                            + "\",\"fromYear\":2030,\"fromWeek\":31,\"pricePerKg\":137.35}"));
+            save(kitchenB, spinachItem, THURSDAY, lineJson(null, 2, crate, "For the weekend"));
+            weigh(restaurantB, 2_500, WEDNESDAY);
+
+            HttpResponse<String> weekA = kitchenA.get(WEEK_31);
+            HttpResponse<String> savedA = put(kitchenA, spinachItem, THURSDAY, lineJson(null, 1, crate, null));
+
+            assertThat(weekA.statusCode()).as(weekA.body()).isEqualTo(200);
+            assertThat(savedA.statusCode()).as(savedA.body()).isEqualTo(200);
+            JsonNode rowInWeek = onlyCrop(json.readTree(weekA.body()));
+            JsonNode savedRow = json.readTree(savedA.body());
+            for (JsonNode row : List.of(rowInWeek, savedRow)) {
+                JsonNode linesOfB = linesOf(row, restaurantB);
+                assertThat(linesOfB).hasSize(1);
+                assertThat(fieldsOf(linesOfB.get(0))).isEqualTo(LINE_FIELDS);
+            }
+            for (HttpResponse<String> response : List.of(weekA, savedA)) {
+                assertThat(response.body())
+                        .as("kitchen B's price and the amount of its weighing")
+                        .doesNotContain("137.35")
+                        .doesNotContain("343.3");
+            }
+            assertThat(json.readTree(weekA.body()).get("deliveredSoFar").decimalValue()).isEqualByComparingTo("0");
+        }
+
+        /** US-BE-02 AC3: a cancelled line is left out of the week, so the web app never counts it. */
+        @Test
+        void aCancelledLineIsNotInTheWeekSoItDoesNotCount() throws Exception {
+            save(kitchenA, spinachItem, THURSDAY, lineJson(null, 2, crate, null));
+            save(kitchenB, spinachItem, THURSDAY, lineJson(null, 1, crate, null));
+
+            save(kitchenB, spinachItem, THURSDAY);
+
+            JsonNode lines = onlyCrop(week(kitchenA, WEEK_31)).get("lines");
+            assertThat(customersOf(lines)).containsExactly(restaurantA);
+        }
+
+        private Set<String> fieldsOf(JsonNode line) {
+            return json.convertValue(line, new TypeReference<Map<String, Object>>() {}).keySet();
+        }
+
+        private JsonNode linesOf(JsonNode row, String customerId) {
+            ArrayNode lines = json.createArrayNode();
+            row.get("lines").forEach(line -> {
+                if (line.get("customerId").asString().equals(customerId)) {
+                    lines.add(line);
+                }
+            });
+            return lines;
         }
     }
 

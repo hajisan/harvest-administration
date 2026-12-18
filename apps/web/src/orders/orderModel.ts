@@ -59,6 +59,38 @@ export function canOpen(crop: OrderCrop, day: OrderDay, ownCustomerId: string): 
   return crop.orderable || cellLines(crop, day.date, ownCustomerId).own.length > 0
 }
 
+/** From this many crops to harvest, a day is busy for the gardeners (US-BE-02 AC3). */
+export const BUSY_FROM = 10
+/** The busy bar is full at this many crops to harvest. */
+export const BUSY_FULL_AT = 30
+
+/**
+ * How many crops are to be harvested on each of the days, for both kitchens together (US-BE-02
+ * AC3): each crop counts once per kitchen, however many containers of it the kitchen has ordered.
+ * The week's lines from the API leave out cancelled ones, so they never count.
+ */
+export function toHarvestByDay(
+  crops: readonly OrderCrop[],
+  dates: readonly string[],
+): Map<string, number> {
+  const toHarvest = new Map(dates.map((date) => [date, new Set<string>()]))
+  for (const crop of crops) {
+    for (const line of crop.lines) {
+      toHarvest.get(line.deliveryDate)?.add(`${line.customerId} ${crop.cropId}`)
+    }
+  }
+  return new Map([...toHarvest].map(([date, kitchenCrops]) => [date, kitchenCrops.size]))
+}
+
+export function isBusy(toHarvest: number): boolean {
+  return toHarvest >= BUSY_FROM
+}
+
+/** The busy bar's width in percent: full at 30, and never beyond. */
+export function busyPercent(toHarvest: number): number {
+  return Math.round((Math.min(toHarvest, BUSY_FULL_AT) / BUSY_FULL_AT) * 100)
+}
+
 /** The other customers with lines in the week, for the legend. */
 export function otherCustomers(
   crops: readonly OrderCrop[],

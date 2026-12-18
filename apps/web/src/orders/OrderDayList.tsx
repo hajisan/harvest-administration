@@ -7,7 +7,9 @@ import { dayLabel, weekdayLabel } from '../weeks/dateText'
 import { parseIsoDay, type Day } from '../weeks/weeks'
 import { CellLines } from './CellLines'
 import { ContainersAndPrice, LeftMark, NoteButton, StatusMark } from './CropInfo'
-import { canOpen, cellLines, nameOf, type CropGroup, type MasterData } from './orderModel'
+import { DayBusy } from './DayBusy'
+import { toHarvestSentence } from './orderText'
+import { canOpen, cellLines, isBusy, nameOf, type CropGroup, type MasterData } from './orderModel'
 import type { OrderCrop, OrderDay } from './ordersApi'
 import type { Customer } from '../customers/customersApi'
 
@@ -17,6 +19,8 @@ interface Props {
   /** Today, so a date in another year is written with its year. */
   current: Day
   groups: readonly CropGroup[]
+  /** The crops to harvest on each day, for both kitchens together (US-BE-02 AC3). */
+  toHarvest: ReadonlyMap<string, number>
   others: readonly Customer[]
   ownCustomerId: string
   master: MasterData
@@ -27,14 +31,15 @@ interface Props {
 
 /**
  * The order page on a phone: one day at a time with the same information as a column of the week
- * grid (US-BE-01 AC13). The days are cards at the top, and every crop on the plan is a row grouped
- * by category, with "Bestil" or "Ret".
+ * grid (US-BE-01 AC13). The days are cards at the top with how busy each day is (US-BE-02 AC3), and
+ * every crop on the plan is a row grouped by category, with "Bestil" or "Ret".
  */
 export function OrderDayList({
   days,
   day,
   current,
   groups,
+  toHarvest,
   others,
   ownCustomerId,
   master,
@@ -45,22 +50,26 @@ export function OrderDayList({
   return (
     <>
       <div className="app-order-days" role="group" aria-label="Dag">
-        {days.map((candidate) => (
-          <button
-            key={candidate.date}
-            type="button"
-            className="app-order-day"
-            aria-pressed={candidate.date === day.date}
-            aria-label={dayLabel(candidate.date, current)}
-            onClick={() => onDay(candidate.date)}
-          >
-            <span className="app-order-day-name">
-              {weekdayLabel(candidate.date)}
-              {!candidate.open && <Icon icon={Lock} />}
-            </span>
-            <span className="app-order-day-number">{parseIsoDay(candidate.date).day}</span>
-          </button>
-        ))}
+        {days.map((candidate) => {
+          const count = toHarvest.get(candidate.date) ?? 0
+          return (
+            <button
+              key={candidate.date}
+              type="button"
+              className="app-order-day"
+              aria-pressed={candidate.date === day.date}
+              aria-label={`${dayLabel(candidate.date, current)}, ${toHarvestSentence(count, isBusy(count))}`}
+              onClick={() => onDay(candidate.date)}
+            >
+              <span className="app-order-day-name">
+                {weekdayLabel(candidate.date)}
+                {!candidate.open && <Icon icon={Lock} />}
+              </span>
+              <span className="app-order-day-number">{parseIsoDay(candidate.date).day}</span>
+              <DayBusy toHarvest={count} short />
+            </button>
+          )
+        })}
       </div>
       <div className="app-order-day-head-row">
         <h2>{dayLabel(day.date, current)}</h2>

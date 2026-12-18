@@ -15,7 +15,9 @@ import {
   cellLines,
   groupByCategory,
   nameOf,
+  BUSY_FROM,
   otherCustomers,
+  toHarvestByDay,
   type MasterData,
 } from '../orders/orderModel'
 import {
@@ -191,6 +193,17 @@ export function OrderPage({
     [shownWeek, master],
   )
 
+  const toHarvest = useMemo(
+    () =>
+      shownWeek
+        ? toHarvestByDay(
+            shownWeek.crops,
+            shownWeek.days.map((day) => day.date),
+          )
+        : new Map<string, number>(),
+    [shownWeek],
+  )
+
   const openCrop = openCell
     ? shownWeek?.crops.find((crop) => crop.itemId === openCell.itemId)
     : undefined
@@ -304,6 +317,7 @@ export function OrderPage({
                   day={dayShown(shownWeek.days, chosenDay, current)}
                   current={current}
                   groups={groups}
+                  toHarvest={toHarvest}
                   others={others}
                   ownCustomerId={shownWeek.customerId}
                   master={master}
@@ -316,6 +330,7 @@ export function OrderPage({
                   <OrderGrid
                     days={shownWeek.days}
                     groups={groups}
+                    toHarvest={toHarvest}
                     ownCustomerId={shownWeek.customerId}
                     master={master}
                     current={current}
@@ -337,6 +352,13 @@ export function OrderPage({
                         <span aria-hidden="true">2 × kasse: {customer.name}</span>
                       </span>
                     ))}
+                    <span className="app-order-legend-item">
+                      <span className="hv-busy-track app-order-legend-bar" aria-hidden="true">
+                        <span className="hv-busy-bar" />
+                      </span>
+                      at høste: afgrøder pr. køkken den dag. {BUSY_FROM} eller flere er en travl
+                      dag.
+                    </span>
                   </span>
                 )}
                 <span className="app-order-delivered">

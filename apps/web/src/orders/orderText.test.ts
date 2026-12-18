@@ -7,6 +7,7 @@ import {
   leftOnRow,
   priceOnDay,
   quantityText,
+  toHarvestSentence,
   weekPrice,
 } from './orderText'
 
@@ -91,5 +92,15 @@ describe('the kitchen’s price per kg (US-PR-02)', () => {
 
     expect(priceOnDay({ prices }, '2026-12-10')).toBe(130)
     expect(priceOnDay({ prices }, '2026-12-09')).toBeUndefined()
+  })
+})
+
+describe('the busy bar (US-BE-02 AC3)', () => {
+  it('says the number of crops to harvest for both kitchens, and a busy day in words', () => {
+    expect(toHarvestSentence(1, false)).toBe('1 afgrøde at høste for begge køkkener')
+    expect(toHarvestSentence(8, false)).toBe('8 afgrøder at høste for begge køkkener')
+    expect(toHarvestSentence(12, true)).toBe(
+      '12 afgrøder at høste for begge køkkener, en travl dag',
+    )
   })
 })

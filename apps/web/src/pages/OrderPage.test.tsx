@@ -310,7 +310,7 @@ describe('the week grid on an iPad (US-BE-01)', () => {
 
     const heads = within(within(table).getAllByRole('rowgroup')[0])
       .getAllByRole('columnheader')
-      .map((head) => head.textContent)
+      .map((head) => (head.querySelector('.app-order-day-title') ?? head).textContent)
     expect(heads).toEqual([
       'AfgrødePris pr. kg',
       'Man. 7.',
@@ -347,7 +347,9 @@ describe('the week grid on an iPad (US-BE-01)', () => {
     await grid()
 
     const cell = screen.getByRole('button', { name: /^Spinat, tor\. 10\. dec\./ })
-    expect(cell).toHaveAccessibleName('Spinat, tor. 10. dec.: 2 × kasse')
+    expect(cell).toHaveAccessibleName(
+      'Spinat, tor. 10. dec.: 2 × kasse, Restaurant B 1 × kasse, Restaurant B 1 × halv kasse',
+    )
     expect(within(cell).getByText('2 × kasse')).toHaveClass('app-order-own')
     const others = cell.querySelectorAll('.app-order-other')
     expect([...others].map((other) => other.textContent)).toEqual([
@@ -572,7 +574,7 @@ describe('the order page on a phone (US-BE-01 AC13)', () => {
     renderOrders()
 
     expect(await screen.findByRole('heading', { name: 'Ons. 9. dec.' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ons. 9. dec.' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^Ons\. 9\. dec\.,/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -585,7 +587,7 @@ describe('the order page on a phone (US-BE-01 AC13)', () => {
   it('AC13: choosing another day shows that day’s lines with "Ret" for own lines', async () => {
     onPhone()
     renderOrders()
-    await userEvent.click(await screen.findByRole('button', { name: 'Tor. 10. dec.' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Tor\. 10\. dec\.,/ }))
 
     const spinach = screen.getByRole('listitem', { name: /Spinat/ })
     expect(spinach).toHaveTextContent('2 × kasse')
@@ -673,10 +675,127 @@ describe('the kitchen’s own prices on the order page (US-PR-02)', () => {
   it('AC1: on a phone the sheet shows the delivery day’s price and the day list none', async () => {
     onPhone()
     renderOrders(fakeOrdersApi(pricedWeek()))
-    await userEvent.click(await screen.findByRole('button', { name: 'Tor. 10. dec.' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Tor\. 10\. dec\.,/ }))
 
     expect(screen.getByRole('listitem', { name: /Spinat/ })).not.toHaveTextContent('kr. pr. kg')
     await userEvent.click(screen.getByRole('button', { name: 'Bestil Spinat' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('Tor. 10. dec., 130 kr. pr. kg')
+  })
+})
+
+describe('kitchens see each other’s orders (US-BE-02)', () => {
+  function dayHead(day: RegExp) {
+    return screen
+      .getAllByRole('columnheader')
+      .find((head) => day.test(head.querySelector('.app-order-day-title')?.textContent ?? ''))!
+  }
+
+  /** Ten crops ordered by the other kitchen on Friday: a busy day. */
+  function busyFriday(): OrderWeek {
+    return week(
+      Array.from({ length: 10 }, (_, index) =>
+        row({
+          itemId: `item-${index}`,
+          cropId: `crop-${index}`,
+          lines: [line(`b-${index}`, RESTAURANT_B, '2026-12-11', 1)],
+        }),
+      ),
+    )
+  }
+
+  it('AC1: the other kitchen’s lines are marked with its customer, also for screen readers', async () => {
+    renderOrders()
+    await grid()
+
+    const cell = screen.getByRole('button', { name: /^Spinat, tor\. 10\. dec\./ })
+    expect(cell.querySelectorAll('.app-order-other .hv-cust-kobber')).toHaveLength(2)
+    expect(cell).toHaveAccessibleName(/Restaurant B 1 × kasse, Restaurant B 1 × halv kasse$/)
+  })
+
+  it('AC1: the panel has only the kitchen’s own lines, so the other kitchen’s cannot be edited', async () => {
+    renderOrders()
+    const panel = await openCell('Spinat', /tor\. 10\. dec\./)
+
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(panel).getByRole('button', { name: 'Fjern 2 × kasse' })).toBeInTheDocument()
+    expect(panel).not.toHaveTextContent('Restaurant B')
+    expect(panel).not.toHaveTextContent('halv kasse')
+  })
+
+  it('AC1: a cell with only the other kitchen’s lines on a crop that cannot be ordered cannot be opened', async () => {
+    const paused = week([
+      row({
+        itemId: 'kale-item',
+        cropId: 'kale',
+        status: 'PAUSE',
+        orderable: false,
+        lines: [line('b1', RESTAURANT_B, '2026-12-10', 1)],
+      }),
+    ])
+    renderOrders(fakeOrdersApi(paused))
+    const table = await grid()
+
+    expect(within(table).queryByRole('button', { name: /^Grønkål, tor\. 10\. dec\./ })).toBeNull()
+    expect(gridRow('Grønkål')).toHaveTextContent('1 × kasse')
+  })
+
+  it('AC3: every day shows the crops to harvest for both kitchens: "2 at høste"', async () => {
+    renderOrders()
+    await grid()
+
+    expect(dayHead(/^Tor\. 10\./)).toHaveTextContent('2 at høste')
+    expect(dayHead(/^Fre\. 11\./)).toHaveTextContent('0 at høste')
+    expect(
+      within(dayHead(/^Tor\. 10\./)).getByRole('img', {
+        name: '2 afgrøder at høste for begge køkkener',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('AC3: a day with 10 or more is busy, and the bar is full at 30', async () => {
+    renderOrders(fakeOrdersApi(busyFriday()))
+    await grid()
+
+    const friday = within(dayHead(/^Fre\. 11\./)).getByRole('img', {
+      name: '10 afgrøder at høste for begge køkkener, en travl dag',
+    })
+    const bar = friday.querySelector<HTMLElement>('.hv-busy-bar')!
+    expect(bar).toHaveAttribute('data-busy', 'true')
+    expect(bar.style.width).toBe('33%')
+    expect(
+      dayHead(/^Tor\. 10\./)
+        .querySelector('.hv-busy-bar')!
+        .hasAttribute('data-busy'),
+    ).toBe(false)
+  })
+
+  it('AC3: the number follows the kitchen’s own order as soon as it is saved', async () => {
+    renderOrders()
+    const panel = await openCell('Rucola', /fre\. 11\. dec\./)
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Tilføj til fredag' }))
+
+    await screen.findByRole('status')
+    expect(dayHead(/^Fre\. 11\./)).toHaveTextContent('1 at høste')
+  })
+
+  it('AC3: the bottom of the page explains the number on an iPad', async () => {
+    renderOrders()
+    await grid()
+
+    expect(
+      screen.getByText(/at høste: afgrøder pr\. køkken den dag\. 10 eller flere er en travl dag\./),
+    ).toBeInTheDocument()
+  })
+
+  it('AC3: on a phone each day card shows the number, and the page has no explanation at the bottom', async () => {
+    onPhone()
+    renderOrders()
+
+    const thursday = await screen.findByRole('button', {
+      name: 'Tor. 10. dec., 2 afgrøder at høste for begge køkkener',
+    })
+    expect(thursday.querySelector('.hv-busy')).toHaveTextContent('2')
+    expect(screen.queryByText(/en travl dag\./)).not.toBeInTheDocument()
   })
 })
