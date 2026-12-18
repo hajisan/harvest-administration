@@ -1,4 +1,4 @@
-import { CircleCheck, Scale, Tag, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Flower2, Scale, Tag, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBlocker } from 'react-router'
 import type { CommonFailure } from '../api/attempt'
@@ -34,6 +34,7 @@ import {
   type DeliveryFeesApi,
 } from '../deliveryfees/deliveryFeesApi'
 import { deliveryToast } from '../deliveryfees/feeText'
+import { amountLabel } from '../orders/orderText'
 import { AddMenu } from '../ui/AddMenu'
 import { FailureBanner } from '../ui/Banner'
 import { CustomerFilter } from '../ui/CustomerFilter'
@@ -80,6 +81,19 @@ import {
   type WeighingChange,
   type WeighingsApi,
 } from '../weighing/weighingsApi'
+import { DeleteUnweighedLineSheet } from '../unweighedlines/DeleteUnweighedLineSheet'
+import {
+  unweighedLinesApi as defaultUnweighedLinesApi,
+  type UnweighedLine,
+  type UnweighedLinesApi,
+} from '../unweighedlines/unweighedLinesApi'
+import {
+  UnweighedLineSheet,
+  type SaveProblem,
+  type UnweighedLineValues,
+} from '../unweighedlines/UnweighedLineSheet'
+import { quantityAndPrice, unweighedLineFailureText } from '../unweighedlines/unweighedLineText'
+import { newEntryKey } from '../weighing/entryKey'
 import { dayLabel, timeLabel, weekLabel } from '../weeks/dateText'
 import { isoWeekOf, parseIsoDay } from '../weeks/weeks'
 
@@ -94,6 +108,7 @@ interface Props {
   /** Replaced in tests. */
   customerPricesApi?: CustomerPricesApi
   deliveryFeesApi?: DeliveryFeesApi
+  unweighedLinesApi?: UnweighedLinesApi
   /** Today on the device as an ISO date. Replaced in tests. */
   today?: string
 }
@@ -108,6 +123,12 @@ interface MasterData {
 /** What is open in the middle column, or in the sheet on a phone. */
 type Chosen =
   { kind: 'line'; id: string } | ({ kind: 'direct' } & DirectLine) | { kind: 'weighed'; id: string }
+
+/**
+ * The sheet for a line without a weighing: a new one with the key that saves it once (US-OF-01), or
+ * one to change.
+ */
+type LineSheet = { key: string; line?: undefined } | { key?: undefined; line: UnweighedLine }
 
 /** A weighing the gardener has asked to delete, named for the dialog and the toast. */
 interface ToDelete {
@@ -129,7 +150,9 @@ interface PageFailure {
  * under «Vejet i dag» what has been weighed. A partly weighed line stays on the list with «Vejet 2
  * af 3» until the rest is weighed or the gardener closes it. Leaving the page with lines not weighed
  * asks first (AC3). «Ny vejning uden bestilling» weighs anything else, e.g. surplus for the farm
- * shop.
+ * shop. «Linje uden vejning» notes something that is not weighed, e.g. flowers, for the monthly
+ * statement, and the day's lines are under «Uden vejning», where they open to be changed or removed
+ * (US-MO-04).
  */
 export function WeighingPage({
   api = defaultWeighingsApi,
@@ -140,6 +163,7 @@ export function WeighingPage({
   pricesApi = defaultPricesApi,
   customerPricesApi,
   deliveryFeesApi = defaultDeliveryFeesApi,
+  unweighedLinesApi = defaultUnweighedLinesApi,
   today,
 }: Props) {
   const { user, sessionEnded } = useAuth()
@@ -161,6 +185,24 @@ export function WeighingPage({
   const [pricing, setPricing] = useState<{ weighing: Weighing; anchor: HTMLElement } | null>(null)
   const [history, setHistory] = useState<{ id: string; changes: WeighingChange[] } | null>(null)
   const [deleting, setDeleting] = useState<ToDelete | null>(null)
+  const [unweighed, setUnweighed] = useState<UnweighedLine[] | null>(null)
+  const [unweighedLoadFailed, setUnweighedLoadFailed] = useState<CommonFailure | null>(null)
+  const [lineSheet, setLineSheet] = useState<LineSheet | null>(null)
+  const [deletingLine, setDeletingLine] = useState<UnweighedLine | null>(null)
+
+  // The day's lines without a weighing load on their own, so Vejning works without them.
+  useEffect(() => {
+    let cancelled = false
+    void unweighedLinesApi.registeredOn(day).then((result) => {
+      if (cancelled) return
+      if (result.ok) setUnweighed(result.value)
+      else if (result.reason === 'session-ended') sessionEnded('session-ended')
+      else setUnweighedLoadFailed(result.reason)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [unweighedLinesApi, day, sessionEnded])
 
   useEffect(() => {
     let cancelled = false
@@ -441,6 +483,25 @@ export function WeighingPage({
     [master],
   )
   const canWeighDirect = choosable.crops.length > 0 && choosable.customers.length > 0
+  // Only an invoiced customer is on a monthly statement (US-MO-04 AC4).
+  const invoicedCustomers = useMemo(
+    () => choosable.customers.filter((customer) => customer.invoiced),
+    [choosable],
+  )
+  const addItems = [
+    ...(canWeighDirect
+      ? [{ label: 'Ny vejning uden bestilling', icon: Scale, onSelect: () => setChoosing(true) }]
+      : []),
+    ...(invoicedCustomers.length > 0 && unweighed
+      ? [
+          {
+            label: 'Linje uden vejning',
+            icon: Flower2,
+            onSelect: () => setLineSheet({ key: newEntryKey() }),
+          },
+        ]
+      : []),
+  ]
   const onFeeSessionEnded = useCallback(() => sessionEnded('session-ended'), [sessionEnded])
   const deliveryFees = useDeliveryFees(deliveryFeesApi, day, onFeeSessionEnded)
   const feeCustomers = useMemo(
@@ -464,6 +525,69 @@ export function WeighingPage({
       setPageFailure(deliveryFeeFailure(customer.name, set, result.reason))
     }
   }
+  /**
+   * Saves a new line for today, the day on the device, or a change (US-MO-04 AC1, AC5). A new line
+   * keeps the sheet's key, so saving again after a lost answer saves it once (US-OF-01).
+   */
+  async function saveUnweighedLine(
+    sheet: LineSheet,
+    values: UnweighedLineValues,
+  ): Promise<SaveProblem | null> {
+    const fields = {
+      customerId: values.customerId,
+      description: values.description,
+      quantity: values.quantity,
+      unitPrice: values.unitPrice,
+    }
+    const result = sheet.line
+      ? await unweighedLinesApi.change(sheet.line.id, fields)
+      : await unweighedLinesApi.register({
+          ...fields,
+          idempotencyKey: sheet.key,
+          lineDate: day,
+          source: 'VEJNING',
+        })
+    if (!result.ok) {
+      if (result.reason === 'session-ended') {
+        sessionEnded('session-ended')
+        return null
+      }
+      return {
+        text: unweighedLineFailureText[result.reason],
+        offline: result.reason === 'unavailable',
+      }
+    }
+    const saved = result.value
+    // A change stays in its place, and a new line comes last, as the API orders them.
+    setUnweighed((shown) =>
+      sheet.line
+        ? (shown ?? []).map((line) => (line.id === saved.id ? saved : line))
+        : [...(shown ?? []).filter((line) => line.id !== saved.id), saved],
+    )
+    setLineSheet(null)
+    showToast(
+      `${saved.description} til ${customerName(saved.customerId)} er ${sheet.line ? 'rettet' : 'gemt'}`,
+    )
+    return null
+  }
+
+  /** Removes a line after «Slet linje?» (US-MO-04 AC5). It cannot be undone from the toast. */
+  async function deleteUnweighedLine(line: UnweighedLine) {
+    setDeletingLine(null)
+    setPageFailure(null)
+    const result = await unweighedLinesApi.remove(line.id)
+    if (result.ok) {
+      setUnweighed((shown) => (shown ?? []).filter((other) => other.id !== line.id))
+      showToast(`${line.description} til ${customerName(line.customerId)} er slettet`)
+    } else if (result.reason === 'session-ended') sessionEnded('session-ended')
+    else {
+      setPageFailure({
+        text: `${line.description} er ikke slettet. ${unweighedLineFailureText[result.reason]}`,
+        offline: result.reason === 'unavailable',
+      })
+    }
+  }
+
   const nothingAtAll = ready && !canWeighDirect && lines.length === 0 && weighed.length === 0
 
   const directCrop = chosen?.kind === 'direct' ? cropOf(chosen.cropId) : undefined
@@ -489,15 +613,7 @@ export function WeighingPage({
         title="Vejning"
         context={<DayContext day={dayLabel(current)} week={weekLabel(isoWeekOf(current).week)} />}
         controls={deliverySwitches || undefined}
-        actions={
-          ready &&
-          canWeighDirect && (
-            <AddMenu
-              label="Tilføj"
-              items={[{ label: 'Ny vejning uden bestilling', onSelect: () => setChoosing(true) }]}
-            />
-          )
-        }
+        actions={ready && addItems.length > 0 && <AddMenu label="Tilføj" items={addItems} />}
       />
       <div className="app-page-body">
         {loadFailure && (
@@ -507,6 +623,11 @@ export function WeighingPage({
         )}
         {pageFailure && (
           <FailureBanner offline={pageFailure.offline}>{pageFailure.text}</FailureBanner>
+        )}
+        {ready && unweighedLoadFailed && (
+          <FailureBanner offline={unweighedLoadFailed === 'unavailable'}>
+            {unweighedLoadFailureText}
+          </FailureBanner>
         )}
         {ready && feeCustomers.length > 0 && deliveryFees.loadFailure && (
           <FailureBanner offline={deliveryFees.loadFailure === 'unavailable'}>
@@ -624,6 +745,31 @@ export function WeighingPage({
                 />
               ))}
             </ul>
+            {unweighed && unweighed.length > 0 && (
+              <ul className="hv-list" aria-label="Uden vejning">
+                <ListGroup label="Uden vejning" count={unweighed.length} />
+                {unweighed.map((line) => (
+                  <WeighedRow
+                    key={line.id}
+                    leading={<Icon icon={Flower2} />}
+                    title={line.description}
+                    openLabel={`Ret ${line.description} til ${customerName(line.customerId)}`}
+                    selected={false}
+                    onOpen={() => {
+                      setPageFailure(null)
+                      setLineSheet({ line })
+                    }}
+                    sub={
+                      <span className="hv-row-sub app-weigh-row-sub">
+                        <CustomerLetter customer={customers.get(line.customerId)} />
+                        {quantityAndPrice(line.quantity, Number(line.unitPrice))}
+                      </span>
+                    }
+                    end={amountLabel(Number(line.amount))}
+                  />
+                ))}
+              </ul>
+            )}
           </section>
 
           {openLine && lineCrop && lineCustomer ? (
@@ -703,6 +849,31 @@ export function WeighingPage({
         />
       )}
 
+      {lineSheet && (
+        <UnweighedLineSheet
+          customers={lineCustomers(invoicedCustomers, lineSheet.line, customers)}
+          line={lineSheet.line}
+          onSave={(values) => saveUnweighedLine(lineSheet, values)}
+          onDelete={
+            lineSheet.line
+              ? () => {
+                  setDeletingLine(lineSheet.line)
+                  setLineSheet(null)
+                }
+              : undefined
+          }
+          onClose={() => setLineSheet(null)}
+        />
+      )}
+
+      {deletingLine && (
+        <DeleteUnweighedLineSheet
+          line={`${deletingLine.description} til ${customerName(deletingLine.customerId)}`}
+          onDelete={() => void deleteUnweighedLine(deletingLine)}
+          onClose={() => setDeletingLine(null)}
+        />
+      )}
+
       {deleting && (
         <DeleteWeighingSheet
           weighing={weighingInSentence(
@@ -768,6 +939,22 @@ function byCustomerAndCrop(lines: readonly ToWeighLine[], master: MasterData): T
       (order.get(a.customerId) ?? 0) - (order.get(b.customerId) ?? 0) ||
       name(a).localeCompare(name(b), 'da'),
   )
+}
+
+const unweighedLoadFailureText =
+  'Dagens linjer uden vejning kunne ikke hentes, så de vises ikke. Prøv igen.'
+
+/**
+ * The customers a line can have: the invoiced ones that are not archived, and the line's own
+ * customer when it is changed, so the sheet always shows who the line is for.
+ */
+function lineCustomers(
+  invoiced: readonly Customer[],
+  line: UnweighedLine | undefined,
+  all: ReadonlyMap<string, Customer>,
+): Customer[] {
+  const own = line ? all.get(line.customerId) : undefined
+  return own && !invoiced.includes(own) ? [...invoiced, own] : [...invoiced]
 }
 
 const deliveryFeesLoadFailureText =

@@ -44,6 +44,7 @@ import type { OverviewApi } from './overview/overviewApi'
 import type { HarvestRecordApi } from './overview/harvestRecordApi'
 import type { StatementsApi } from './statements/statementsApi'
 import type { DeliveryFeesApi } from './deliveryfees/deliveryFeesApi'
+import type { UnweighedLinesApi } from './unweighedlines/unweighedLinesApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -79,6 +80,7 @@ interface Props {
   overviewToday?: string
   statementsApi?: StatementsApi
   deliveryFeesApi?: DeliveryFeesApi
+  unweighedLinesApi?: UnweighedLinesApi
   /** Today as an ISO date in the organisation settings. */
   organisationToday?: string
 }
@@ -108,6 +110,7 @@ export default function App({
   overviewToday,
   statementsApi,
   deliveryFeesApi,
+  unweighedLinesApi,
   organisationToday,
 }: Props) {
   return (
@@ -149,6 +152,7 @@ export default function App({
                   pricesApi={pricesApi}
                   customerPricesApi={customerPricesApi}
                   deliveryFeesApi={deliveryFeesApi}
+                  unweighedLinesApi={unweighedLinesApi}
                   today={weighingToday}
                 />,
               )}
@@ -191,6 +195,7 @@ export default function App({
                 <MonthlyStatementPage
                   api={statementsApi}
                   deliveryFeesApi={deliveryFeesApi}
+                  unweighedLinesApi={unweighedLinesApi}
                   overviewApi={overviewApi}
                   weighingsApi={weighingsApi}
                   pricesApi={pricesApi}

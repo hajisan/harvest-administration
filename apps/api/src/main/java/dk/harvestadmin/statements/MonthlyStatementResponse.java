@@ -5,6 +5,8 @@ import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dk.harvestadmin.deliveryfees.DeliveryDay;
+import dk.harvestadmin.unweighedlines.UnweighedLineResponse;
+import dk.harvestadmin.unweighedlines.UnweighedLineSource;
 import dk.harvestadmin.weighing.PriceStatus;
 import dk.harvestadmin.weighing.StatementLineTotal;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -45,7 +47,13 @@ public record MonthlyStatementResponse(
                                 + " order, each with whether the delivery fee is set. Empty for a customer that"
                                 + " cannot be charged a delivery fee.")
                 List<DeliveryDayResponse> deliveryDays,
-        @Schema(requiredMode = REQUIRED, description = "The lines and the delivery fee lines added up.")
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "The lines without a weighing dated in the month, in date order (US-MO-04).")
+                List<UnweighedStatementLineResponse> unweighedLines,
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "The lines, the delivery fee lines and the lines without a weighing added up.")
                 StatementTotalResponse total) {
 
     /** One crop at one price in the month. */
@@ -107,6 +115,34 @@ public record MonthlyStatementResponse(
         }
     }
 
+    /** Something not weighed, e.g. a bucket of flowers: a quantity at a price per piece. */
+    public record UnweighedStatementLineResponse(
+            @Schema(requiredMode = REQUIRED) UUID id,
+            @Schema(requiredMode = REQUIRED) LocalDate day,
+            @Schema(requiredMode = REQUIRED, example = "Bucket of flowers") String description,
+            @Schema(requiredMode = REQUIRED, example = "3") int quantity,
+            @Schema(requiredMode = REQUIRED, description = "Kroner per piece.", example = "200.00")
+                    BigDecimal unitPrice,
+            @Schema(
+                            requiredMode = REQUIRED,
+                            description = "The quantity times the price per piece, exact in øre.",
+                            example = "600.00")
+                    BigDecimal amount,
+            @Schema(requiredMode = REQUIRED, description = "Registered in Vejning or added on the statement.")
+                    UnweighedLineSource source) {
+
+        static UnweighedStatementLineResponse from(UnweighedLineResponse line) {
+            return new UnweighedStatementLineResponse(
+                    line.id(),
+                    line.lineDate(),
+                    line.description(),
+                    line.quantity(),
+                    line.unitPrice(),
+                    line.amount(),
+                    line.source());
+        }
+    }
+
     /** The statement's lines added up. */
     public record StatementTotalResponse(
             @Schema(requiredMode = REQUIRED, example = "12") int weighings,
@@ -114,8 +150,9 @@ public record MonthlyStatementResponse(
                     long netGrams,
             @Schema(
                             requiredMode = REQUIRED,
-                            description = "The lines' and the delivery fee lines' amounts added up.",
-                            example = "9299.50")
+                            description = "The amounts of the lines, the delivery fee lines and the lines without a"
+                                    + " weighing added up.",
+                            example = "9899.50")
                     BigDecimal amount,
             @Schema(requiredMode = REQUIRED, description = "Weighings missing a price.", example = "1")
                     int missingPriceWeighings,
@@ -123,7 +160,14 @@ public record MonthlyStatementResponse(
                     long missingPriceGrams,
             @Schema(requiredMode = REQUIRED, description = "Delivery fee lines.", example = "2") int deliveryFees,
             @Schema(requiredMode = REQUIRED, description = "The delivery fee lines' amounts added up.", example = "200.00")
-                    BigDecimal deliveryFeeAmount) {}
+                    BigDecimal deliveryFeeAmount,
+            @Schema(requiredMode = REQUIRED, description = "Lines without a weighing.", example = "1")
+                    int unweighedLines,
+            @Schema(
+                            requiredMode = REQUIRED,
+                            description = "The lines without a weighing's amounts added up. Never in netGrams.",
+                            example = "600.00")
+                    BigDecimal unweighedAmount) {}
 
     static MonthlyStatementResponse from(MonthlyStatement statement) {
         MonthlyStatement.Total total = statement.total();
@@ -138,6 +182,9 @@ public record MonthlyStatementResponse(
                 statement.lines().stream().map(StatementLineResponse::from).toList(),
                 statement.feeLines().stream().map(DeliveryFeeLineResponse::from).toList(),
                 statement.deliveryDays().stream().map(DeliveryDayResponse::from).toList(),
+                statement.unweighedLines().stream()
+                        .map(UnweighedStatementLineResponse::from)
+                        .toList(),
                 new StatementTotalResponse(
                         total.weighings(),
                         total.netGrams(),
@@ -145,6 +192,8 @@ public record MonthlyStatementResponse(
                         total.missingPriceWeighings(),
                         total.missingPriceGrams(),
                         total.deliveryFees(),
-                        total.deliveryFeeAmount()));
+                        total.deliveryFeeAmount(),
+                        total.unweighedLines(),
+                        total.unweighedAmount()));
     }
 }

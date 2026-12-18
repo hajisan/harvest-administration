@@ -7,6 +7,7 @@ import dk.harvestadmin.customers.CustomerService;
 import dk.harvestadmin.deliveryfees.DeliveryFeeService;
 import dk.harvestadmin.organisation.OrganisationResponse;
 import dk.harvestadmin.organisation.OrganisationService;
+import dk.harvestadmin.unweighedlines.UnweighedLineService;
 import dk.harvestadmin.weighing.WeighingService;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -29,23 +30,27 @@ class MonthlyStatementService {
     private final CustomerService customers;
     private final OrganisationService organisations;
     private final DeliveryFeeService deliveryFees;
+    private final UnweighedLineService unweighedLines;
 
     MonthlyStatementService(
             WeighingService weighings,
             CustomerService customers,
             OrganisationService organisations,
-            DeliveryFeeService deliveryFees) {
+            DeliveryFeeService deliveryFees,
+            UnweighedLineService unweighedLines) {
         this.weighings = weighings;
         this.customers = customers;
         this.organisations = organisations;
         this.deliveryFees = deliveryFees;
+        this.unweighedLines = unweighedLines;
     }
 
     /**
      * The customer's statement for the month as it stands now. Each weighing counts in the month of
      * its own date (BR-07). A customer that is not invoiced, such as the farm shop, has none (AC2),
      * decided by its setting and never its name. An archived customer still has its statements.
-     * The delivery days are the days with weighings, each with its delivery fee (US-PR-07).
+     * The delivery days are the days with weighings, each with its delivery fee (US-PR-07), and the
+     * lines without a weighing are those dated in the month (US-MO-04).
      */
     @Transactional(readOnly = true)
     @PreAuthorize("hasRole('ADMIN')")
@@ -63,6 +68,7 @@ class MonthlyStatementService {
                 organisation.name(),
                 organisation.organicCertNumber(),
                 weighings.statementLinesBetween(admin, customerId, from, to),
-                deliveryFees.deliveryDays(admin, customer, weighings.deliveryDaysBetween(admin, customerId, from, to)));
+                deliveryFees.deliveryDays(admin, customer, weighings.deliveryDaysBetween(admin, customerId, from, to)),
+                unweighedLines.between(admin, customerId, from, to));
     }
 }

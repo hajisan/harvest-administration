@@ -898,6 +898,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/unweighed-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lines registered in Vejning on a day, in the order they were registered */
+        get: operations["linesRegisteredInVejningOn"];
+        put?: never;
+        /**
+         * Register a line without a weighing
+         * @description It counts in the monthly statement's kr. for the month of its day, by quantity times price per piece, and never in its kg. Sent again with the same idempotencyKey, the line registered with it is answered with 200, as it was saved, and nothing is saved.
+         */
+        post: operations["registerLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unweighed-lines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a line without a weighing
+         * @description The customer, the text, the quantity and the price per piece. The day never changes.
+         */
+        put: operations["changeLine"];
+        post?: never;
+        /**
+         * Remove a line without a weighing
+         * @description It no longer counts, and is kept as removed with who and when.
+         */
+        delete: operations["removeLine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -1813,8 +1858,10 @@ export interface components {
              * @description The month's last day.
              */
             to: string;
-            /** @description The lines and the delivery fee lines added up. */
+            /** @description The lines, the delivery fee lines and the lines without a weighing added up. */
             total: components["schemas"]["StatementTotalResponse"];
+            /** @description The lines without a weighing dated in the month, in date order (US-MO-04). */
+            unweighedLines: components["schemas"]["UnweighedStatementLineResponse"][];
         };
         OrderCellRequest: {
             /**
@@ -2087,8 +2134,8 @@ export interface components {
         };
         StatementTotalResponse: {
             /**
-             * @description The lines' and the delivery fee lines' amounts added up.
-             * @example 9299.5
+             * @description The amounts of the lines, the delivery fee lines and the lines without a weighing added up.
+             * @example 9899.5
              */
             amount: number;
             /**
@@ -2120,6 +2167,17 @@ export interface components {
              * @example 89500
              */
             netGrams: number;
+            /**
+             * @description The lines without a weighing's amounts added up. Never in netGrams.
+             * @example 600
+             */
+            unweighedAmount: number;
+            /**
+             * Format: int32
+             * @description Lines without a weighing.
+             * @example 1
+             */
+            unweighedLines: number;
             /**
              * Format: int32
              * @example 12
@@ -2233,6 +2291,125 @@ export interface components {
              * @example 12
              */
             weighings: number;
+        };
+        UnweighedLineChangeRequest: {
+            /**
+             * Format: uuid
+             * @description An invoiced customer. A new one must not be archived.
+             */
+            customerId: string;
+            /**
+             * @description 1 to 100 characters.
+             * @example Bucket of flowers
+             */
+            description: string;
+            /**
+             * Format: int32
+             * @description 1 or more.
+             * @example 3
+             */
+            quantity: number;
+            /**
+             * @description Kroner per piece, 0 or more, at most two decimals.
+             * @example 200
+             */
+            unitPrice: number;
+        };
+        UnweighedLineRequest: {
+            /**
+             * Format: uuid
+             * @description An invoiced customer that is not archived.
+             */
+            customerId: string;
+            /**
+             * @description 1 to 100 characters.
+             * @example Bucket of flowers
+             */
+            description: string;
+            /**
+             * Format: uuid
+             * @description A UUID the device makes for the entry and sends again when it saves again. A line already registered with the key is answered with 200 instead of a new one.
+             */
+            idempotencyKey: string;
+            /**
+             * Format: date
+             * @description The day on the device. A gardener without the administrator role uses today or yesterday in Danish time.
+             */
+            lineDate: string;
+            /**
+             * Format: int32
+             * @description 1 or more.
+             * @example 3
+             */
+            quantity: number;
+            /**
+             * @description VEJNING from Vejning, STATEMENT from the monthly statement, which only an administrator uses.
+             * @enum {string}
+             */
+            source: "VEJNING" | "STATEMENT";
+            /**
+             * @description Kroner per piece, 0 or more, at most two decimals.
+             * @example 200
+             */
+            unitPrice: number;
+        };
+        UnweighedLineResponse: {
+            /**
+             * @description The quantity times the price per piece, exact in øre.
+             * @example 600
+             */
+            amount: number;
+            /** Format: uuid */
+            customerId: string;
+            /** @example Bucket of flowers */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The day the line was registered on the device.
+             */
+            lineDate: string;
+            /**
+             * Format: int32
+             * @example 3
+             */
+            quantity: number;
+            /** @enum {string} */
+            source: "VEJNING" | "STATEMENT";
+            /**
+             * @description Kroner per piece.
+             * @example 200
+             */
+            unitPrice: number;
+        };
+        UnweighedStatementLineResponse: {
+            /**
+             * @description The quantity times the price per piece, exact in øre.
+             * @example 600
+             */
+            amount: number;
+            /** Format: date */
+            day: string;
+            /** @example Bucket of flowers */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 3
+             */
+            quantity: number;
+            /**
+             * @description Registered in Vejning or added on the statement.
+             * @enum {string}
+             */
+            source: "VEJNING" | "STATEMENT";
+            /**
+             * @description Kroner per piece.
+             * @example 200
+             */
+            unitPrice: number;
         };
         UserResponse: {
             active: boolean;
@@ -5518,6 +5695,236 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    linesRegisteredInVejningOn: {
+        parameters: {
+            query: {
+                /** @description The day, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"][];
+                };
+            };
+            /** @description The day is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registerLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnweighedLineRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered before with the key. The same line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"];
+                };
+            };
+            /** @description Registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"];
+                };
+            };
+            /** @description A field is missing or invalid: a text of 1 to 100 characters, a quantity of 1 or more and a price per piece of 0 or more are needed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced or is archived. Or the key belongs to a line for another customer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnweighedLineChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"];
+                };
+            };
+            /** @description A field is missing or invalid: a text of 1 to 100 characters, a quantity of 1 or more and a price per piece of 0 or more are needed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such line or customer in the organisation, or the line is removed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced or is archived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    removeLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such line in the organisation, or it is removed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
             };
         };
     };

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dk.harvestadmin.customers.CustomerResponse;
 import dk.harvestadmin.customers.TagColour;
 import dk.harvestadmin.deliveryfees.DeliveryDay;
+import dk.harvestadmin.unweighedlines.UnweighedLineResponse;
+import dk.harvestadmin.unweighedlines.UnweighedLineSource;
 import dk.harvestadmin.weighing.PriceStatus;
 import dk.harvestadmin.weighing.StatementLineTotal;
 import java.math.BigDecimal;
@@ -125,12 +127,75 @@ class MonthlyStatementTests {
         assertThat(statement.total()).isEqualTo(MonthlyStatement.Total.NONE);
     }
 
+    /**
+     * US-MO-04 AC1: a line without a weighing counts in the total with its quantity times its price
+     * per piece, and the crop lines, the fee lines and the lines without a weighing add up to it.
+     */
+    @Test
+    void unweighedLineCountsInTheTotal() {
+        MonthlyStatement statement = with(
+                List.of(priced(KALE, "10.01", 3, 1_665, "16.68")),
+                List.of(fee("2030-03-04", true, "75.50")),
+                List.of(unweighed("2030-03-12", "Bucket of flowers", 3, "200.00")));
+
+        assertThat(statement.unweighedLines()).extracting(UnweighedLineResponse::amount)
+                .containsExactly(new BigDecimal("600.00"));
+        assertThat(statement.total().amount()).isEqualByComparingTo("692.18");
+        assertThat(statement.total().unweighedLines()).isEqualTo(1);
+        assertThat(statement.total().unweighedAmount()).isEqualByComparingTo("600.00");
+    }
+
+    /** US-MO-04 AC6: a line without a weighing counts in kr. only, never in kg or as a weighing. */
+    @Test
+    void unweighedLineCountsInKrNotKg() {
+        MonthlyStatement statement = with(
+                List.of(priced(KALE, "40.00", 1, 1_000, "40.00")),
+                List.of(),
+                List.of(unweighed("2030-03-12", "Bucket of flowers", 2, "0.05")));
+
+        assertThat(statement.total().netGrams()).isEqualTo(1_000);
+        assertThat(statement.total().weighings()).isEqualTo(1);
+        assertThat(statement.total().amount()).isEqualByComparingTo("40.10");
+    }
+
+    /** US-MO-04: the lines without a weighing are in date order, whatever order they came in. */
+    @Test
+    void unweighedLinesAreInDateOrder() {
+        MonthlyStatement statement = with(
+                List.of(),
+                List.of(),
+                List.of(unweighed("2030-03-20", "Wreath", 1, "150.00"), unweighed("2030-03-02", "Eggs", 10, "3.50")));
+
+        assertThat(statement.unweighedLines()).extracting(UnweighedLineResponse::description)
+                .containsExactly("Eggs", "Wreath");
+        assertThat(statement.total().amount()).isEqualByComparingTo("185.00");
+    }
+
     private static MonthlyStatement statement(StatementLineTotal... lines) {
         return withDays(List.of(lines), List.of());
     }
 
     private static MonthlyStatement withDays(List<StatementLineTotal> lines, List<DeliveryDay> days) {
-        return MonthlyStatement.of(RESTAURANT_B, YearMonth.of(2030, 3), "Example Farm", "DK-ØKO-000", lines, days);
+        return with(lines, days, List.of());
+    }
+
+    private static MonthlyStatement with(
+            List<StatementLineTotal> lines, List<DeliveryDay> days, List<UnweighedLineResponse> unweighedLines) {
+        return MonthlyStatement.of(
+                RESTAURANT_B, YearMonth.of(2030, 3), "Example Farm", "DK-ØKO-000", lines, days, unweighedLines);
+    }
+
+    private static UnweighedLineResponse unweighed(String date, String text, int quantity, String unitPrice) {
+        BigDecimal price = new BigDecimal(unitPrice);
+        return new UnweighedLineResponse(
+                UUID.randomUUID(),
+                RESTAURANT_B.id(),
+                day(date),
+                UnweighedLineSource.VEJNING,
+                text,
+                quantity,
+                price,
+                price.multiply(BigDecimal.valueOf(quantity)));
     }
 
     private static DeliveryDay fee(String date, boolean set, String amount) {

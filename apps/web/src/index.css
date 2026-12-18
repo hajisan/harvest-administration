@@ -2098,6 +2098,18 @@ button.hv-row.app-check-row {
   margin: 0;
 }
 
+/* The amount of a line without a weighing before it is saved (US-MO-04), as a statement's total row. */
+.app-unweighed-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--on-surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /*
  * «Overblik» and «Månedsopgørelse» under the page header (US-OV-01, US-MO-01). The style guide has
  * no component for them: they follow the boards, with the line under the chosen tab in `primary`.
@@ -2335,6 +2347,41 @@ button.hv-row.app-check-row {
   font-weight: 700;
   color: var(--on-surface);
   background: transparent;
+}
+
+/*
+ * «Andet»: the lines without a weighing (US-MO-04), as on the board. The line's text opens it to be
+ * changed, with where it was registered under it, and «Tilføj linje» ends the group.
+ */
+.app-statement-line-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-statement-line-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.app-statement-line-source {
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+.app-statement-add-row td {
+  border-bottom: 0;
+}
+.app-statement-add {
+  margin-top: var(--space-4);
 }
 
 /*

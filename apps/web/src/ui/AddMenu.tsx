@@ -1,11 +1,13 @@
 import { ChevronDown, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useIsPhone } from '../shell/useIsPhone'
-import { Icon } from './Icon'
+import { Icon, type Glyph } from './Icon'
 import { handleMenuKeys, menuItems } from './menuKeys'
 
 interface Item {
   label: string
+  /** Before the label, as in Vejning's add menu (Menu in the design system). */
+  icon?: Glyph
   onSelect(): void
 }
 
@@ -76,6 +78,7 @@ export function AddMenu({ label, items }: Props) {
                     item.onSelect()
                   }}
                 >
+                  {item.icon && <Icon icon={item.icon} />}
                   {item.label}
                 </button>
               </li>

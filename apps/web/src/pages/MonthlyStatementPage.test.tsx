@@ -11,6 +11,7 @@ import type { OrganisationApi } from '../organisation/organisationApi'
 import type { CustomerTotals, OverviewApi, Totals } from '../overview/overviewApi'
 import type { PricesApi } from '../prices/pricesApi'
 import type { MonthlyStatement, StatementLine, StatementsApi } from '../statements/statementsApi'
+import type { UnweighedLine, UnweighedLinesApi } from '../unweighedlines/unweighedLinesApi'
 import type { MissingPriceCrop, Weighing, WeighingsApi } from '../weighing/weighingsApi'
 
 /** Tuesday 15 December 2026 is today, so November is the month shown first. Names and figures are made up. */
@@ -208,9 +209,67 @@ function fakeDeliveryFees(
 
 type Fees = ReturnType<typeof fakeDeliveryFees>
 
+/**
+ * Lines without a weighing, stored like the API: added, changed and removed through the API, and
+ * on the customer's statement for the month of their day with their amount in the total.
+ */
+function fakeUnweighedLines(initial: UnweighedLine[] = []) {
+  const lines = new Map(initial.map((line) => [line.id, line]))
+  const amountOf = (quantity: number, unitPrice: number) =>
+    (quantity * Math.round(unitPrice * 100)) / 100
+  const api: UnweighedLinesApi = {
+    registeredOn: vi.fn(),
+    register: vi.fn(async (input) => {
+      const saved: UnweighedLine = {
+        id: `line-${lines.size + 1}`,
+        customerId: input.customerId,
+        lineDate: input.lineDate,
+        source: input.source,
+        description: input.description,
+        quantity: input.quantity,
+        unitPrice: input.unitPrice,
+        amount: amountOf(input.quantity, input.unitPrice),
+      }
+      lines.set(saved.id, saved)
+      return { ok: true as const, value: saved }
+    }),
+    change: vi.fn(async (id, input) => {
+      const changed = {
+        ...(lines.get(id) as UnweighedLine),
+        ...input,
+        amount: amountOf(input.quantity, input.unitPrice),
+      }
+      lines.set(id, changed)
+      return { ok: true as const, value: changed }
+    }),
+    remove: vi.fn(async (id: string) => {
+      lines.delete(id)
+      return { ok: true as const, value: null }
+    }),
+  }
+  return { api, lines }
+}
+
+type Others = ReturnType<typeof fakeUnweighedLines>
+
+function unweighedLine(id: string, options: Partial<UnweighedLine> = {}): UnweighedLine {
+  return {
+    id,
+    customerId: 'restaurant-b',
+    lineDate: '2026-11-12',
+    source: 'VEJNING',
+    description: 'Spand med blomster',
+    quantity: 3,
+    unitPrice: 200,
+    amount: 600,
+    ...options,
+  }
+}
+
 function fakeStatementsApi(
   lines: StatementLine[] = restaurantBLines,
   fees: Fees = fakeDeliveryFees({}),
+  others: Others = fakeUnweighedLines(),
 ): StatementsApi {
   return {
     statement: vi.fn(async (customerId: string, month: string) => {
@@ -227,6 +286,19 @@ function fakeStatementsApi(
         .filter((day) => day.feeSet)
         .map(({ day, amount }) => ({ day, amount }))
       const deliveryFeeAmount = deliveryFeeLines.length * fees.amount
+      const unweighedLines = [...others.lines.values()]
+        .filter((line) => line.customerId === customerId && line.lineDate.startsWith(month))
+        .sort((a, b) => a.lineDate.localeCompare(b.lineDate))
+        .map((line) => ({
+          id: line.id,
+          day: line.lineDate,
+          description: line.description,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          amount: line.amount,
+          source: line.source,
+        }))
+      const unweighedAmount = unweighedLines.reduce((sum, line) => sum + line.amount, 0)
       const value: MonthlyStatement = {
         customerId,
         customerName: customerId === 'restaurant-a' ? 'Restaurant A' : 'Restaurant B',
@@ -238,14 +310,20 @@ function fakeStatementsApi(
         lines: ownLines,
         deliveryFeeLines,
         deliveryDays,
+        unweighedLines,
         total: {
           weighings: ownLines.length,
           netGrams: ownLines.reduce((sum, each) => sum + each.netGrams, 0),
-          amount: ownLines.reduce((sum, each) => sum + Number(each.amount), 0) + deliveryFeeAmount,
+          amount:
+            ownLines.reduce((sum, each) => sum + Number(each.amount), 0) +
+            deliveryFeeAmount +
+            unweighedAmount,
           missingPriceWeighings: customerId === 'restaurant-b' ? 1 : 0,
           missingPriceGrams: customerId === 'restaurant-b' ? 2_400 : 0,
           deliveryFees: deliveryFeeLines.length,
           deliveryFeeAmount,
+          unweighedLines: unweighedLines.length,
+          unweighedAmount,
         },
       }
       return { ok: true as const, value }
@@ -318,12 +396,14 @@ function renderStatement({
   api = fakeStatementsApi(),
   weighingsApi = fakeWeighingsApi(),
   deliveryFeesApi = fakeDeliveryFees().api,
+  unweighedLinesApi = fakeUnweighedLines().api,
   path = '/overblik/maanedsopgoerelse',
 }: {
   user?: CurrentUser
   api?: StatementsApi
   weighingsApi?: WeighingsApi
   deliveryFeesApi?: DeliveryFeesApi
+  unweighedLinesApi?: UnweighedLinesApi
   path?: string
 } = {}) {
   render(
@@ -334,6 +414,7 @@ function renderStatement({
         overviewApi={fakeOverviewApi()}
         statementsApi={api}
         deliveryFeesApi={deliveryFeesApi}
+        unweighedLinesApi={unweighedLinesApi}
         weighingsApi={weighingsApi}
         pricesApi={fakePricesApi()}
         cropsApi={fakeCropsApi()}
@@ -616,6 +697,7 @@ describe('Månedsopgørelse with the delivery fee (US-PR-07, US-MO-01 AC7)', () 
         lines: [],
         deliveryFeeLines: [],
         deliveryDays: [{ day: '2026-11-04', feeSet: false }],
+        unweighedLines: [],
         total: {
           weighings: 0,
           netGrams: 0,
@@ -624,6 +706,8 @@ describe('Månedsopgørelse with the delivery fee (US-PR-07, US-MO-01 AC7)', () 
           missingPriceGrams: 0,
           deliveryFees: 0,
           deliveryFeeAmount: 0,
+          unweighedLines: 0,
+          unweighedAmount: 0,
         },
       },
     }))
@@ -634,5 +718,130 @@ describe('Månedsopgørelse with the delivery fee (US-PR-07, US-MO-01 AC7)', () 
     expect(
       within(days).getByRole('checkbox', { name: 'Ons. 4. nov., intet leveringsgebyr' }),
     ).toBeDisabled()
+  })
+})
+
+describe('Månedsopgørelse: lines without a weighing (US-MO-04)', () => {
+  function withOthers(lines: UnweighedLine[]) {
+    const others = fakeUnweighedLines(lines)
+    const api = fakeStatementsApi(restaurantBLines, fakeDeliveryFees({}), others)
+    renderStatement({ api, unweighedLinesApi: others.api })
+    return { api, others }
+  }
+
+  it('AC1, AC3 and AC6: shows the lines under «Andet» with where they came from, in kr. but not in kg', async () => {
+    withOthers([
+      unweighedLine('line-1'),
+      unweighedLine('line-2', {
+        lineDate: '2026-11-02',
+        source: 'STATEMENT',
+        description: 'Krans',
+        quantity: 1,
+        unitPrice: 150,
+        amount: 150,
+      }),
+    ])
+
+    const table = await chooseRestaurantB()
+
+    const texts = rowTexts(table)
+    const andet = texts.indexOf('Andet')
+    expect(andet).toBeGreaterThan(0)
+    expect(texts.slice(andet + 1, andet + 3)).toEqual([
+      'KransTilføjet på opgørelsen, man. 2. nov. | – | 1 × 150,00 kr. | 150,00 kr.',
+      'Spand med blomsterFra Vejning, tor. 12. nov. | – | 3 × 200,00 kr. | 600,00 kr.',
+    ])
+    // The kg are the crop lines' only, and the kr. include the two lines.
+    expect(texts.at(-1)).toBe('I alt | 16,3 kg |  | 2.882,48 kr.')
+  })
+
+  it('AC2: the administrator adds a forgotten line with a date in the month, and it is shown like one from Vejning', async () => {
+    const { others } = withOthers([])
+    await chooseRestaurantB()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tilføj linje' }))
+    const sheet = screen.getByRole('dialog', { name: 'Linje uden vejning' })
+    await userEvent.type(within(sheet).getByLabelText('Tekst'), 'Krans')
+    await userEvent.clear(within(sheet).getByLabelText('Antal'))
+    await userEvent.type(within(sheet).getByLabelText('Antal'), '2')
+    await userEvent.type(within(sheet).getByLabelText('Pris pr. stk.'), '75,5')
+    await userEvent.selectOptions(within(sheet).getByLabelText('Dato'), 'Man. 2. nov.')
+    expect(within(sheet).getByRole('radio', { name: 'Restaurant B' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Gem linje' }))
+
+    expect(others.api.register).toHaveBeenCalledWith({
+      customerId: 'restaurant-b',
+      description: 'Krans',
+      quantity: 2,
+      unitPrice: 75.5,
+      lineDate: '2026-11-02',
+      source: 'STATEMENT',
+      idempotencyKey: expect.any(String),
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent('Krans er gemt')
+    const table = screen.getByRole('table')
+    await waitFor(() =>
+      expect(rowTexts(table)).toContain(
+        'KransTilføjet på opgørelsen, man. 2. nov. | – | 2 × 75,50 kr. | 151,00 kr.',
+      ),
+    )
+  })
+
+  it('AC2: a month without weighings still offers «Tilføj linje»', async () => {
+    const others = fakeUnweighedLines()
+    const api = fakeStatementsApi([], fakeDeliveryFees({}), others)
+    renderStatement({ api, unweighedLinesApi: others.api })
+    await userEvent.click(await screen.findByRole('radio', { name: /Restaurant B/ }))
+
+    expect(await screen.findByText('Ingen vejninger i måneden')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tilføj linje' })).toBeVisible()
+  })
+
+  it('AC4: a changed line can only be moved to an invoiced customer', async () => {
+    withOthers([unweighedLine('line-1')])
+    await chooseRestaurantB()
+
+    await userEvent.click(screen.getByRole('button', { name: /^Ret Spand med blomster/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Ret linje uden vejning' })
+
+    const names = within(sheet)
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent)
+    expect(names.some((name) => name?.includes('Gårdbutik'))).toBe(false)
+    expect(names.some((name) => name?.includes('Restaurant B'))).toBe(true)
+  })
+
+  it('AC5: a changed line is shown changed, and a removed one no longer counts', async () => {
+    const { others } = withOthers([unweighedLine('line-1')])
+    const table = await chooseRestaurantB()
+
+    await userEvent.click(screen.getByRole('button', { name: /^Ret Spand med blomster/ }))
+    let sheet = screen.getByRole('dialog', { name: 'Ret linje uden vejning' })
+    await userEvent.clear(within(sheet).getByLabelText('Antal'))
+    await userEvent.type(within(sheet).getByLabelText('Antal'), '2')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Gem ændring' }))
+
+    expect(others.api.change).toHaveBeenCalledWith('line-1', {
+      customerId: 'restaurant-b',
+      description: 'Spand med blomster',
+      quantity: 2,
+      unitPrice: 200,
+    })
+    await waitFor(() => expect(rowTexts(table).at(-1)).toBe('I alt | 16,3 kg |  | 2.532,48 kr.'))
+
+    await userEvent.click(screen.getByRole('button', { name: /^Ret Spand med blomster/ }))
+    sheet = screen.getByRole('dialog', { name: 'Ret linje uden vejning' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Slet linje' }))
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Slet linje?' })).getByRole('button', {
+        name: 'Slet linje',
+      }),
+    )
+
+    expect(others.api.remove).toHaveBeenCalledWith('line-1')
+    await waitFor(() => expect(rowTexts(table).at(-1)).toBe('I alt | 16,3 kg |  | 2.132,48 kr.'))
   })
 })

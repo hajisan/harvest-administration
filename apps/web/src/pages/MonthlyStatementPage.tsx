@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Tag } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Tag } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
@@ -50,14 +50,33 @@ import {
   statementTitle,
   type StatementMonth,
 } from '../statements/statementText'
+import { DeleteUnweighedLineSheet } from '../unweighedlines/DeleteUnweighedLineSheet'
+import {
+  unweighedLinesApi as defaultUnweighedLinesApi,
+  type UnweighedLinesApi,
+} from '../unweighedlines/unweighedLinesApi'
+import {
+  UnweighedLineSheet,
+  type SaveProblem,
+  type UnweighedLineValues,
+} from '../unweighedlines/UnweighedLineSheet'
+import {
+  quantityAndPrice,
+  sourceText,
+  unweighedLineFailureText,
+} from '../unweighedlines/unweighedLineText'
+import { newEntryKey } from '../weighing/entryKey'
 import { FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Icon } from '../ui/Icon'
 import { CustomerDisc } from '../ui/CustomerTag'
 import { EmptyState } from '../ui/EmptyState'
 import { IconButton } from '../ui/IconButton'
 import { Loading } from '../ui/Loading'
 import { PageHeader } from '../ui/PageHeader'
 import { StatusBadge } from '../ui/StatusBadge'
-import { dayInSentence, statementMonthLabel } from '../weeks/dateText'
+import { useToast } from '../ui/toastContext'
+import { dayInSentence, dayLabel, statementMonthLabel } from '../weeks/dateText'
 import { parseIsoDay } from '../weeks/weeks'
 import { weighingsApi as defaultWeighingsApi, type WeighingsApi } from '../weighing/weighingsApi'
 
@@ -72,11 +91,18 @@ interface Props {
   cropsApi?: CropsApi
   customersApi?: CustomersApi
   deliveryFeesApi?: DeliveryFeesApi
+  unweighedLinesApi?: UnweighedLinesApi
   /** Today as an ISO date. Replaced in tests, so they do not depend on today's date. */
   today?: string
 }
 
 type Failure = Exclude<CommonFailure, 'session-ended'>
+
+type StatementUnweighedLine = MonthlyStatement['unweighedLines'][number]
+
+/** The sheet for a line without a weighing: a new one with its key, or one to change. */
+type LineSheet =
+  { key: string; line?: undefined } | { key?: undefined; line: StatementUnweighedLine }
 
 /**
  * Månedsopgørelse for administrators (US-MO-01): one customer's month with one line per crop and
@@ -90,6 +116,10 @@ type Failure = Exclude<CommonFailure, 'session-ended'>
  * For a customer that can be charged a delivery fee (US-PR-07), «Leveringsdage» lists the days with
  * weighings with a checkbox each, and the days with the fee are lines of their own under «Levering»
  * in the table, counted in the total (US-MO-01 AC7).
+ *
+ * Lines without a weighing are under «Andet» (US-MO-04), each saying whether it was registered in
+ * Vejning or added here. «Tilføj linje» adds a forgotten one with a date in the month, and a line
+ * opens to be changed or removed. The API adds them to the total, never the page.
  */
 export function MonthlyStatementPage({
   api = defaultStatementsApi,
@@ -100,9 +130,14 @@ export function MonthlyStatementPage({
   cropsApi = defaultCropsApi,
   customersApi = defaultCustomersApi,
   deliveryFeesApi = defaultDeliveryFeesApi,
+  unweighedLinesApi = defaultUnweighedLinesApi,
   today,
 }: Props) {
   const { sessionEnded } = useAuth()
+  const showToast = useToast()
+  const [lineSheet, setLineSheet] = useState<LineSheet | null>(null)
+  const [deletingLine, setDeletingLine] = useState<StatementUnweighedLine | null>(null)
+  const [lineFailure, setLineFailure] = useState<SaveProblem | null>(null)
   const current = useMemo(() => parseIsoDay(today ?? todayIso()), [today])
   const thisMonth: StatementMonth = { year: current.year, month: current.month }
   // The month to invoice is usually the one that has just ended, as on the board.
@@ -228,6 +263,91 @@ export function MonthlyStatementPage({
   const statementDay = { year: month.year, month: month.month, day: 1 }
   const chosenCustomer = chosenCustomerId ? colours?.get(chosenCustomerId) : undefined
   const chosenChargeable = Boolean(chosenCustomer?.invoiced && chosenCustomer.deliveryFeeApplies)
+  // A line is for an invoiced customer that is not archived (AC4). A new one on the statement is for
+  // the statement's customer, and a changed one keeps its own customer as a choice.
+  const lineCustomers = (line?: StatementUnweighedLine): Customer[] => {
+    if (!shown || !colours) return []
+    if (!line) {
+      const own = colours.get(shown.customerId)
+      return own ? [own] : []
+    }
+    const choosable = [...colours.values()].filter(
+      (customer) => customer.invoiced && !customer.archived,
+    )
+    const own = colours.get(shown.customerId)
+    return own && !choosable.includes(own) ? [...choosable, own] : choosable
+  }
+  const lineDays = useMemo(() => {
+    const last = Number(days.to.slice(-2))
+    return Array.from({ length: last }, (_, index) => {
+      const value = `${monthKey}-${String(index + 1).padStart(2, '0')}`
+      return { value, label: dayLabel(value, { year: month.year, month: month.month, day: 1 }) }
+    })
+  }, [days, monthKey, month.year, month.month])
+
+  /** Saves a forgotten line or a change (US-MO-04 AC2, AC5), then shows the statement again. */
+  async function saveLine(
+    sheet: LineSheet,
+    values: UnweighedLineValues,
+  ): Promise<SaveProblem | null> {
+    const fields = {
+      customerId: values.customerId,
+      description: values.description,
+      quantity: values.quantity,
+      unitPrice: values.unitPrice,
+    }
+    const result = sheet.line
+      ? await unweighedLinesApi.change(sheet.line.id, fields)
+      : await unweighedLinesApi.register({
+          ...fields,
+          idempotencyKey: sheet.key,
+          lineDate: values.lineDate ?? days.from,
+          source: 'STATEMENT',
+        })
+    if (!result.ok) {
+      if (result.reason === 'session-ended') {
+        sessionEnded('session-ended')
+        return null
+      }
+      return {
+        text: unweighedLineFailureText[result.reason],
+        offline: result.reason === 'unavailable',
+      }
+    }
+    setLineSheet(null)
+    setLineFailure(null)
+    setReloads((count) => count + 1)
+    showToast(`${result.value.description} er ${sheet.line ? 'rettet' : 'gemt'}`)
+    return null
+  }
+
+  /** Removes a line after «Slet linje?», so it no longer counts in the total (AC5). */
+  async function deleteLine(line: StatementUnweighedLine) {
+    setDeletingLine(null)
+    const result = await unweighedLinesApi.remove(line.id)
+    if (result.ok) {
+      setLineFailure(null)
+      setReloads((count) => count + 1)
+      showToast(`${line.description} er slettet`)
+    } else if (result.reason === 'session-ended') sessionEnded('session-ended')
+    else {
+      setLineFailure({
+        text: `${line.description} er ikke slettet. ${unweighedLineFailureText[result.reason]}`,
+        offline: result.reason === 'unavailable',
+      })
+    }
+  }
+
+  const addLineButton = (
+    <Button
+      icon={Plus}
+      className="hv-btn-ghost"
+      onClick={() => setLineSheet({ key: newEntryKey() })}
+    >
+      Tilføj linje
+    </Button>
+  )
+
   const failure = customersFailure ?? statementFailure
   const failureText = customersFailure
     ? totalsFailureText[customersFailure]
@@ -284,13 +404,19 @@ export function MonthlyStatementPage({
                   {cropsFailureText[masterFailure]}
                 </FailureBanner>
               )}
+              {lineFailure && (
+                <FailureBanner offline={lineFailure.offline}>{lineFailure.text}</FailureBanner>
+              )}
               {shown.lines.length === 0 && (
                 <EmptyState title="Ingen vejninger i måneden">
                   {shown.customerName} har ingen vejninger i{' '}
                   {statementMonthLabel(month.year, month.month, false)}.
                 </EmptyState>
               )}
-              {shown.lines.length > 0 && rows && (
+              {shown.lines.length === 0 && shown.unweighedLines.length === 0 && (
+                <div className="app-statement-add">{addLineButton}</div>
+              )}
+              {(shown.lines.length > 0 || shown.unweighedLines.length > 0) && rows && (
                 <div className="app-statement-scroll">
                   <table className="hv-table app-statement-table">
                     <thead>
@@ -343,6 +469,45 @@ export function MonthlyStatementPage({
                         ))}
                       </tbody>
                     )}
+                    <tbody>
+                      <tr className="app-statement-group">
+                        {/* A heading for the rows below it, so it is not read as a column. */}
+                        <th scope="rowgroup" colSpan={4}>
+                          Andet
+                        </th>
+                      </tr>
+                      {shown.unweighedLines.map((line) => (
+                        <tr key={line.id}>
+                          <td>
+                            <button
+                              type="button"
+                              className="app-statement-line-open"
+                              aria-label={`Ret ${line.description}, ${sourceText[line.source].toLowerCase()} ${dayInSentence(line.day, statementDay)}`}
+                              onClick={() => {
+                                setLineFailure(null)
+                                setLineSheet({ line })
+                              }}
+                            >
+                              <span className="app-statement-line-text">
+                                {line.description}
+                                <span className="app-statement-line-source">
+                                  {sourceText[line.source]}, {dayInSentence(line.day, statementDay)}
+                                </span>
+                              </span>
+                              <Icon icon={ChevronRight} />
+                            </button>
+                          </td>
+                          <td className="num">–</td>
+                          <td className="num">
+                            {quantityAndPrice(line.quantity, Number(line.unitPrice))}
+                          </td>
+                          <td className="num">{amountLabel(Number(line.amount))}</td>
+                        </tr>
+                      ))}
+                      <tr className="app-statement-add-row">
+                        <td colSpan={4}>{addLineButton}</td>
+                      </tr>
+                    </tbody>
                     <tfoot>
                       <tr>
                         <td>I alt</td>
@@ -429,6 +594,43 @@ export function MonthlyStatementPage({
           )}
         </aside>
       </div>
+
+      {lineSheet && shown && (
+        <UnweighedLineSheet
+          customers={lineCustomers(lineSheet.line)}
+          line={
+            lineSheet.line && {
+              id: lineSheet.line.id,
+              customerId: shown.customerId,
+              lineDate: lineSheet.line.day,
+              source: lineSheet.line.source,
+              description: lineSheet.line.description,
+              quantity: lineSheet.line.quantity,
+              unitPrice: lineSheet.line.unitPrice,
+              amount: lineSheet.line.amount,
+            }
+          }
+          days={lineDays}
+          onSave={(values) => saveLine(lineSheet, values)}
+          onDelete={
+            lineSheet.line
+              ? () => {
+                  setDeletingLine(lineSheet.line)
+                  setLineSheet(null)
+                }
+              : undefined
+          }
+          onClose={() => setLineSheet(null)}
+        />
+      )}
+
+      {deletingLine && shown && (
+        <DeleteUnweighedLineSheet
+          line={`${deletingLine.description} til ${shown.customerName}`}
+          onDelete={() => void deleteLine(deletingLine)}
+          onClose={() => setDeletingLine(null)}
+        />
+      )}
     </main>
   )
 }

@@ -1241,10 +1241,17 @@
           },
           "total" : {
             "$ref" : "#/components/schemas/StatementTotalResponse",
-            "description" : "The lines and the delivery fee lines added up."
+            "description" : "The lines, the delivery fee lines and the lines without a weighing added up."
+          },
+          "unweighedLines" : {
+            "description" : "The lines without a weighing dated in the month, in date order (US-MO-04).",
+            "items" : {
+              "$ref" : "#/components/schemas/UnweighedStatementLineResponse"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "customerId", "customerName", "deliveryDays", "deliveryFeeLines", "from", "lines", "month", "organisationName", "to", "total" ],
+        "required" : [ "customerId", "customerName", "deliveryDays", "deliveryFeeLines", "from", "lines", "month", "organisationName", "to", "total", "unweighedLines" ],
         "type" : "object"
       },
       "OrderCellRequest" : {
@@ -1711,8 +1718,8 @@
       "StatementTotalResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "The lines' and the delivery fee lines' amounts added up.",
-            "example" : 9299.5,
+            "description" : "The amounts of the lines, the delivery fee lines and the lines without a weighing added up.",
+            "example" : 9899.5,
             "type" : "number"
           },
           "deliveryFeeAmount" : {
@@ -1744,13 +1751,24 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "unweighedAmount" : {
+            "description" : "The lines without a weighing's amounts added up. Never in netGrams.",
+            "example" : 600.0,
+            "type" : "number"
+          },
+          "unweighedLines" : {
+            "description" : "Lines without a weighing.",
+            "example" : 1,
+            "format" : "int32",
+            "type" : "integer"
+          },
           "weighings" : {
             "example" : 12,
             "format" : "int32",
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "deliveryFeeAmount", "deliveryFees", "missingPriceGrams", "missingPriceWeighings", "netGrams", "weighings" ],
+        "required" : [ "amount", "deliveryFeeAmount", "deliveryFees", "missingPriceGrams", "missingPriceWeighings", "netGrams", "unweighedAmount", "unweighedLines", "weighings" ],
         "type" : "object"
       },
       "ToWeighLineResponse" : {
@@ -1913,6 +1931,155 @@
           }
         },
         "required" : [ "amount", "missingPriceGrams", "missingPriceWeighings", "netGrams", "weighings" ],
+        "type" : "object"
+      },
+      "UnweighedLineChangeRequest" : {
+        "properties" : {
+          "customerId" : {
+            "description" : "An invoiced customer. A new one must not be archived.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "description" : "1 to 100 characters.",
+            "example" : "Bucket of flowers",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "1 or more.",
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unitPrice" : {
+            "description" : "Kroner per piece, 0 or more, at most two decimals.",
+            "example" : 200.0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "customerId", "description", "quantity", "unitPrice" ],
+        "type" : "object"
+      },
+      "UnweighedLineRequest" : {
+        "properties" : {
+          "customerId" : {
+            "description" : "An invoiced customer that is not archived.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "description" : "1 to 100 characters.",
+            "example" : "Bucket of flowers",
+            "type" : "string"
+          },
+          "idempotencyKey" : {
+            "description" : "A UUID the device makes for the entry and sends again when it saves again. A line already registered with the key is answered with 200 instead of a new one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineDate" : {
+            "description" : "The day on the device. A gardener without the administrator role uses today or yesterday in Danish time.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "1 or more.",
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "description" : "VEJNING from Vejning, STATEMENT from the monthly statement, which only an administrator uses.",
+            "enum" : [ "VEJNING", "STATEMENT" ],
+            "type" : "string"
+          },
+          "unitPrice" : {
+            "description" : "Kroner per piece, 0 or more, at most two decimals.",
+            "example" : 200.0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "customerId", "description", "idempotencyKey", "lineDate", "quantity", "source", "unitPrice" ],
+        "type" : "object"
+      },
+      "UnweighedLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The quantity times the price per piece, exact in øre.",
+            "example" : 600.0,
+            "type" : "number"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "example" : "Bucket of flowers",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineDate" : {
+            "description" : "The day the line was registered on the device.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "quantity" : {
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "enum" : [ "VEJNING", "STATEMENT" ],
+            "type" : "string"
+          },
+          "unitPrice" : {
+            "description" : "Kroner per piece.",
+            "example" : 200.0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "amount", "customerId", "description", "id", "lineDate", "quantity", "source", "unitPrice" ],
+        "type" : "object"
+      },
+      "UnweighedStatementLineResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "The quantity times the price per piece, exact in øre.",
+            "example" : 600.0,
+            "type" : "number"
+          },
+          "day" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "example" : "Bucket of flowers",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "example" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "description" : "Registered in Vejning or added on the statement.",
+            "enum" : [ "VEJNING", "STATEMENT" ],
+            "type" : "string"
+          },
+          "unitPrice" : {
+            "description" : "Kroner per piece.",
+            "example" : 200.0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "amount", "day", "description", "id", "quantity", "source", "unitPrice" ],
         "type" : "object"
       },
       "UserResponse" : {
@@ -5347,6 +5514,239 @@
         },
         "summary" : "The day's harvested order lines that are not weighed in full",
         "tags" : [ "Today's harvest" ]
+      }
+    },
+    "/api/v1/unweighed-lines" : {
+      "get" : {
+        "operationId" : "linesRegisteredInVejningOn",
+        "parameters" : [ {
+          "description" : "The day, e.g. 2026-12-08.",
+          "in" : "query",
+          "name" : "day",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnweighedLineResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "The lines."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The day is missing or invalid."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen."
+          }
+        },
+        "summary" : "The lines registered in Vejning on a day, in the order they were registered",
+        "tags" : [ "Lines without a weighing" ]
+      },
+      "post" : {
+        "description" : "It counts in the monthly statement's kr. for the month of its day, by quantity times price per piece, and never in its kg. Sent again with the same idempotencyKey, the line registered with it is answered with 200, as it was saved, and nothing is saved.",
+        "operationId" : "registerLine",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UnweighedLineRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnweighedLineResponse"
+                }
+              }
+            },
+            "description" : "Registered before with the key. The same line."
+          },
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnweighedLineResponse"
+                }
+              }
+            },
+            "description" : "Registered."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid: a text of 1 to 100 characters, a quantity of 1 or more and a price per piece of 0 or more are needed."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such customer in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The customer is not invoiced or is archived. Or the key belongs to a line for another customer."
+          }
+        },
+        "summary" : "Register a line without a weighing",
+        "tags" : [ "Lines without a weighing" ]
+      }
+    },
+    "/api/v1/unweighed-lines/{id}" : {
+      "delete" : {
+        "description" : "It no longer counts, and is kept as removed with who and when.",
+        "operationId" : "removeLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such line in the organisation, or it is removed."
+          }
+        },
+        "summary" : "Remove a line without a weighing",
+        "tags" : [ "Lines without a weighing" ]
+      },
+      "put" : {
+        "description" : "The customer, the text, the quantity and the price per piece. The day never changes.",
+        "operationId" : "changeLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UnweighedLineChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnweighedLineResponse"
+                }
+              }
+            },
+            "description" : "Changed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid: a text of 1 to 100 characters, a quantity of 1 or more and a price per piece of 0 or more are needed."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such line or customer in the organisation, or the line is removed."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The customer is not invoiced or is archived."
+          }
+        },
+        "summary" : "Change a line without a weighing",
+        "tags" : [ "Lines without a weighing" ]
       }
     },
     "/api/v1/users" : {

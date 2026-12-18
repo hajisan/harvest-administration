@@ -9,6 +9,7 @@ import type { Crop, CropsApi } from '../crops/cropsApi'
 import type { CustomersApi } from '../customers/customersApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
 import type { CropPrice, PricesApi } from '../prices/pricesApi'
+import type { UnweighedLinesApi } from '../unweighedlines/unweighedLinesApi'
 import type {
   LineFailure,
   LineWeighingInput,
@@ -276,6 +277,14 @@ function fakeHarvestApi(options: { lines?: ToWeighLine[]; failure?: LineFailure 
   return { api, weighLine, setClosed, toWeigh }
 }
 
+/** No lines without a weighing today (US-MO-04): those are tested in WeighingUnweighedLine.test. */
+const unweighedLinesApi: UnweighedLinesApi = {
+  registeredOn: vi.fn(async () => ({ ok: true as const, value: [] })),
+  register: vi.fn(),
+  change: vi.fn(),
+  remove: vi.fn(),
+}
+
 function renderWeighing(
   api: WeighingsApi,
   harvestApi: TodaysHarvestApi = fakeHarvestApi().api,
@@ -298,6 +307,7 @@ function renderWeighing(
             weighingToday={TODAY}
             todaysHarvestApi={harvestApi}
             todaysHarvestToday={TODAY}
+            unweighedLinesApi={unweighedLinesApi}
           />
         ),
       },
