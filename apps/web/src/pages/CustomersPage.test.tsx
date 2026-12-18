@@ -26,7 +26,7 @@ function customer(
   archived = false,
   tagColour: TagColour = 'BLAABAER',
 ): Customer {
-  return { id: idOf(name), name, invoiced, archived, tagColour }
+  return { id: idOf(name), name, invoiced, deliveryFeeApplies: false, archived, tagColour }
 }
 
 /** Without spaces, because the card's accessible name comes from aria-labelledby with this id. */
@@ -59,12 +59,18 @@ function fakeCustomersApi(
         id: crypto.randomUUID(),
         archived: false,
         ...input,
+        deliveryFeeApplies: input.deliveryFeeApplies ?? false,
         tagColour: input.tagColour ?? 'BLAABAER',
       }),
     ),
     change: vi.fn(async (id: string, input: CustomerInput) => {
       const current = byId(id)
-      return ok<Customer>({ ...current, ...input, tagColour: input.tagColour ?? current.tagColour })
+      return ok<Customer>({
+        ...current,
+        ...input,
+        deliveryFeeApplies: input.deliveryFeeApplies ?? current.deliveryFeeApplies,
+        tagColour: input.tagColour ?? current.tagColour,
+      })
     }),
     archive: vi.fn(async (id: string) => ok<Customer>({ ...byId(id), archived: true })),
     restore: vi.fn(async (id: string) => ok<Customer>({ ...byId(id), archived: false })),
@@ -122,6 +128,7 @@ describe('customers (US-MD-02)', () => {
     expect(api.change).toHaveBeenCalledWith(idOf('Restaurant A'), {
       name: 'Restaurant A',
       invoiced: false,
+      deliveryFeeApplies: false,
       tagColour: 'BLAABAER',
     })
     const card = await screen.findByRole('listitem', { name: 'Restaurant A' })
@@ -141,10 +148,48 @@ describe('customers (US-MD-02)', () => {
     expect(api.create).toHaveBeenCalledWith({
       name: 'Restaurant C',
       invoiced: true,
+      deliveryFeeApplies: false,
       tagColour: 'BLAABAER',
     })
     expect(await screen.findByRole('status')).toHaveTextContent('Restaurant C er gemt')
     expect(screen.getByRole('listitem', { name: 'Restaurant C' })).toBeInTheDocument()
+  })
+
+  it('US-PR-07 AC8: an admin turns on «Kan få leveringsgebyr» when creating a customer', async () => {
+    const api = fakeCustomersApi()
+    renderCustomers(api)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kunde' }))
+    const form = screen.getByRole('form', { name: 'Ny kunde' })
+    const feeSwitch = within(form).getByRole('switch', { name: 'Kan få leveringsgebyr' })
+    expect(feeSwitch).not.toBeChecked()
+    fireEvent.change(within(form).getByLabelText('Navn'), { target: { value: 'Restaurant C' } })
+    await userEvent.click(feeSwitch)
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
+
+    expect(api.create).toHaveBeenCalledWith({
+      name: 'Restaurant C',
+      invoiced: true,
+      deliveryFeeApplies: true,
+      tagColour: 'BLAABAER',
+    })
+  })
+
+  it('US-PR-07 AC8: an admin turns «Kan få leveringsgebyr» off when editing a customer', async () => {
+    const api = fakeCustomersApi([{ ...customer('Restaurant A'), deliveryFeeApplies: true }])
+    renderCustomers(api)
+
+    await chooseCustomer('Restaurant A')
+    const form = screen.getByRole('form', { name: 'Ret Restaurant A' })
+    const feeSwitch = within(form).getByRole('switch', { name: 'Kan få leveringsgebyr' })
+    expect(feeSwitch).toBeChecked()
+    await userEvent.click(feeSwitch)
+    await userEvent.click(within(form).getByRole('button', { name: 'Gem kunde' }))
+
+    expect(api.change).toHaveBeenCalledWith(
+      idOf('Restaurant A'),
+      expect.objectContaining({ deliveryFeeApplies: false }),
+    )
   })
 
   it('a customer needs a name', async () => {
@@ -226,6 +271,7 @@ describe('customer tag (US-MD-07)', () => {
     expect(api.create).toHaveBeenCalledWith({
       name: 'Gårdbutik',
       invoiced: true,
+      deliveryFeeApplies: false,
       tagColour: 'LYNG',
     })
   })
@@ -246,6 +292,7 @@ describe('customer tag (US-MD-07)', () => {
     expect(api.change).toHaveBeenCalledWith(idOf('Restaurant A'), {
       name: 'Restaurant A',
       invoiced: true,
+      deliveryFeeApplies: false,
       tagColour: 'MULD',
     })
   })

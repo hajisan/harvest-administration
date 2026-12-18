@@ -4,6 +4,7 @@ import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.NOT_REQUIR
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import dk.harvestadmin.deliveryfees.DeliveryDay;
 import dk.harvestadmin.weighing.PriceStatus;
 import dk.harvestadmin.weighing.StatementLineTotal;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,7 +34,19 @@ public record MonthlyStatementResponse(
                                 + " price are lines of their own. Not sorted by name: the crop's name and category"
                                 + " come from the crops.")
                 List<StatementLineResponse> lines,
-        @Schema(requiredMode = REQUIRED, description = "The lines added up.") StatementTotalResponse total) {
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "One line per delivery day with the delivery fee set, in date order (US-PR-07)."
+                                + " Empty for a customer that cannot be charged a delivery fee.")
+                List<DeliveryFeeLineResponse> deliveryFeeLines,
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "The days in the month with at least one weighing for the customer, in date"
+                                + " order, each with whether the delivery fee is set. Empty for a customer that"
+                                + " cannot be charged a delivery fee.")
+                List<DeliveryDayResponse> deliveryDays,
+        @Schema(requiredMode = REQUIRED, description = "The lines and the delivery fee lines added up.")
+                StatementTotalResponse total) {
 
     /** One crop at one price in the month. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -66,17 +79,51 @@ public record MonthlyStatementResponse(
         }
     }
 
+    /** The delivery fee for one delivery day. */
+    public record DeliveryFeeLineResponse(
+            @Schema(requiredMode = REQUIRED) LocalDate day,
+            @Schema(requiredMode = REQUIRED, description = "The amount valid on the day.", example = "100.00")
+                    BigDecimal amount) {
+
+        static DeliveryFeeLineResponse from(DeliveryDay day) {
+            return new DeliveryFeeLineResponse(day.day(), day.amount());
+        }
+    }
+
+    /** A day with weighings for the customer, a delivery, and whether its delivery fee is set. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DeliveryDayResponse(
+            @Schema(requiredMode = REQUIRED) LocalDate day,
+            @Schema(requiredMode = REQUIRED) boolean feeSet,
+            @Schema(
+                            requiredMode = NOT_REQUIRED,
+                            description = "The amount valid on the day. Missing before the first amount, when the fee"
+                                    + " cannot be set.",
+                            example = "100.00")
+                    BigDecimal amount) {
+
+        static DeliveryDayResponse from(DeliveryDay day) {
+            return new DeliveryDayResponse(day.day(), day.feeSet(), day.amount());
+        }
+    }
+
     /** The statement's lines added up. */
     public record StatementTotalResponse(
             @Schema(requiredMode = REQUIRED, example = "12") int weighings,
             @Schema(requiredMode = REQUIRED, description = "Net grams of every line.", example = "89500")
                     long netGrams,
-            @Schema(requiredMode = REQUIRED, description = "The lines' amounts added up.", example = "9299.50")
+            @Schema(
+                            requiredMode = REQUIRED,
+                            description = "The lines' and the delivery fee lines' amounts added up.",
+                            example = "9299.50")
                     BigDecimal amount,
             @Schema(requiredMode = REQUIRED, description = "Weighings missing a price.", example = "1")
                     int missingPriceWeighings,
             @Schema(requiredMode = REQUIRED, description = "Net grams of the weighings missing a price.", example = "3500")
-                    long missingPriceGrams) {}
+                    long missingPriceGrams,
+            @Schema(requiredMode = REQUIRED, description = "Delivery fee lines.", example = "2") int deliveryFees,
+            @Schema(requiredMode = REQUIRED, description = "The delivery fee lines' amounts added up.", example = "200.00")
+                    BigDecimal deliveryFeeAmount) {}
 
     static MonthlyStatementResponse from(MonthlyStatement statement) {
         MonthlyStatement.Total total = statement.total();
@@ -89,11 +136,15 @@ public record MonthlyStatementResponse(
                 statement.organisationName(),
                 statement.organicCertNumber(),
                 statement.lines().stream().map(StatementLineResponse::from).toList(),
+                statement.feeLines().stream().map(DeliveryFeeLineResponse::from).toList(),
+                statement.deliveryDays().stream().map(DeliveryDayResponse::from).toList(),
                 new StatementTotalResponse(
                         total.weighings(),
                         total.netGrams(),
                         total.amount(),
                         total.missingPriceWeighings(),
-                        total.missingPriceGrams()));
+                        total.missingPriceGrams(),
+                        total.deliveryFees(),
+                        total.deliveryFeeAmount()));
     }
 }

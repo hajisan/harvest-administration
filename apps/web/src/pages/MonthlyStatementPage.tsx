@@ -14,6 +14,11 @@ import {
   type Customer,
   type CustomersApi,
 } from '../customers/customersApi'
+import { DeliveryDays } from '../deliveryfees/DeliveryDays'
+import {
+  deliveryFeesApi as defaultDeliveryFeesApi,
+  type DeliveryFeesApi,
+} from '../deliveryfees/deliveryFeesApi'
 import { amountLabel } from '../orders/orderText'
 import { OrganicCertNumber } from '../organisation/OrganicCertNumber'
 import { OverviewTabs } from '../overview/OverviewTabs'
@@ -52,7 +57,7 @@ import { IconButton } from '../ui/IconButton'
 import { Loading } from '../ui/Loading'
 import { PageHeader } from '../ui/PageHeader'
 import { StatusBadge } from '../ui/StatusBadge'
-import { statementMonthLabel } from '../weeks/dateText'
+import { dayInSentence, statementMonthLabel } from '../weeks/dateText'
 import { parseIsoDay } from '../weeks/weeks'
 import { weighingsApi as defaultWeighingsApi, type WeighingsApi } from '../weighing/weighingsApi'
 
@@ -66,6 +71,7 @@ interface Props {
   customerPricesApi?: CustomerPricesApi
   cropsApi?: CropsApi
   customersApi?: CustomersApi
+  deliveryFeesApi?: DeliveryFeesApi
   /** Today as an ISO date. Replaced in tests, so they do not depend on today's date. */
   today?: string
 }
@@ -80,6 +86,10 @@ type Failure = Exclude<CommonFailure, 'session-ended'>
  * (AC5). The customers are those of Overblik for the month (US-OV-01): the ones that are not
  * invoiced are greyed out with «Faktureres ikke» and have no statement (AC2), and an archived
  * customer is only there with weighings in the month. The API only answers administrators.
+ *
+ * For a customer that can be charged a delivery fee (US-PR-07), «Leveringsdage» lists the days with
+ * weighings with a checkbox each, and the days with the fee are lines of their own under «Levering»
+ * in the table, counted in the total (US-MO-01 AC7).
  */
 export function MonthlyStatementPage({
   api = defaultStatementsApi,
@@ -89,6 +99,7 @@ export function MonthlyStatementPage({
   customerPricesApi,
   cropsApi = defaultCropsApi,
   customersApi = defaultCustomersApi,
+  deliveryFeesApi = defaultDeliveryFeesApi,
   today,
 }: Props) {
   const { sessionEnded } = useAuth()
@@ -213,6 +224,10 @@ export function MonthlyStatementPage({
     () => (shown && master ? statementRows(shown.lines, master.crops, master.categories) : null),
     [shown, master],
   )
+  // Dates on the statement are written as on a document of that month (docs/design/ui-text.md).
+  const statementDay = { year: month.year, month: month.month, day: 1 }
+  const chosenCustomer = chosenCustomerId ? colours?.get(chosenCustomerId) : undefined
+  const chosenChargeable = Boolean(chosenCustomer?.invoiced && chosenCustomer.deliveryFeeApplies)
   const failure = customersFailure ?? statementFailure
   const failureText = customersFailure
     ? totalsFailureText[customersFailure]
@@ -311,6 +326,23 @@ export function MonthlyStatementPage({
                         </tr>
                       ))}
                     </tbody>
+                    {shown.deliveryFeeLines.length > 0 && (
+                      <tbody>
+                        <tr className="app-statement-group">
+                          <th scope="colgroup" colSpan={4}>
+                            Levering
+                          </th>
+                        </tr>
+                        {shown.deliveryFeeLines.map((line) => (
+                          <tr key={line.day}>
+                            <td>Levering {dayInSentence(line.day, statementDay)}</td>
+                            <td className="num">–</td>
+                            <td className="num">–</td>
+                            <td className="num">{amountLabel(Number(line.amount))}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    )}
                     <tfoot>
                       <tr>
                         <td>I alt</td>
@@ -384,6 +416,17 @@ export function MonthlyStatementPage({
               onClick={() => setMonth((shownMonth) => shiftMonth(shownMonth, 1))}
             />
           </span>
+          {shown && chosenChargeable && (
+            <DeliveryDays
+              api={deliveryFeesApi}
+              customerId={shown.customerId}
+              year={month.year}
+              month={month.month}
+              days={shown.deliveryDays}
+              onChanged={() => setReloads((count) => count + 1)}
+              onSessionEnded={() => sessionEnded('session-ended')}
+            />
+          )}
         </aside>
       </div>
     </main>

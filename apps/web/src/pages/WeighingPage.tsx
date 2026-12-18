@@ -26,6 +26,14 @@ import {
   type ToWeighLine,
   type TodaysHarvestApi,
 } from '../todaysharvest/todaysHarvestApi'
+import { DeliverySwitches } from '../deliveryfees/DeliverySwitches'
+import { chargeableCustomers, useDeliveryFees } from '../deliveryfees/useDeliveryFees'
+import {
+  deliveryFeesApi as defaultDeliveryFeesApi,
+  type DeliveryFeeFailure,
+  type DeliveryFeesApi,
+} from '../deliveryfees/deliveryFeesApi'
+import { deliveryToast } from '../deliveryfees/feeText'
 import { AddMenu } from '../ui/AddMenu'
 import { FailureBanner } from '../ui/Banner'
 import { CustomerFilter } from '../ui/CustomerFilter'
@@ -85,6 +93,7 @@ interface Props {
   pricesApi?: PricesApi
   /** Replaced in tests. */
   customerPricesApi?: CustomerPricesApi
+  deliveryFeesApi?: DeliveryFeesApi
   /** Today on the device as an ISO date. Replaced in tests. */
   today?: string
 }
@@ -130,6 +139,7 @@ export function WeighingPage({
   containersApi = defaultContainersApi,
   pricesApi = defaultPricesApi,
   customerPricesApi,
+  deliveryFeesApi = defaultDeliveryFeesApi,
   today,
 }: Props) {
   const { user, sessionEnded } = useAuth()
@@ -421,6 +431,29 @@ export function WeighingPage({
     [master],
   )
   const canWeighDirect = choosable.crops.length > 0 && choosable.customers.length > 0
+  const onFeeSessionEnded = useCallback(() => sessionEnded('session-ended'), [sessionEnded])
+  const deliveryFees = useDeliveryFees(deliveryFeesApi, day, onFeeSessionEnded)
+  const feeCustomers = useMemo(
+    () => (master ? chargeableCustomers(master.customers) : []),
+    [master],
+  )
+  const deliverySwitches = ready && deliveryFees.setFor && feeCustomers.length > 0 && (
+    <DeliverySwitches
+      customers={feeCustomers}
+      setFor={deliveryFees.setFor}
+      onChange={(customer, set) => void changeDeliveryFee(customer, set)}
+    />
+  )
+
+  /** US-PR-07 AC2 and AC4: the switch sets or removes the fee for the customer and today. */
+  async function changeDeliveryFee(customer: Customer, set: boolean) {
+    setPageFailure(null)
+    const result = await deliveryFees.change(customer.id, set)
+    if (result.ok) showToast(deliveryToast(customer.name, set))
+    else if (result.reason !== 'session-ended') {
+      setPageFailure(deliveryFeeFailure(customer.name, set, result.reason))
+    }
+  }
   const nothingAtAll = ready && !canWeighDirect && lines.length === 0 && weighed.length === 0
 
   const directCrop = chosen?.kind === 'direct' ? cropOf(chosen.cropId) : undefined
@@ -445,6 +478,7 @@ export function WeighingPage({
       <PageHeader
         title="Vejning"
         context={<DayContext day={dayLabel(current)} week={weekLabel(isoWeekOf(current).week)} />}
+        controls={deliverySwitches || undefined}
         actions={
           ready &&
           canWeighDirect && (
@@ -463,6 +497,11 @@ export function WeighingPage({
         )}
         {pageFailure && (
           <FailureBanner offline={pageFailure.offline}>{pageFailure.text}</FailureBanner>
+        )}
+        {ready && feeCustomers.length > 0 && deliveryFees.loadFailure && (
+          <FailureBanner offline={deliveryFees.loadFailure === 'unavailable'}>
+            {deliveryFeesLoadFailureText}
+          </FailureBanner>
         )}
         {!ready && !loadFailure && <Loading text="Henter dagens høst og vejninger …" />}
         {nothingAtAll && (
@@ -719,4 +758,31 @@ function byCustomerAndCrop(lines: readonly ToWeighLine[], master: MasterData): T
       (order.get(a.customerId) ?? 0) - (order.get(b.customerId) ?? 0) ||
       name(a).localeCompare(name(b), 'da'),
   )
+}
+
+const deliveryFeesLoadFailureText =
+  'Leveringerne i dag kunne ikke hentes, så kontakterne til leveringsgebyr vises ikke. Prøv igen.'
+
+/** Why the switch for the delivery fee did not change, with the customer's name. */
+function deliveryFeeFailure(
+  customerName: string,
+  set: boolean,
+  reason: Exclude<DeliveryFeeFailure, 'session-ended'>,
+): PageFailure {
+  const notDone = `Leveringen til ${customerName} er ikke ${set ? 'noteret' : 'fjernet'}.`
+  switch (reason) {
+    case 'unavailable':
+      return { text: `${notDone} Der er ingen forbindelse.`, offline: true }
+    case 'conflict':
+      return {
+        text: `${notDone} Der er ikke sat et leveringsgebyr for i dag. En administrator sætter det under Indstillinger, Organisation.`,
+        offline: false,
+      }
+    case 'forbidden':
+      return { text: `${notDone} Du har ikke adgang til at notere leveringer.`, offline: false }
+    case 'not-found':
+      return { text: `${notDone} Kunden findes ikke længere.`, offline: false }
+    case 'invalid':
+      return { text: `${notDone} Prøv igen.`, offline: false }
+  }
 }

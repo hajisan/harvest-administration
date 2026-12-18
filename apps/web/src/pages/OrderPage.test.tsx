@@ -233,6 +233,7 @@ const customersApi: CustomersApi = {
         name: 'Restaurant A',
         archived: false,
         invoiced: true,
+        deliveryFeeApplies: false,
         tagColour: 'BLAABAER' as const,
       },
       {
@@ -240,6 +241,7 @@ const customersApi: CustomersApi = {
         name: 'Restaurant B',
         archived: false,
         invoiced: true,
+        deliveryFeeApplies: false,
         tagColour: 'KOBBER' as const,
       },
     ],

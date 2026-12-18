@@ -135,6 +135,18 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             nativeQuery = true)
     List<StatementLineRow> statementLinesBetween(UUID organisationId, UUID customerId, LocalDate from, LocalDate to);
 
+    /**
+     * The days from one day to another, both included, with at least one weighing for the customer
+     * that is not deleted: its deliveries (D6, US-PR-07).
+     */
+    @Query("""
+            select distinct w.weighedOn from Weighing w
+            where w.organisationId = :organisationId and w.customerId = :customerId
+              and w.weighedOn between :from and :to and w.deletedAt is null
+            order by w.weighedOn
+            """)
+    List<LocalDate> daysWithWeighingsBetween(UUID organisationId, UUID customerId, LocalDate from, LocalDate to);
+
     /** A row of {@link #statementLinesBetween}. */
     interface StatementLineRow {
         UUID getCropId();

@@ -2182,3 +2182,66 @@ button.hv-row.app-check-row {
     text-align: left;
   }
 }
+
+/* The delivery fee's amounts from their dates in the organisation settings (US-PR-07). */
+
+.app-fee-rates {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--on-surface-variant);
+}
+
+/*
+ * The delivery fee switches in Vejning's header (US-PR-07): after the day in the title part on an
+ * iPad, pushed to the right as in the PageHeader preview, and in the row under the header on a phone.
+ */
+.app-delivery-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.hv-pagehead-title .app-delivery-switches {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+/*
+ * The page's name is never cut off for the switches (PageHeader README): with more switches than
+ * fit on one line, they stand under each other instead.
+ */
+.hv-pagehead-title:has(.app-delivery-switches) h1 {
+  flex-shrink: 0;
+}
+
+/* «Leveringsdage» under the month on Månedsopgørelse (US-PR-07), as on the design board. */
+
+.app-delivery-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.app-statement-side-hint {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+
+.app-delivery-day-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-delivery-day-list .hv-check + .hv-check {
+  box-shadow: inset 0 1px 0 var(--divider);
+}
+
+/* The delivery fee lines under the crop lines, a group of their own like «Andet» on the board. */
+
+.app-statement-table .app-statement-group th {
+  padding-top: var(--space-5);
+  font-weight: 700;
+  color: var(--on-surface);
+  background: transparent;
+}

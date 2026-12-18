@@ -41,6 +41,7 @@ import type { OrdersApi } from './orders/ordersApi'
 import type { TodaysHarvestApi } from './todaysharvest/todaysHarvestApi'
 import type { OverviewApi } from './overview/overviewApi'
 import type { StatementsApi } from './statements/statementsApi'
+import type { DeliveryFeesApi } from './deliveryfees/deliveryFeesApi'
 import { Loading } from './ui/Loading'
 
 interface Props {
@@ -74,6 +75,9 @@ interface Props {
   /** Today as an ISO date on Overblik and Månedsopgørelse. */
   overviewToday?: string
   statementsApi?: StatementsApi
+  deliveryFeesApi?: DeliveryFeesApi
+  /** Today as an ISO date in the organisation settings. */
+  organisationToday?: string
 }
 
 export default function App({
@@ -99,6 +103,8 @@ export default function App({
   overviewApi,
   overviewToday,
   statementsApi,
+  deliveryFeesApi,
+  organisationToday,
 }: Props) {
   return (
     <AuthProvider api={authApi}>
@@ -138,6 +144,7 @@ export default function App({
                   containersApi={containersApi}
                   pricesApi={pricesApi}
                   customerPricesApi={customerPricesApi}
+                  deliveryFeesApi={deliveryFeesApi}
                   today={weighingToday}
                 />,
               )}
@@ -179,6 +186,7 @@ export default function App({
                 paths.monthlyStatement,
                 <MonthlyStatementPage
                   api={statementsApi}
+                  deliveryFeesApi={deliveryFeesApi}
                   overviewApi={overviewApi}
                   weighingsApi={weighingsApi}
                   pricesApi={pricesApi}
@@ -227,7 +235,11 @@ export default function App({
               {page(
                 paths.organisation,
                 <AdminLayout>
-                  <OrganisationPage api={organisationApi} />
+                  <OrganisationPage
+                    api={organisationApi}
+                    deliveryFeesApi={deliveryFeesApi}
+                    today={organisationToday}
+                  />
                 </AdminLayout>,
               )}
               {page(paths.noRole, <NoRolePage />)}

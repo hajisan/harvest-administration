@@ -221,6 +221,16 @@ public class WeighingService {
                 .toList();
     }
 
+    /**
+     * The days from {@code from} to {@code to}, both included, with at least one weighing for the
+     * customer that is not deleted: the customer's deliveries (D6, US-PR-07 AC3 and AC7).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<LocalDate> deliveryDaysBetween(AuthenticatedUser admin, UUID customerId, LocalDate from, LocalDate to) {
+        return weighings.daysWithWeighingsBetween(admin.organisationId(), customerId, from, to);
+    }
+
     private static PeriodTotal periodTotal(WeighingRepository.PeriodTotalRow row) {
         return new PeriodTotal(
                 row.getCustomerId(),

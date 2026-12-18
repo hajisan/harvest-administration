@@ -4,9 +4,11 @@ import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.customers.CustomerResponse;
 import dk.harvestadmin.customers.CustomerService;
+import dk.harvestadmin.deliveryfees.DeliveryFeeService;
 import dk.harvestadmin.organisation.OrganisationResponse;
 import dk.harvestadmin.organisation.OrganisationService;
 import dk.harvestadmin.weighing.WeighingService;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,18 +28,24 @@ class MonthlyStatementService {
     private final WeighingService weighings;
     private final CustomerService customers;
     private final OrganisationService organisations;
+    private final DeliveryFeeService deliveryFees;
 
     MonthlyStatementService(
-            WeighingService weighings, CustomerService customers, OrganisationService organisations) {
+            WeighingService weighings,
+            CustomerService customers,
+            OrganisationService organisations,
+            DeliveryFeeService deliveryFees) {
         this.weighings = weighings;
         this.customers = customers;
         this.organisations = organisations;
+        this.deliveryFees = deliveryFees;
     }
 
     /**
      * The customer's statement for the month as it stands now. Each weighing counts in the month of
      * its own date (BR-07). A customer that is not invoiced, such as the farm shop, has none (AC2),
      * decided by its setting and never its name. An archived customer still has its statements.
+     * The delivery days are the days with weighings, each with its delivery fee (US-PR-07).
      */
     @Transactional(readOnly = true)
     @PreAuthorize("hasRole('ADMIN')")
@@ -47,11 +55,14 @@ class MonthlyStatementService {
             throw new ConflictException(NOT_INVOICED);
         }
         OrganisationResponse organisation = organisations.own(admin);
+        LocalDate from = month.atDay(1);
+        LocalDate to = month.atEndOfMonth();
         return MonthlyStatement.of(
                 customer,
                 month,
                 organisation.name(),
                 organisation.organicCertNumber(),
-                weighings.statementLinesBetween(admin, customerId, month.atDay(1), month.atEndOfMonth()));
+                weighings.statementLinesBetween(admin, customerId, from, to),
+                deliveryFees.deliveryDays(admin, customer, weighings.deliveryDaysBetween(admin, customerId, from, to)));
     }
 }

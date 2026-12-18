@@ -3,11 +3,15 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser } from '../auth/authApi'
+import type { DeliveryFeeRate, DeliveryFeesApi } from '../deliveryfees/deliveryFeesApi'
 import type {
   Organisation,
   OrganisationApi,
   OrganisationResult,
 } from '../organisation/organisationApi'
+
+/** Thursday 17 December 2026. */
+const TODAY = '2026-12-17'
 
 /** Fictional farm and number (AC2). */
 const FICTIONAL_NUMBER = 'DK-ØKO-000'
@@ -48,10 +52,32 @@ function fakeOrganisationApi(start: Organisation, overrides: Partial<Organisatio
   return api
 }
 
-function renderPage(api: OrganisationApi) {
+/** Keeps the amounts like the API: one per date, in date order. */
+function fakeDeliveryFeesApi(start: DeliveryFeeRate[] = []) {
+  let rates = start
+  const api: DeliveryFeesApi = {
+    rates: vi.fn(async () => ({ ok: true as const, value: rates })),
+    setRate: vi.fn(async (validFrom: string, amount: number) => {
+      rates = [...rates.filter((rate) => rate.validFrom !== validFrom), { validFrom, amount }].sort(
+        (a, b) => a.validFrom.localeCompare(b.validFrom),
+      )
+      return { ok: true as const, value: rates }
+    }),
+    setOn: vi.fn(),
+    change: vi.fn(),
+  }
+  return api
+}
+
+function renderPage(api: OrganisationApi, deliveryFeesApi = fakeDeliveryFeesApi()) {
   render(
     <MemoryRouter initialEntries={['/admin/organisation']}>
-      <App authApi={fakeAuthApi()} organisationApi={api} />
+      <App
+        authApi={fakeAuthApi()}
+        organisationApi={api}
+        deliveryFeesApi={deliveryFeesApi}
+        organisationToday={TODAY}
+      />
     </MemoryRouter>,
   )
 }
@@ -126,5 +152,51 @@ describe('organisation settings (US-MD-05)', () => {
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent('ingen forbindelse')
+  })
+})
+
+describe('delivery fee amount (US-PR-07 AC1)', () => {
+  async function feeForm() {
+    return screen.findByRole('form', { name: 'Leveringsgebyr' })
+  }
+
+  it('says when no amount is set yet', async () => {
+    renderPage(fakeOrganisationApi({ name: 'Example Farm' }))
+
+    expect(
+      await within(await feeForm()).findByText(/Der er ikke sat et leveringsgebyr/),
+    ).toBeInTheDocument()
+  })
+
+  it('AC1: an admin sets the amount from a date, and every amount is listed with its date', async () => {
+    const fees = fakeDeliveryFeesApi([{ validFrom: '2026-01-01', amount: 80 }])
+    renderPage(fakeOrganisationApi({ name: 'Example Farm' }), fees)
+
+    const form = await feeForm()
+    await within(form).findByText('Fra 1. jan.: 80,00 kr. pr. levering')
+    fireEvent.change(within(form).getByLabelText('Beløb'), { target: { value: '92,50' } })
+    fireEvent.change(within(form).getByLabelText('Gælder fra'), {
+      target: { value: '2027-02-01' },
+    })
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem leveringsgebyr' }))
+
+    expect(fees.setRate).toHaveBeenCalledWith('2027-02-01', 92.5)
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Leveringsgebyret er gemt: 92,50 kr. pr. levering fra 1. feb. 2027',
+    )
+    expect(within(form).getByText('Fra 1. feb. 2027: 92,50 kr. pr. levering')).toBeInTheDocument()
+    expect(within(form).getByLabelText('Gælder fra')).toHaveAttribute('type', 'date')
+  })
+
+  it('an amount that is not a number of kroner is not sent', async () => {
+    const fees = fakeDeliveryFeesApi()
+    renderPage(fakeOrganisationApi({ name: 'Example Farm' }), fees)
+
+    const form = await feeForm()
+    fireEvent.change(await within(form).findByLabelText('Beløb'), { target: { value: '-5' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Gem leveringsgebyr' }))
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Skriv beløbet pr. levering')
+    expect(fees.setRate).not.toHaveBeenCalled()
   })
 })

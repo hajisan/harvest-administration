@@ -23,11 +23,17 @@ interface Props {
   onSessionEnded(): void
 }
 
-/** Creates or changes a customer: its name, whether it is invoiced, and its tag's colour. */
+/**
+ * Creates or changes a customer: its name, whether it is invoiced, whether it can be charged a
+ * delivery fee (US-PR-07 AC8), and its tag's colour.
+ */
 export function CustomerForm({ customer, others, save, onSaved, onCancel, onSessionEnded }: Props) {
   const [name, setName] = useState(customer?.name ?? '')
   // Most customers are invoiced, so a new one starts as invoiced.
   const [invoiced, setInvoiced] = useState(customer?.invoiced ?? true)
+  const [deliveryFeeApplies, setDeliveryFeeApplies] = useState(
+    customer?.deliveryFeeApplies ?? false,
+  )
   // A new customer is offered the first free colour, as the API would give it.
   const [tagColour, setTagColour] = useState(
     () => customer?.tagColour ?? firstFreeColour(others.map((other) => other.tagColour)),
@@ -44,7 +50,7 @@ export function CustomerForm({ customer, others, save, onSaved, onCancel, onSess
     }
     setSubmitting(true)
     setFailure(null)
-    const result = await save({ name: name.trim(), invoiced, tagColour })
+    const result = await save({ name: name.trim(), invoiced, deliveryFeeApplies, tagColour })
     setSubmitting(false)
     if (result.ok) onSaved(result.value)
     else if (result.reason === 'session-ended') onSessionEnded()
@@ -82,6 +88,15 @@ export function CustomerForm({ customer, others, save, onSaved, onCancel, onSess
           Faktureres hver måned
         </Switch>
         <small className="app-muted">Kun kunder, der faktureres, får en månedsopgørelse.</small>
+      </div>
+      <div className="app-choice">
+        <Switch checked={deliveryFeeApplies} onChange={setDeliveryFeeApplies}>
+          Kan få leveringsgebyr
+        </Switch>
+        <small className="app-muted">
+          Vejning viser en kontakt til leveringen, og månedsopgørelsen viser leveringsdagene. Gælder
+          kun kunder, der faktureres.
+        </small>
       </div>
       {tagColour ? (
         <TagColourPicker name={name} value={tagColour} onChange={setTagColour} others={others} />
