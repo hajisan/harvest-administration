@@ -98,7 +98,8 @@ describe('organisation settings (US-MD-05)', () => {
     fireEvent.change(input, { target: { value: FICTIONAL_NUMBER } })
     fireEvent.click(within(form).getByRole('button', { name: 'Gem økologinummer' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Økologinummeret er gemt')
+    // The delivery fee is read on its own, and its «Henter …» is a status too.
+    expect(await screen.findByText('Økologinummeret er gemt')).toBeInTheDocument()
     expect(api.changeOrganicCertNumber).toHaveBeenCalledWith(FICTIONAL_NUMBER)
     expect(within(form).getByText(`Økologinummer ${FICTIONAL_NUMBER}`)).toBeInTheDocument()
   })
@@ -118,7 +119,8 @@ describe('organisation settings (US-MD-05)', () => {
     fireEvent.change(input, { target: { value: '' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Gem økologinummer' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Økologinummeret er fjernet')
+    // The delivery fee is read on its own, and its «Henter …» is a status too.
+    expect(await screen.findByText('Økologinummeret er fjernet')).toBeInTheDocument()
     expect(within(form).queryByText(/^Økologinummer .+/)).not.toBeInTheDocument()
   })
 
