@@ -123,6 +123,8 @@ Versions follow [Semantic Versioning](https://semver.org/) and are derived from 
 
 The flow for a release is: merge the release PR → tag → PR `main` → `stage` → deploy.
 
-Version 1.0.0 is released at hand-in. release-please reads a `Release-As: 1.0.0` footer in a commit message on `main`. Pull requests are squash-merged, and the squash message becomes the commit on `main`, so the footer must be in the squash message when the PR is merged. A footer only in a commit on the feature branch is lost.
+Pull requests are squash-merged, and the commit on `main` gets only the PR title as its message. The PR description is not part of the commit, so the title alone decides the version bump and the CHANGELOG line.
+
+Version 1.0.0 is released at hand-in. Just before, a pull request sets `"release-as": "1.0.0"` for the package `.` in `release-please-config.json`, and the release PR then proposes 1.0.0. After 1.0.0 is released, a new pull request removes the line again, because release-please would otherwise keep proposing 1.0.0.
 
 release-please opens and updates the release PR with the repository secret `RELEASE_PLEASE_TOKEN`, so CI runs on it like on any other PR and it is merged without bypassing the `CI result` check. The token is a fine-grained personal access token for this repository only, with read and write access to Contents and Pull requests. When it expires, create a new one and replace the secret. Without the secret the workflow falls back to `GITHUB_TOKEN`: the release PR is still kept up to date, but GitHub waits for an approval before CI runs on it.
