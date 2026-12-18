@@ -125,4 +125,4 @@ The flow for a release is: merge the release PR → tag → PR `main` → `stage
 
 Version 1.0.0 is released at hand-in. release-please reads a `Release-As: 1.0.0` footer in a commit message on `main`. Pull requests are squash-merged, and the squash message becomes the commit on `main`, so the footer must be in the squash message when the PR is merged. A footer only in a commit on the feature branch is lost.
 
-The release PR is opened by GitHub Actions, so CI does not run on it. The repository admin can merge it without the CI check (it only changes the CHANGELOG and version numbers).
+release-please opens and updates the release PR with the repository secret `RELEASE_PLEASE_TOKEN`, so CI runs on it like on any other PR and it is merged without bypassing the `CI result` check. The token is a fine-grained personal access token for this repository only, with read and write access to Contents and Pull requests. When it expires, create a new one and replace the secret. Without the secret the workflow falls back to `GITHUB_TOKEN`: the release PR is still kept up to date, but GitHub waits for an approval before CI runs on it.
