@@ -9,16 +9,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * The first administrator created from the {@code BOOTSTRAP_*} variables (US-AU-06). Against the
  * running application and a real PostgreSQL database.
  */
-@Import(TestcontainersConfiguration.class)
+@Import(AdminBootstrapIntegrationTests.EmptyDatabase.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
@@ -28,6 +32,20 @@ import org.springframework.security.crypto.password.PasswordEncoder;
             "harvest.bootstrap.admin-password=" + AdminBootstrapIntegrationTests.BOOTSTRAP_PASSWORD
         })
 class AdminBootstrapIntegrationTests {
+
+    /**
+     * Its own database: every test deletes all users and organisations, which the shared database of
+     * the other integration tests must keep.
+     */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class EmptyDatabase {
+
+        @Bean
+        @ServiceConnection
+        PostgreSQLContainer postgresContainer() {
+            return new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES_IMAGE);
+        }
+    }
 
     static final String BOOTSTRAP_PASSWORD = "first-admin-password";
     private static final String EMAIL = "admin@example.com";
