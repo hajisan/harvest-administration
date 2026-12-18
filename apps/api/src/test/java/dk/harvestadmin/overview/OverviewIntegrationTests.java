@@ -2,6 +2,7 @@ package dk.harvestadmin.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
@@ -29,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Weighings are inserted directly, because the scale only takes today and yesterday and the
  * overview is about any period. All names and figures are made up.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OverviewIntegrationTests {
 

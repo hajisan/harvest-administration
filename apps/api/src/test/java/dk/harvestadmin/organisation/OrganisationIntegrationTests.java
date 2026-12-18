@@ -2,6 +2,7 @@ package dk.harvestadmin.organisation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
@@ -23,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
  * and CSRF tokens as from the web app. Roles and organisation scope follow US-AU-04. The numbers
  * are fictional (AC2).
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OrganisationIntegrationTests {
 

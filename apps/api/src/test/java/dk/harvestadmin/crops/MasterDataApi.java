@@ -2,6 +2,7 @@ package dk.harvestadmin.crops;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
@@ -20,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  * Shared set-up for the US-MD-01 integration tests: the running application and a real PostgreSQL
  * database, called over HTTP with cookies and CSRF tokens as from the web app.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 abstract class MasterDataApi {
 

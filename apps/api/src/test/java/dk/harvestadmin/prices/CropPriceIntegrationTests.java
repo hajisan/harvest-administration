@@ -3,6 +3,7 @@ package dk.harvestadmin.prices;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.AuthenticatedUser;
@@ -37,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Weighings do not exist yet (US-VE-01). AC1 and AC4 are tested on {@link CropPriceService#priceOn},
  * the lookup a weighing will use to get its price.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CropPriceIntegrationTests {
 

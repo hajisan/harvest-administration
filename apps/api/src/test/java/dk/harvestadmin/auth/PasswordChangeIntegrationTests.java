@@ -2,6 +2,7 @@ package dk.harvestadmin.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * US-AU-03 AC2 (the user's side): a user with a temporary password must choose a new one before
  * they can continue. Against the running application and a real PostgreSQL database.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PasswordChangeIntegrationTests {
 

@@ -3,6 +3,7 @@ package dk.harvestadmin.auth;
 import static dk.harvestadmin.auth.BrowserSession.loginJson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import java.net.http.HttpResponse;
 import java.util.UUID;
@@ -18,7 +19,7 @@ import org.springframework.context.annotation.Import;
  * US-AU-01 against the running application and a real PostgreSQL database. Requests go over
  * HTTP with cookies, as from the web app, so the whole security filter chain is exercised.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuthIntegrationTests {
 
