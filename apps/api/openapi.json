@@ -1254,6 +1254,53 @@
         "required" : [ "customerId", "customerName", "deliveryDays", "deliveryFeeLines", "from", "lines", "month", "organisationName", "to", "total", "unweighedLines" ],
         "type" : "object"
       },
+      "NewPeriodPrice" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "pricePerKg" : {
+            "description" : "Kroner per kg, above 0, at most two decimals.",
+            "example" : 100.0,
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "cropId", "pricePerKg" ],
+        "type" : "object"
+      },
+      "NewPricePeriodRequest" : {
+        "properties" : {
+          "fromWeek" : {
+            "description" : "ISO 8601 week the period starts in, on its Monday. Week 53 only in years that have it.",
+            "example" : 30,
+            "format" : "int32",
+            "maximum" : 53,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "fromYear" : {
+            "description" : "ISO 8601 year of the week the period starts in.",
+            "example" : 2026,
+            "format" : "int32",
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          },
+          "prices" : {
+            "description" : "One price per crop, at least one.",
+            "items" : {
+              "$ref" : "#/components/schemas/NewPeriodPrice"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "fromWeek", "fromYear", "prices" ],
+        "type" : "object"
+      },
       "OrderCellRequest" : {
         "properties" : {
           "customerId" : {
@@ -2925,6 +2972,75 @@
           }
         },
         "summary" : "Set a price from Monday of an ISO week",
+        "tags" : [ "Crop prices" ]
+      }
+    },
+    "/api/v1/crop-prices/new-period" : {
+      "post" : {
+        "description" : "Each price is created as a single new price is: valid until the crop's next price starts, and the crop's price valid on that Monday ends the day before. All prices are saved or none.",
+        "operationId" : "startPeriod",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewPricePeriodRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CropPriceResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "Created, in the order of the request."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, the week does not exist in the year, there are no prices, or a crop is there twice."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A crop is not in the organisation. No price is saved."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A crop already has a price that starts the same day. No price is saved."
+          }
+        },
+        "summary" : "Start a new price period from Monday of an ISO week",
         "tags" : [ "Crop prices" ]
       }
     },

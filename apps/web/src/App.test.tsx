@@ -256,6 +256,7 @@ const emptyTodaysHarvestApi: TodaysHarvestApi = {
 const emptyPricesApi: PricesApi = {
   list: vi.fn(async () => ({ ok: true as const, value: [] })),
   create: vi.fn(),
+  startPeriod: vi.fn(),
   changePrice: vi.fn(),
   remove: vi.fn(),
 }
@@ -312,6 +313,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.weighing]: 'Vejning',
   [paths.kitchen]: 'Bestilling',
   [paths.prices]: 'Priser',
+  [paths.newPricePeriod]: 'Ny prisperiode',
   [paths.overview]: 'Overblik',
   [paths.monthlyStatement]: 'Overblik',
   [paths.harvestRecord]: 'Overblik',
@@ -358,6 +360,8 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.kitchen]: ['KITCHEN'],
     // US-PR-01 AC6: gardeners read the price list, administrators also change it.
     [paths.prices]: ['GARDENER', 'ADMIN'],
+    // US-PR-06: only administrators start a new price period.
+    [paths.newPricePeriod]: ['ADMIN'],
     // US-OV-01 AC6: only administrators see the overview.
     [paths.overview]: ['ADMIN'],
     // US-MO-01 AC8: only administrators see the monthly statement.

@@ -24,7 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Default prices per kg for every customer, with validity periods (US-PR-01). Every role reads
- * them, only {@code ADMIN} creates, changes and deletes them.
+ * them, only {@code ADMIN} creates, changes and deletes them, one at a time or as a new price period
+ * for several crops (US-PR-06).
  */
 @RestController
 @RequestMapping("/api/v1/crop-prices")
@@ -84,6 +85,35 @@ class CropPriceController {
         CropPrice price = service.create(
                 admin, request.cropId(), request.fromYear(), request.fromWeek(), request.pricePerKg());
         return CropPriceResponse.from(price);
+    }
+
+    @PostMapping("/new-period")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(
+            summary = "Start a new price period from Monday of an ISO week",
+            description = "Each price is created as a single new price is: valid until the crop's next price starts,"
+                    + " and the crop's price valid on that Monday ends the day before. All prices are saved or"
+                    + " none.")
+    @ApiResponse(responseCode = "201", description = "Created, in the order of the request.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, the week does not exist in the year, there are no prices,"
+                    + " or a crop is there twice.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_ADMIN, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "A crop is not in the organisation. No price is saved.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "A crop already has a price that starts the same day. No price is saved.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    List<CropPriceResponse> startPeriod(
+            @AuthenticationPrincipal AuthenticatedUser admin, @Valid @RequestBody NewPricePeriodRequest request) {
+        return service.startPeriod(admin, request.fromYear(), request.fromWeek(), request.prices()).stream()
+                .map(CropPriceResponse::from)
+                .toList();
     }
 
     @PutMapping("/{id}")

@@ -1093,6 +1093,7 @@ describe('weighings missing a price on Vejning (US-VE-03)', () => {
           pricePerKg: input.pricePerKg,
         },
       })),
+      startPeriod: vi.fn(),
       changePrice: vi.fn(),
       remove: vi.fn(),
     }
