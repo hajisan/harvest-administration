@@ -128,6 +128,7 @@ class WeighingCorrectionTests {
             Weighing onLine = new Weighing(
                     ORGANISATION,
                     UUID.randomUUID(),
+                    UUID.randomUUID(),
                     SPINACH,
                     RESTAURANT_A,
                     DAY,

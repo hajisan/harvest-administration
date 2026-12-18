@@ -15,7 +15,17 @@ function commonFailure(status: number): CommonFailure {
   return 'unavailable'
 }
 
-/** Runs an openapi-fetch request and turns its answer, or a network error, into a result. */
+/**
+ * How long a save waits for the answer before it counts as no connection. On a flaky mobile
+ * connection a request can otherwise hang for minutes while the button seems to do nothing. Only
+ * for saves that are safe to send again, such as a weighing with its key (US-OF-01).
+ */
+export const SAVE_TIMEOUT_MS = 15_000
+
+/**
+ * Runs an openapi-fetch request and turns its answer, or a network error or a timeout, into a
+ * result.
+ */
 export async function attempt<T, C extends string = never>(
   request: () => Promise<{ data?: T; response: Response }>,
   conflict?: C,

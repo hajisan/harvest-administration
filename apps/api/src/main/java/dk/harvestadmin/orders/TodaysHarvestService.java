@@ -77,8 +77,11 @@ class TodaysHarvestService {
         }
     }
 
-    /** A weighing made on a line, and the line as it is after it. */
-    record WeighedLine(WeighingResponse weighing, WeighLine line) {}
+    /**
+     * A weighing made on a line, and the line as it is after it. {@code repeated} when the weighing
+     * was registered before with the same key and is answered again (US-OF-01).
+     */
+    record WeighedLine(WeighingResponse weighing, WeighLine line, boolean repeated) {}
 
     /** Every customer's order lines for the day, in the order they were entered (AC1). */
     @Transactional(readOnly = true)
@@ -127,12 +130,26 @@ class TodaysHarvestService {
     /**
      * Weighs on a harvested line with the line's crop, customer and day (AC1). Only a harvested line
      * for today or yesterday that is not closed can be weighed (409 otherwise).
+     *
+     * <p>A weighing already made on the line with the key is answered again before the line is
+     * checked, so saving again after a lost answer finds it, also when the line has been closed
+     * since (US-OF-01 AC2).
      */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
     public WeighedLine weigh(
-            AuthenticatedUser gardener, UUID lineId, UUID containerId, Integer containerCount, int grossGrams) {
-        OrderLine line = markableLine(gardener, lineId);
+            AuthenticatedUser gardener,
+            UUID lineId,
+            UUID idempotencyKey,
+            UUID containerId,
+            Integer containerCount,
+            int grossGrams) {
+        OrderLine line = lockedLine(gardener, lineId);
+        Optional<WeighingResponse> earlier = weighings.earlierOnOrderLine(gardener, lineId, idempotencyKey);
+        if (earlier.isPresent()) {
+            return new WeighedLine(earlier.get(), weighLines(gardener, List.of(line)).getFirst(), true);
+        }
+        requireMarkable(line);
         if (!line.isHarvested()) {
             throw new ConflictException(NOT_HARVESTED);
         }
@@ -144,6 +161,7 @@ class TodaysHarvestService {
         WeighingResponse weighing = weighings.registerForOrderLine(
                 gardener,
                 new OrderLineWeighing(
+                        idempotencyKey,
                         line.getId(),
                         crop.cropId(),
                         line.getCustomerId(),
@@ -151,7 +169,7 @@ class TodaysHarvestService {
                         containerId,
                         containerCount,
                         grossGrams));
-        return new WeighedLine(weighing, weighLines(gardener, List.of(line)).getFirst());
+        return new WeighedLine(weighing, weighLines(gardener, List.of(line)).getFirst(), false);
     }
 
     /**
@@ -170,17 +188,27 @@ class TodaysHarvestService {
         return weighLines(gardener, List.of(line)).getFirst();
     }
 
-    /**
-     * The line, locked, so a weighing and undoing the harvested mark cannot pass each other. Only
-     * lines for today or yesterday can be changed (409). A cancelled line is not found (404).
-     */
+    /** The line, locked, if it can be changed: it is for today or yesterday (409 otherwise). */
     private OrderLine markableLine(AuthenticatedUser gardener, UUID lineId) {
-        OrderLine line = lines.lockInOrganisation(gardener.organisationId(), lineId)
+        OrderLine line = lockedLine(gardener, lineId);
+        requireMarkable(line);
+        return line;
+    }
+
+    /**
+     * The line, locked, so a weighing and undoing the harvested mark cannot pass each other. A line
+     * in another organisation or cancelled is not found (404).
+     */
+    private OrderLine lockedLine(AuthenticatedUser gardener, UUID lineId) {
+        return lines.lockInOrganisation(gardener.organisationId(), lineId)
                 .orElseThrow(() -> new NotFoundException("Order line"));
+    }
+
+    /** Only lines for today or yesterday can be changed (409). */
+    private void requireMarkable(OrderLine line) {
         if (!HarvestWindow.canMark(line.getDeliveryDate(), LocalDate.now(clock))) {
             throw new ConflictException(HarvestWindow.DAY_NOT_ALLOWED);
         }
-        return line;
     }
 
     private List<WeighLine> weighLines(AuthenticatedUser gardener, List<OrderLine> harvested) {

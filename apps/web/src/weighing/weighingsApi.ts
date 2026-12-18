@@ -1,6 +1,6 @@
 import type { Client } from 'openapi-fetch'
 import { apiClient } from '../api/client'
-import { attempt, type ApiResult, type CommonFailure } from '../api/attempt'
+import { attempt, SAVE_TIMEOUT_MS, type ApiResult, type CommonFailure } from '../api/attempt'
 import type { components, paths } from '../api/schema'
 
 export type Weighing = components['schemas']['WeighingResponse']
@@ -43,8 +43,19 @@ export function createWeighingsApi(client: Client<paths>) {
     onDay: (day: string): Promise<ApiResult<Weighing[], CommonFailure>> =>
       attempt(() => client.GET('/api/v1/weighings', { params: { query: { day } } })),
 
+    /**
+     * Registers a weighing. Sent again with the same key after a lost answer, the server answers
+     * the weighing it saved the first time (US-OF-01 AC2).
+     */
     register: (weighing: WeighingInput): Promise<WeighingsResult<Weighing>> =>
-      attempt(() => client.POST('/api/v1/weighings', { body: weighing }), 'archived'),
+      attempt(
+        () =>
+          client.POST('/api/v1/weighings', {
+            body: weighing,
+            signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+          }),
+        'archived',
+      ),
 
     /** The weighings missing a price, grouped by crop (US-VE-03). Only administrators. */
     missingPrices: (): Promise<ApiResult<MissingPriceCrop[], CommonFailure>> =>

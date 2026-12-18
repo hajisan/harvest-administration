@@ -27,12 +27,14 @@ import {
   netGrams,
   netNotAboveZeroText,
   orderedCountText,
+  stillOfflineText,
   tareGrams,
   tareLabel,
   typeDigit,
 } from './weighingText'
 import type { HistoryRow } from './correctionText'
 import { CustomerChoice } from './CustomerChoice'
+import { newEntryKey } from './entryKey'
 import type { Weighing } from './weighingsApi'
 
 /** What the gardener puts on the scale: the containers, if any, and the gross weight. */
@@ -40,6 +42,14 @@ export interface ScaleInput {
   containerId?: string
   containerCount?: number
   grossGrams: number
+}
+
+/**
+ * A new weighing: what is on the scale, and the key the line made for the entry. Saving the entry
+ * again sends the same key, so the server saves it once (US-OF-01 AC2).
+ */
+export interface NewWeighingInput extends ScaleInput {
+  idempotencyKey: string
 }
 
 /** A correction: what is on the scale, and the crop and customer it is for (US-VE-02 AC1). */
@@ -80,7 +90,7 @@ interface Props {
    * Sends the weighing. Resolves to why it was not saved, or null when it was saved or the page
    * handled the answer itself. Not used while correcting.
    */
-  onSave?(input: ScaleInput): Promise<SaveFailure | null>
+  onSave?(input: NewWeighingInput): Promise<SaveFailure | null>
   onClose(): void
   /** «Afslut linjen» on a partly weighed line (US-VE-04). */
   onCloseLine?(): void
@@ -93,8 +103,11 @@ interface Props {
 /** The choice in the container picker that subtracts no tare (US-VE-01 AC2). */
 const NO_CONTAINER = 'none'
 
-/** Why the weighing was not sent, or why the server did not save it. */
-type Problem = 'no-weight' | 'net-not-above-zero' | SaveFailure
+/**
+ * Why the weighing was not sent, or why the server did not save it. `attempt` counts the failed
+ * saves in a row, so a second one without a connection says so and flashes (US-OF-01).
+ */
+type Problem = 'no-weight' | 'net-not-above-zero' | (SaveFailure & { attempt: number })
 
 /**
  * The line being weighed (the weighing flow in the design system): the container and how many are
@@ -136,6 +149,8 @@ export function WeighingLine({
   const [customerId, setCustomerId] = useState(customer.id)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [saving, setSaving] = useState(false)
+  // One key per entry: kept while the entry is saved again, new once it is saved (US-OF-01 AC2).
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newEntryKey())
 
   const cropChoices = withCurrent(correcting?.crops ?? [], crop)
   const customerChoices = withCurrent(correcting?.customers ?? [], customer)
@@ -169,9 +184,17 @@ export function WeighingLine({
     }
     const failure = correcting
       ? await correcting.onSave({ ...input, cropId, customerId })
-      : await onSave?.(input)
+      : await onSave?.({ ...input, idempotencyKey })
     setSaving(false)
-    if (failure) setProblem(failure)
+    if (!failure) {
+      setIdempotencyKey(newEntryKey())
+      return
+    }
+    setProblem((previous) => ({
+      ...failure,
+      attempt:
+        isSaveFailure(previous) && previous.offline === failure.offline ? previous.attempt + 1 : 1,
+    }))
   }
 
   const context = saved
@@ -370,7 +393,13 @@ function Message({
     )
   }
   if (problem) {
-    return <FailureBanner offline={problem.offline}>{problem.text}</FailureBanner>
+    const again = problem.offline && problem.attempt > 1
+    return (
+      // A new key starts the flash again on every attempt that fails without a connection.
+      <FailureBanner key={problem.attempt} offline={problem.offline} flash={again}>
+        {again ? stillOfflineText : problem.text}
+      </FailureBanner>
+    )
   }
   if (netNotAboveZero) {
     return (
@@ -380,6 +409,10 @@ function Message({
     )
   }
   return null
+}
+
+function isSaveFailure(problem: Problem | null): problem is SaveFailure & { attempt: number } {
+  return typeof problem === 'object' && problem !== null
 }
 
 /** The crop's first container, if it has one, else no container. */

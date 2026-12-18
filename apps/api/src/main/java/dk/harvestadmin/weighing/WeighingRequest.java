@@ -11,6 +11,7 @@ import java.util.UUID;
 
 /** A weighing registered at the scale. */
 public record WeighingRequest(
+        @Schema(requiredMode = REQUIRED, description = IdempotencyKey.DESCRIPTION) @NotNull UUID idempotencyKey,
         @Schema(requiredMode = REQUIRED, description = "A crop that is not archived.") @NotNull UUID cropId,
         @Schema(requiredMode = REQUIRED, description = "A customer that is not archived.") @NotNull
                 UUID customerId,
@@ -29,6 +30,6 @@ public record WeighingRequest(
                 LocalDate weighedOn) {
 
     NewWeighing toNewWeighing() {
-        return new NewWeighing(cropId, customerId, containerId, containerCount, grossGrams, weighedOn);
+        return new NewWeighing(idempotencyKey, cropId, customerId, containerId, containerCount, grossGrams, weighedOn);
     }
 }

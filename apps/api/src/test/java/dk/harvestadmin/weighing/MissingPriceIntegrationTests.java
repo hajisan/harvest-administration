@@ -354,7 +354,7 @@ class MissingPriceIntegrationTests {
     private String registerAtScale(String cropId, String customerId, int grossGrams) throws Exception {
         return idOf(gardenerBrowser.post(
                 WEIGHINGS,
-                "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\",\"grossGrams\":" + grossGrams
+                "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\",\"grossGrams\":" + grossGrams
                         + ",\"weighedOn\":\"" + TODAY + "\"}"));
     }
 

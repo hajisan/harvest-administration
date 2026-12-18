@@ -162,7 +162,7 @@ const TARE: Record<string, number> = { tub: 130, crate: 900, 'half-crate': 500 }
 
 /** A weighing as the API answers it, priced or missing a price. */
 function weighingOf(
-  input: { cropId: string; customerId: string } & Omit<LineWeighingInput, 'weighedOn'>,
+  input: { cropId: string; customerId: string } & Omit<LineWeighingInput, 'idempotencyKey'>,
   id: string,
   pricePerKg?: number,
 ): Weighing {
@@ -379,6 +379,7 @@ describe('register a weighing with container tare (US-VE-01)', () => {
     await saveTo('Restaurant A')
 
     expect(register).toHaveBeenCalledWith({
+      idempotencyKey: expect.any(String),
       cropId: 'spinach',
       customerId: 'restaurant-a',
       containerId: 'tub',
@@ -406,6 +407,7 @@ describe('register a weighing with container tare (US-VE-01)', () => {
     await saveTo('Restaurant A')
 
     expect(register).toHaveBeenCalledWith({
+      idempotencyKey: expect.any(String),
       cropId: 'spinach',
       customerId: 'restaurant-a',
       grossGrams: 500,
@@ -572,6 +574,161 @@ describe('register a weighing with container tare (US-VE-01)', () => {
   })
 })
 
+/**
+ * What happens to each save in turn: no connection before the request, the answer lost after the
+ * server saved it, or answered. Like the API, a key the server has seen gives the same weighing.
+ */
+type Outcome = 'offline' | 'answer-lost' | 'answered'
+
+function flakyWeighingsApi(outcomes: Outcome[], earlier: Weighing[] = []) {
+  const { api } = fakeWeighingsApi({ earlier })
+  const saved = new Map<string, Weighing>()
+  const register = vi.fn(async (input: WeighingInput) => {
+    const outcome = outcomes[register.mock.calls.length - 1] ?? 'answered'
+    if (outcome === 'offline') return { ok: false as const, reason: 'unavailable' as const }
+    const weighing =
+      saved.get(input.idempotencyKey) ?? weighingOf(input, `weighing-${saved.size + 1}`)
+    saved.set(input.idempotencyKey, weighing)
+    if (outcome === 'answer-lost') return { ok: false as const, reason: 'unavailable' as const }
+    return { ok: true as const, value: weighing }
+  })
+  return { api: { ...api, register }, register, saved }
+}
+
+function keysSent(save: { mock: { calls: unknown[][] } }, at: number): string[] {
+  return save.mock.calls.map((call) => (call[at] as { idempotencyKey: string }).idempotencyKey)
+}
+
+describe('never lose an entry on a flaky connection (US-OF-01)', () => {
+  it('AC1: without a connection the weighing is not saved, what was typed stays, and a new attempt says still no connection', async () => {
+    const { api } = flakyWeighingsApi(['offline', 'offline'])
+    renderWeighing(api)
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+
+    await typeOnKeypad('750')
+    await saveTo('Gårdbutik')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'Vejningen er ikke gemt. Der er ingen forbindelse. Det, du har skrevet, står stadig her.',
+    )
+    expect(alert).not.toHaveClass('hv-flash')
+    expect(weightField()).toHaveTextContent('750')
+
+    await saveTo('Gårdbutik')
+
+    const again = await screen.findByText('Stadig ingen forbindelse.')
+    expect(again.closest('.hv-banner')).toHaveClass('hv-flash')
+    expect(weightField()).toHaveTextContent('750')
+  })
+
+  it('AC1: on an order line without a connection the weighing is not saved, and what was typed stays', async () => {
+    const harvest = fakeHarvestApi({ lines: harvestedToday(), failure: 'unavailable' })
+    renderWeighing(fakeWeighingsApi().api, harvest.api)
+    await listsLoaded()
+
+    await typeOnKeypad('7000')
+    await saveTo('Restaurant A')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Vejningen er ikke gemt. Der er ingen forbindelse. Det, du har skrevet, står stadig her.',
+    )
+    expect(weightField()).toHaveTextContent('7.000')
+  })
+
+  it('AC2: saving again after a lost answer sends the same key, so the weighing is saved once', async () => {
+    const { api, register, saved } = flakyWeighingsApi(['answer-lost', 'answered'])
+    renderWeighing(api)
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+
+    await saveTo('Gårdbutik')
+    await screen.findByRole('alert')
+    await saveTo('Gårdbutik')
+
+    expect(
+      await screen.findByText('750 g grønkål til Gårdbutik er gemt, mangler pris'),
+    ).toBeInTheDocument()
+    const [first, second] = keysSent(register, 0)
+    expect(first).toBe(second)
+    expect(saved.size).toBe(1)
+    expect(within(weighedTodayList()).getAllByRole('listitem', { name: 'Grønkål' })).toHaveLength(1)
+  })
+
+  it('AC2: on an order line, saving again after a lost answer sends the same key, so the line is weighed once', async () => {
+    const harvest = fakeHarvestApi({ lines: harvestedToday() })
+    const answers = new Map<string, Awaited<ReturnType<TodaysHarvestApi['weighLine']>>>()
+    const weighLine = vi.fn(async (lineId: string, input: LineWeighingInput) => {
+      const answer = answers.get(input.idempotencyKey) ?? (await harvest.weighLine(lineId, input))
+      answers.set(input.idempotencyKey, answer)
+      return weighLine.mock.calls.length === 1
+        ? { ok: false as const, reason: 'unavailable' as const }
+        : answer
+    })
+    renderWeighing(fakeWeighingsApi().api, { ...harvest.api, weighLine })
+    await listsLoaded()
+    await typeOnKeypad('7000')
+
+    await saveTo('Restaurant A')
+    await screen.findByRole('alert')
+    await saveTo('Restaurant A')
+
+    expect(
+      await screen.findByText('4.300 g spinat til Restaurant A er gemt, mangler pris'),
+    ).toBeInTheDocument()
+    const [first, second] = keysSent(weighLine, 1)
+    expect(first).toBe(second)
+    expect(harvest.weighLine).toHaveBeenCalledTimes(1)
+  })
+
+  it('AC2: the next weighing gets a new key', async () => {
+    const { api, register } = flakyWeighingsApi([])
+    renderWeighing(api)
+
+    for (const grams of ['750', '800']) {
+      await startDirectWeighing('Grønkål', 'Gårdbutik')
+      await typeOnKeypad(grams)
+      await saveTo('Gårdbutik')
+      await screen.findByText(`${grams} g grønkål til Gårdbutik er gemt, mangler pris`)
+    }
+
+    const [first, second] = keysSent(register, 0)
+    expect(first).not.toBe(second)
+  })
+
+  it('AC2: a weighing answered again is listed once under "Vejet i dag"', async () => {
+    const earlier = weighingOf(
+      { cropId: 'kale', customerId: 'farm-shop', grossGrams: 750 },
+      'weighing-1',
+    )
+    const { api } = flakyWeighingsApi(['answered'], [earlier])
+    renderWeighing(api)
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+
+    await saveTo('Gårdbutik')
+
+    await screen.findByText('750 g grønkål til Gårdbutik er gemt, mangler pris')
+    expect(within(weighedTodayList()).getAllByRole('listitem', { name: 'Grønkål' })).toHaveLength(1)
+  })
+
+  it('AC3: the confirmation shows the weighing as the server saved it, also when the figures were changed before saving again', async () => {
+    const { api } = flakyWeighingsApi(['answer-lost', 'answered'])
+    renderWeighing(api)
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+    await saveTo('Gårdbutik')
+    await screen.findByRole('alert')
+
+    await typeOnKeypad('0')
+    await saveTo('Gårdbutik')
+
+    expect(
+      await screen.findByText('750 g grønkål til Gårdbutik er gemt, mangler pris'),
+    ).toBeInTheDocument()
+  })
+})
+
 /** Spinat for Restaurant A as 3 × kasse and grønkål for the farm shop as 2 × kondibøtte, both harvested. */
 function harvestedToday() {
   return [
@@ -622,6 +779,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
     await saveTo('Restaurant A')
 
     expect(harvest.weighLine).toHaveBeenCalledWith('a-spinach', {
+      idempotencyKey: expect.any(String),
       containerId: 'crate',
       containerCount: 3,
       grossGrams: 7000,
@@ -653,6 +811,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
     await saveTo('Restaurant A')
 
     expect(harvest.weighLine).toHaveBeenCalledWith('a-spinach', {
+      idempotencyKey: expect.any(String),
       containerId: 'crate',
       containerCount: 2,
       grossGrams: 4000,
@@ -682,6 +841,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
     await saveTo('Restaurant A')
 
     expect(harvest.weighLine).toHaveBeenCalledWith('a-spinach', {
+      idempotencyKey: expect.any(String),
       containerId: 'half-crate',
       containerCount: 2,
       grossGrams: 2000,
@@ -803,6 +963,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
     await saveTo('Gårdbutik')
 
     expect(harvest.weighLine).toHaveBeenCalledWith('shop-kale', {
+      idempotencyKey: expect.any(String),
       containerId: 'tub',
       containerCount: 2,
       grossGrams: 1000,

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -97,13 +97,17 @@ class TodaysHarvestController {
     }
 
     @PostMapping("/lines/{lineId}/weighings")
-    @ResponseStatus(HttpStatus.CREATED)
     @Operation(
             operationId = "weighLine",
             summary = "Register a weighing on a harvested order line",
             description = "The weighing gets the line's crop, customer and day. The tare and the price per kg valid"
-                    + " on the day are copied onto it, as for a weighing without an order.")
+                    + " on the day are copied onto it, as for a weighing without an order. Sent again with the same"
+                    + " idempotencyKey, the weighing made on the line with it is answered with 200, also if the line"
+                    + " has been closed since, and nothing is saved.")
     @ApiResponse(responseCode = "201", description = "Registered. The weighing and the line as it is now.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Registered before with the key. The same weighing and the line as it is now.")
     @ApiResponse(
             responseCode = "400",
             description = "A field is missing or invalid, or the net weight is not above 0 g.",
@@ -115,14 +119,22 @@ class TodaysHarvestController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The line is not harvested, is closed, or is not for today or yesterday.",
+            description = "The line is not harvested, is closed, or is not for today or yesterday, or the key"
+                    + " belongs to a weighing on another line or without one.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    LineWeighingResponse weigh(
+    ResponseEntity<LineWeighingResponse> weigh(
             @AuthenticationPrincipal AuthenticatedUser gardener,
             @PathVariable UUID lineId,
             @Valid @RequestBody LineWeighingRequest request) {
-        return LineWeighingResponse.from(service.weigh(
-                gardener, lineId, request.containerId(), request.containerCount(), request.grossGrams()));
+        TodaysHarvestService.WeighedLine weighed = service.weigh(
+                gardener,
+                lineId,
+                request.idempotencyKey(),
+                request.containerId(),
+                request.containerCount(),
+                request.grossGrams());
+        return ResponseEntity.status(weighed.repeated() ? HttpStatus.OK : HttpStatus.CREATED)
+                .body(LineWeighingResponse.from(weighed));
     }
 
     @PutMapping("/lines/{lineId}/closed")

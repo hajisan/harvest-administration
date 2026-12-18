@@ -1102,9 +1102,14 @@
             "maximum" : 100000,
             "minimum" : 1,
             "type" : "integer"
+          },
+          "idempotencyKey" : {
+            "description" : "A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.",
+            "format" : "uuid",
+            "type" : "string"
           }
         },
-        "required" : [ "grossGrams" ],
+        "required" : [ "grossGrams", "idempotencyKey" ],
         "type" : "object"
       },
       "LineWeighingResponse" : {
@@ -2087,13 +2092,18 @@
             "minimum" : 1,
             "type" : "integer"
           },
+          "idempotencyKey" : {
+            "description" : "A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "weighedOn" : {
             "description" : "The day on the device, today or yesterday in Danish time. Missing means today.",
             "format" : "date",
             "type" : "string"
           }
         },
-        "required" : [ "cropId", "customerId", "grossGrams" ],
+        "required" : [ "cropId", "customerId", "grossGrams", "idempotencyKey" ],
         "type" : "object"
       },
       "WeighingResponse" : {
@@ -5217,7 +5227,7 @@
     },
     "/api/v1/todays-harvest/lines/{lineId}/weighings" : {
       "post" : {
-        "description" : "The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order.",
+        "description" : "The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order. Sent again with the same idempotencyKey, the weighing made on the line with it is answered with 200, also if the line has been closed since, and nothing is saved.",
         "operationId" : "weighLine",
         "parameters" : [ {
           "in" : "path",
@@ -5239,6 +5249,16 @@
           "required" : true
         },
         "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LineWeighingResponse"
+                }
+              }
+            },
+            "description" : "Registered before with the key. The same weighing and the line as it is now."
+          },
           "201" : {
             "content" : {
               "application/json" : {
@@ -5283,7 +5303,7 @@
                 }
               }
             },
-            "description" : "The line is not harvested, is closed, or is not for today or yesterday."
+            "description" : "The line is not harvested, is closed, or is not for today or yesterday, or the key belongs to a weighing on another line or without one."
           }
         },
         "summary" : "Register a weighing on a harvested order line",
@@ -5703,7 +5723,7 @@
         "tags" : [ "Weighings" ]
       },
       "post" : {
-        "description" : "The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING.",
+        "description" : "The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING. Sent again with the same idempotencyKey, the weighing registered with it is answered with 200, as it was saved, and nothing is saved.",
         "operationId" : "register",
         "requestBody" : {
           "content" : {
@@ -5716,6 +5736,16 @@
           "required" : true
         },
         "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WeighingResponse"
+                }
+              }
+            },
+            "description" : "Registered before with the key. The same weighing."
+          },
           "201" : {
             "content" : {
               "application/json" : {
@@ -5760,7 +5790,7 @@
                 }
               }
             },
-            "description" : "The crop or the customer is archived."
+            "description" : "The crop or the customer is archived, or the key belongs to a weighing on an order line."
           }
         },
         "summary" : "Register a weighing",

@@ -640,7 +640,7 @@ class OrderIntegrationTests {
     private void weigh(String customerId, int netGrams, String day) throws Exception {
         idOf(gardenerBrowser.post(
                 "/api/v1/weighings",
-                "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + customerId + "\",\"grossGrams\":" + netGrams
+                "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + spinach + "\",\"customerId\":\"" + customerId + "\",\"grossGrams\":" + netGrams
                         + ",\"weighedOn\":\"" + day + "\"}"));
     }
 

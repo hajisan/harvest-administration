@@ -157,6 +157,22 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
      */
     Optional<Weighing> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
+    /**
+     * The weighing registered with the device's key in the organisation, if any, also when it is
+     * deleted (US-OF-01).
+     */
+    Optional<Weighing> findByOrganisationIdAndIdempotencyKey(UUID organisationId, UUID idempotencyKey);
+
+    /**
+     * Waits until no other transaction holds the lock on the key, and holds it until this one ends
+     * (US-OF-01). Two requests with the same key then run one after the other, so the second finds
+     * the first one's weighing. The unique index is the safety net.
+     */
+    @Query(
+            value = "select count(*) from (select pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) as locked",
+            nativeQuery = true)
+    long lockIdempotencyKey(String lockKey);
+
     /** Whether the order line has weighings that are not deleted (US-VE-02, US-VE-04). */
     @Query("""
             select count(w) > 0 from Weighing w
