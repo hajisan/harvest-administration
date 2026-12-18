@@ -2,13 +2,16 @@ package dk.harvestadmin.prices;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.crops.CropService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -75,10 +78,37 @@ public class CropPriceService {
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public CropPrice create(AuthenticatedUser admin, UUID cropId, int isoYear, int week, BigDecimal pricePerKg) {
+        return createFrom(admin, cropId, CropPrice.firstDayOfWeek(isoYear, week), pricePerKg);
+    }
+
+    /**
+     * Starts a new price period from Monday of the ISO week with a price for each crop (US-PR-06).
+     * Each price is created exactly as a single new price is, so the previous price of each crop
+     * ends the day before and {@link CropPriceCreated} is published for each. All prices are saved
+     * or none: a crop in another organisation (404) or a crop that already has a price from that
+     * Monday (409) rolls back the whole period.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CropPrice> startPeriod(
+            AuthenticatedUser admin, int isoYear, int week, List<NewPeriodPrice> newPrices) {
+        LocalDate firstDay = CropPrice.firstDayOfWeek(isoYear, week);
+        Set<UUID> cropIds = new HashSet<>();
+        for (NewPeriodPrice price : newPrices) {
+            if (!cropIds.add(price.cropId())) {
+                throw new InvalidValueException("A crop can only have one price in a new period");
+            }
+        }
+        return newPrices.stream()
+                .map(price -> createFrom(admin, price.cropId(), firstDay, price.pricePerKg()))
+                .toList();
+    }
+
+    /** The one place a new default price is created, for a single price and for a new period. */
+    private CropPrice createFrom(AuthenticatedUser admin, UUID cropId, LocalDate firstDay, BigDecimal pricePerKg) {
         if (!crops.isInOrganisation(admin, cropId)) {
             throw new NotFoundException("Crop");
         }
-        LocalDate firstDay = CropPrice.firstDayOfWeek(isoYear, week);
         PriceChain<CropPrice> chain = new PriceChain<>(prices.findByCrop(admin.organisationId(), cropId));
         CropPrice created = new CropPrice(
                 admin.organisationId(),

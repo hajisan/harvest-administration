@@ -8,6 +8,7 @@ export const paths = {
   weighing: '/vejning',
   kitchen: '/koekken',
   prices: '/priser',
+  newPricePeriod: '/priser/ny-periode',
   overview: '/overblik',
   monthlyStatement: '/overblik/maanedsopgoerelse',
   harvestRecord: '/overblik/hoestopgoerelse',

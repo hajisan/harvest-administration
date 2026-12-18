@@ -103,6 +103,7 @@ function fakePricesApi(initial: CropPrice[] = [], overrides: Partial<PricesApi> 
       prices = [...prices, created]
       return ok(created)
     }),
+    startPeriod: vi.fn(),
     changePrice: vi.fn(async (id: string, pricePerKg: number) => {
       prices = prices.map((p) => (p.id === id ? { ...p, pricePerKg } : p))
       return ok(prices.find((p) => p.id === id)!)
