@@ -456,7 +456,7 @@ class CustomerPriceIntegrationTests {
     private JsonNode weighedToday(String cropId, String customerId) throws Exception {
         HttpResponse<String> created = gardenerBrowser.post(
                 WEIGHINGS,
-                "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId
+                "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId
                         + "\",\"grossGrams\":1000,\"weighedOn\":\"" + TODAY + "\"}");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         return json.readTree(created.body());

@@ -90,6 +90,10 @@ public class Weighing extends OrganisationOwnedEntity {
     @Column(name = "order_line_id", updatable = false)
     private UUID orderLineId;
 
+    /** The key the device made for the entry, so saving it again finds this weighing (US-OF-01). */
+    @Column(name = "idempotency_key", updatable = false)
+    private UUID idempotencyKey;
+
     /** Set while the weighing is deleted: it is kept for the organic inspection but no longer counts. */
     @Column(name = "deleted_at")
     private Instant deletedAt;
@@ -116,16 +120,28 @@ public class Weighing extends OrganisationOwnedEntity {
             BigDecimal pricePerKg,
             UUID createdBy,
             Instant createdAt) {
-        this(organisationId, null, cropId, customerId, weighedOn, tare, grossGrams, pricePerKg, createdBy, createdAt);
+        this(
+                organisationId,
+                null,
+                null,
+                cropId,
+                customerId,
+                weighedOn,
+                tare,
+                grossGrams,
+                pricePerKg,
+                createdBy,
+                createdAt);
     }
 
     /**
      * A new weighing at the scale against the kitchen's order line it weighs (US-VE-04), or a direct
      * registration when {@code orderLineId} is {@code null}. The crop and the customer are the
-     * line's.
+     * line's. {@code idempotencyKey} is the device's key for the entry (US-OF-01).
      */
     Weighing(
             UUID organisationId,
+            UUID idempotencyKey,
             UUID orderLineId,
             UUID cropId,
             UUID customerId,
@@ -147,6 +163,7 @@ public class Weighing extends OrganisationOwnedEntity {
                 createdBy,
                 createdAt,
                 WeighingSource.SCALE);
+        this.idempotencyKey = idempotencyKey;
         this.orderLineId = orderLineId;
     }
 

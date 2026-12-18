@@ -540,7 +540,7 @@ class WeighingCorrectionIntegrationTests {
 
     private static String weighingJson(
             String cropId, String customerId, String containerId, Integer count, int grossGrams, String day) {
-        return "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\""
+        return "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\""
                 + (containerId == null ? "" : ",\"containerId\":\"" + containerId + "\"")
                 + (count == null ? "" : ",\"containerCount\":" + count)
                 + ",\"grossGrams\":" + grossGrams
@@ -549,7 +549,7 @@ class WeighingCorrectionIntegrationTests {
 
     private static String correctionJson(
             String cropId, String customerId, String containerId, Integer count, int grossGrams) {
-        return "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\""
+        return "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\""
                 + (containerId == null ? "" : ",\"containerId\":\"" + containerId + "\"")
                 + (count == null ? "" : ",\"containerCount\":" + count)
                 + ",\"grossGrams\":" + grossGrams + "}";

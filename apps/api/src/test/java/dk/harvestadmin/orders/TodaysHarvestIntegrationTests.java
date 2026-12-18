@@ -276,7 +276,7 @@ class TodaysHarvestIntegrationTests {
             mark(line, true);
             idOf(gardenerBrowser.post(
                     "/api/v1/weighings",
-                    "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantA
+                    "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantA
                             + "\",\"grossGrams\":2500,\"weighedOn\":\"" + WEDNESDAY + "\"}"));
 
             JsonNode harvestedLine = harvest(WEDNESDAY).get("lines").get(0);
@@ -617,6 +617,88 @@ class TodaysHarvestIntegrationTests {
         }
     }
 
+    /**
+     * US-OF-01 AC2: the connection drops after the server saved the weighing on the line, so the
+     * gardener saves the same entry again with the same key. It is saved once.
+     */
+    @Nested
+    class SavingAgain {
+
+        @Test
+        void sameKeyTwiceOnALineSavesOneWeighingAndAnswersItAgainWith200() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String body = weighingBody(UUID.randomUUID(), 1, crate, 2_000);
+
+            HttpResponse<String> first = gardenerBrowser.post(weighings(line), body);
+            HttpResponse<String> again = gardenerBrowser.post(weighings(line), body);
+
+            assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+            JsonNode answered = json.readTree(again.body());
+            assertThat(answered.get("weighing")).isEqualTo(json.readTree(first.body()).get("weighing"));
+            assertThat(answered.get("line").get("weighings")).hasSize(1);
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+            assertThat(toWeigh(WEDNESDAY).get(0).get("weighed").get("numerator").asLong()).isEqualTo(1);
+        }
+
+        /** The line was closed after the lost answer: saving again still finds the weighing. */
+        @Test
+        void savingAgainAfterTheLineIsClosedAnswersTheSavedWeighing() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String body = weighingBody(UUID.randomUUID(), 1, crate, 2_000);
+            assertThat(gardenerBrowser.post(weighings(line), body).statusCode()).isEqualTo(201);
+            close(line, true);
+
+            HttpResponse<String> again = gardenerBrowser.post(weighings(line), body);
+
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+            assertThat(json.readTree(again.body()).get("line").get("closed").asBoolean()).isTrue();
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+        }
+
+        @Test
+        void aKeyUsedOnAnotherLineOrWithoutALineIsAConflict() throws Exception {
+            String first = order(kitchenA, WEDNESDAY, 3, crate, null);
+            String second = order(kitchenB, WEDNESDAY, 3, crate, null);
+            mark(first, true);
+            mark(second, true);
+            UUID key = UUID.randomUUID();
+            assertThat(gardenerBrowser
+                            .post(weighings(first), weighingBody(key, 1, crate, 2_000))
+                            .statusCode())
+                    .isEqualTo(201);
+
+            assertThat(gardenerBrowser
+                            .post(weighings(second), weighingBody(key, 1, crate, 2_000))
+                            .statusCode())
+                    .isEqualTo(409);
+            assertThat(gardenerBrowser
+                            .post(
+                                    "/api/v1/weighings",
+                                    "{\"idempotencyKey\":\"" + key + "\",\"cropId\":\"" + spinach
+                                            + "\",\"customerId\":\"" + restaurantA + "\",\"grossGrams\":500}")
+                            .statusCode())
+                    .isEqualTo(409);
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+        }
+
+        /** US-AU-04: the kitchen cannot weigh, also with a key that has a weighing. */
+        @Test
+        void kitchenSendingAKeyThatHasAWeighingIsForbidden() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String body = weighingBody(UUID.randomUUID(), 1, crate, 2_000);
+            assertThat(gardenerBrowser.post(weighings(line), body).statusCode()).isEqualTo(201);
+
+            HttpResponse<String> response = kitchenA.post(weighings(line), body);
+
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(response.body()).doesNotContain("netGrams");
+        }
+    }
+
     /** US-AU-04: only gardeners, and only their own organisation. */
     @Nested
     class Access {
@@ -799,8 +881,12 @@ class TodaysHarvestIntegrationTests {
     }
 
     private static String weighingBody(int count, String containerId, int grossGrams) {
-        return "{\"containerId\":\"" + containerId + "\",\"containerCount\":" + count + ",\"grossGrams\":"
-                + grossGrams + "}";
+        return weighingBody(UUID.randomUUID(), count, containerId, grossGrams);
+    }
+
+    private static String weighingBody(UUID key, int count, String containerId, int grossGrams) {
+        return "{\"idempotencyKey\":\"" + key + "\",\"containerId\":\"" + containerId
+                + "\",\"containerCount\":" + count + ",\"grossGrams\":" + grossGrams + "}";
     }
 
     private static String toWeighPath(String day) {

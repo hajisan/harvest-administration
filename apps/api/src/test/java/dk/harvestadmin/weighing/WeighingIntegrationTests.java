@@ -11,6 +11,12 @@ import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -354,6 +360,131 @@ class WeighingIntegrationTests {
         }
     }
 
+    /**
+     * US-OF-01 AC2: the connection drops after the server saved the weighing, so the gardener saves
+     * the same entry again with the same key. It is saved once.
+     */
+    @Nested
+    class SavingAgain {
+
+        @Test
+        void sameKeyTwiceSavesOneWeighingAndAnswersItAgainWith200() throws Exception {
+            UUID key = UUID.randomUUID();
+            String body = weighingJson(key, spinach, restaurantA, deliTub, 3, 1_390, TODAY);
+
+            HttpResponse<String> first = gardenerBrowser.post(WEIGHINGS, body);
+            HttpResponse<String> again = gardenerBrowser.post(WEIGHINGS, body);
+
+            assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+            assertThat(json.readTree(again.body())).isEqualTo(json.readTree(first.body()));
+            assertThat(onlyWeighingOn(TODAY).get("id").asString())
+                    .isEqualTo(json.readTree(first.body()).get("id").asString());
+        }
+
+        /** The answer is the weighing as it was saved, so the confirmation shows what was saved. */
+        @Test
+        void sameKeyWithOtherFiguresAnswersTheSavedWeighing() throws Exception {
+            UUID key = UUID.randomUUID();
+            register(weighingJson(key, spinach, restaurantA, deliTub, 3, 1_390, TODAY));
+
+            HttpResponse<String> again =
+                    gardenerBrowser.post(WEIGHINGS, weighingJson(key, spinach, restaurantA, deliTub, 3, 1_490, TODAY));
+
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+            assertThat(json.readTree(again.body()).get("netGrams").asInt()).isEqualTo(1_000);
+            assertThat(onlyWeighingOn(TODAY).get("grossGrams").asInt()).isEqualTo(1_390);
+        }
+
+        /** Saving again finds the weighing before anything is checked, e.g. a crop archived since. */
+        @Test
+        void savingAgainAfterTheCropIsArchivedAnswersTheSavedWeighing() throws Exception {
+            UUID key = UUID.randomUUID();
+            String body = weighingJson(key, spinach, restaurantA, null, null, 500, TODAY);
+            register(body);
+            assertThat(adminBrowser.post("/api/v1/crops/" + spinach + "/archive", "{}").statusCode())
+                    .isEqualTo(200);
+
+            assertThat(gardenerBrowser.post(WEIGHINGS, body).statusCode()).isEqualTo(200);
+            assertThat(weighingsOn(TODAY)).hasSize(1);
+        }
+
+        /** Two requests with the same key at once, e.g. one that timed out on the device but still runs. */
+        @Test
+        void sameKeyAtTheSameTimeSavesOneWeighing() throws Exception {
+            String body = weighingJson(UUID.randomUUID(), spinach, restaurantA, null, null, 500, TODAY);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                List<Future<HttpResponse<String>>> sent = pool.invokeAll(List.of(
+                        () -> gardenerBrowser.post(WEIGHINGS, body), () -> gardenerBrowser.post(WEIGHINGS, body)));
+                List<Integer> statuses = new ArrayList<>();
+                for (Future<HttpResponse<String>> each : sent) {
+                    statuses.add(each.get().statusCode());
+                }
+
+                assertThat(statuses).containsExactlyInAnyOrder(201, 200);
+            } finally {
+                pool.shutdown();
+            }
+            assertThat(weighingsOn(TODAY)).hasSize(1);
+        }
+
+        /** The overview counts a weighing saved again once, in grams and in weighings. */
+        @Test
+        void aWeighingSavedAgainCountsOnceInTheOverview() throws Exception {
+            String body = weighingJson(UUID.randomUUID(), spinach, restaurantA, deliTub, 3, 1_390, TODAY);
+            register(body);
+            assertThat(gardenerBrowser.post(WEIGHINGS, body).statusCode()).isEqualTo(200);
+
+            HttpResponse<String> response =
+                    adminBrowser.get("/api/v1/overview/totals?from=" + TODAY + "&to=" + TODAY);
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            JsonNode total = json.readTree(response.body()).get("total");
+            assertThat(total.get("weighings").asInt()).isEqualTo(1);
+            assertThat(total.get("netGrams").asLong()).isEqualTo(1_000);
+        }
+
+        @Test
+        void aWeighingWithoutAKeyIsRejected() throws Exception {
+            String withoutKey = "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantA
+                    + "\",\"grossGrams\":500}";
+
+            assertThat(gardenerBrowser.post(WEIGHINGS, withoutKey).statusCode()).isEqualTo(400);
+            assertThat(weighingsOn(TODAY)).isEmpty();
+        }
+
+        /** US-AU-04: a key never finds a weighing in another organisation. */
+        @Test
+        void theSameKeyInAnotherOrganisationSavesItsOwnWeighing() throws Exception {
+            UUID key = UUID.randomUUID();
+            JsonNode own = register(weighingJson(key, spinach, restaurantA, null, null, 500, TODAY));
+            Other other = otherOrganisation();
+
+            HttpResponse<String> theirs = other.gardener.post(
+                    WEIGHINGS, weighingJson(key, other.crop, other.customer, other.container, 1, 1_900, TODAY));
+
+            assertThat(theirs.statusCode()).as(theirs.body()).isEqualTo(201);
+            assertThat(json.readTree(theirs.body()).get("id").asString())
+                    .isNotEqualTo(own.get("id").asString());
+            assertThat(onlyWeighingOn(TODAY).get("id").asString()).isEqualTo(own.get("id").asString());
+        }
+
+        /** US-AU-04: only gardeners register, also with a key that has a weighing. */
+        @Test
+        void kitchenSendingAKeyThatHasAWeighingIsForbidden() throws Exception {
+            UUID key = UUID.randomUUID();
+            String body = weighingJson(key, spinach, restaurantA, null, null, 500, TODAY);
+            register(body);
+            BrowserSession kitchen = loggedIn(colleague(Role.KITCHEN));
+
+            HttpResponse<String> response = kitchen.post(WEIGHINGS, body);
+
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(response.body()).doesNotContain("netGrams");
+        }
+    }
+
     /** A second organisation with its own crop, customer, container and gardener. */
     private record Other(BrowserSession gardener, String crop, String customer, String container) {}
 
@@ -397,7 +528,13 @@ class WeighingIntegrationTests {
 
     private static String weighingJson(
             String cropId, String customerId, String containerId, Integer count, int grossGrams, String day) {
-        return "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId + "\""
+        return weighingJson(UUID.randomUUID(), cropId, customerId, containerId, count, grossGrams, day);
+    }
+
+    private static String weighingJson(
+            UUID key, String cropId, String customerId, String containerId, Integer count, int grossGrams, String day) {
+        return "{\"idempotencyKey\":\"" + key + "\",\"cropId\":\"" + cropId + "\",\"customerId\":\""
+                + customerId + "\""
                 + (containerId == null ? "" : ",\"containerId\":\"" + containerId + "\"")
                 + (count == null ? "" : ",\"containerCount\":" + count)
                 + ",\"grossGrams\":" + grossGrams

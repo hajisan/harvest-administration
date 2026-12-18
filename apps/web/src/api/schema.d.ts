@@ -869,7 +869,7 @@ export interface paths {
         put?: never;
         /**
          * Register a weighing on a harvested order line
-         * @description The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order.
+         * @description The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order. Sent again with the same idempotencyKey, the weighing made on the line with it is answered with 200, also if the line has been closed since, and nothing is saved.
          */
         post: operations["weighLine"];
         delete?: never;
@@ -1002,7 +1002,7 @@ export interface paths {
         put?: never;
         /**
          * Register a weighing
-         * @description The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING.
+         * @description The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING. Sent again with the same idempotencyKey, the weighing registered with it is answered with 200, as it was saved, and nothing is saved.
          */
         post: operations["register"];
         delete?: never;
@@ -1750,6 +1750,11 @@ export interface components {
              * @example 4750
              */
             grossGrams: number;
+            /**
+             * Format: uuid
+             * @description A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.
+             */
+            idempotencyKey: string;
         };
         LineWeighingResponse: {
             /** @description WEIGHED when the line is weighed in full. */
@@ -2348,6 +2353,11 @@ export interface components {
              * @example 1390
              */
             grossGrams: number;
+            /**
+             * Format: uuid
+             * @description A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.
+             */
+            idempotencyKey: string;
             /**
              * Format: date
              * @description The day on the device, today or yesterday in Danish time. Missing means today.
@@ -5413,6 +5423,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Registered before with the key. The same weighing and the line as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineWeighingResponse"];
+                };
+            };
             /** @description Registered. The weighing and the line as it is now. */
             201: {
                 headers: {
@@ -5454,7 +5473,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The line is not harvested, is closed, or is not for today or yesterday. */
+            /** @description The line is not harvested, is closed, or is not for today or yesterday, or the key belongs to a weighing on another line or without one. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5874,6 +5893,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Registered before with the key. The same weighing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
             /** @description Registered. */
             201: {
                 headers: {
@@ -5915,7 +5943,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The crop or the customer is archived. */
+            /** @description The crop or the customer is archived, or the key belongs to a weighing on an order line. */
             409: {
                 headers: {
                     [name: string]: unknown;

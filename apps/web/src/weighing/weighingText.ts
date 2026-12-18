@@ -67,6 +67,9 @@ export const failureText: Record<WeighingsFailure, string> = {
     'Vejningen er ikke gemt. Der er ingen forbindelse. Det, du har skrevet, står stadig her.',
 }
 
+/** A new attempt to save without a connection (docs/design/ui-text.md). */
+export const stillOfflineText = 'Stadig ingen forbindelse.'
+
 /** When today's weighings cannot be read. */
 export const loadFailureText: Record<Exclude<WeighingsFailure, 'archived'>, string> = {
   invalid: 'Dagens vejninger kunne ikke hentes. Genindlæs siden.',

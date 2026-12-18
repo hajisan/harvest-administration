@@ -60,7 +60,7 @@ import {
   WeighingLine,
   type CorrectionInput,
   type SaveFailure,
-  type ScaleInput,
+  type NewWeighingInput,
 } from '../weighing/WeighingLine'
 import {
   closeFailureText,
@@ -275,7 +275,11 @@ export function WeighingPage({
     showToast(
       `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt${missingPrice}`,
     )
-    setWeighed((earlier) => [weighing, ...(earlier ?? [])])
+    // A weighing saved again after a lost answer may already be listed (US-OF-01).
+    setWeighed((earlier) => [
+      weighing,
+      ...(earlier ?? []).filter((each) => each.id !== weighing.id),
+    ])
   }
 
   function replaceLine(line: ToWeighLine) {
@@ -285,7 +289,10 @@ export function WeighingPage({
     })
   }
 
-  async function saveDirect(direct: DirectLine, input: ScaleInput): Promise<SaveFailure | null> {
+  async function saveDirect(
+    direct: DirectLine,
+    input: NewWeighingInput,
+  ): Promise<SaveFailure | null> {
     const result = await api.register({
       cropId: direct.cropId,
       customerId: direct.customerId,
@@ -304,7 +311,10 @@ export function WeighingPage({
     return { text: failureText[result.reason], offline: result.reason === 'unavailable' }
   }
 
-  async function saveOnLine(line: ToWeighLine, input: ScaleInput): Promise<SaveFailure | null> {
+  async function saveOnLine(
+    line: ToWeighLine,
+    input: NewWeighingInput,
+  ): Promise<SaveFailure | null> {
     const result = await harvestApi.weighLine(line.id, input)
     if (result.ok) {
       confirmSaved(result.value.weighing)

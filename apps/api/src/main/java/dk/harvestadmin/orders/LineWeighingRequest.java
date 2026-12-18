@@ -2,6 +2,7 @@ package dk.harvestadmin.orders;
 
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
+import dk.harvestadmin.weighing.IdempotencyKey;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -13,6 +14,7 @@ import java.util.UUID;
  * limits are the weighing's own (US-VE-01), checked again when it is registered.
  */
 public record LineWeighingRequest(
+        @Schema(requiredMode = REQUIRED, description = IdempotencyKey.DESCRIPTION) @NotNull UUID idempotencyKey,
         @Schema(description = "The container on the scale. Missing when weighed without one.") UUID containerId,
         @Schema(description = "Number of containers on the scale. Sent together with containerId, or neither.",
                         example = "2")

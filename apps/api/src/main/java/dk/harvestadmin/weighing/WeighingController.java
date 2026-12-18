@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,13 +61,14 @@ class WeighingController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
     @Operation(
             summary = "Register a weighing",
             description = "The net weight is the gross weight minus the containers' tare and must be above 0 g. The"
                     + " tare and the price per kg valid on the day are copied onto the weighing. Without a valid price"
-                    + " the weighing is saved and marked MISSING.")
+                    + " the weighing is saved and marked MISSING. Sent again with the same idempotencyKey, the"
+                    + " weighing registered with it is answered with 200, as it was saved, and nothing is saved.")
     @ApiResponse(responseCode = "201", description = "Registered.")
+    @ApiResponse(responseCode = "200", description = "Registered before with the key. The same weighing.")
     @ApiResponse(
             responseCode = "400",
             description = "A field is missing or invalid, the net weight is not above 0 g, or the day is not today"
@@ -79,11 +81,13 @@ class WeighingController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The crop or the customer is archived.",
+            description = "The crop or the customer is archived, or the key belongs to a weighing on an order line.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    WeighingResponse register(
+    ResponseEntity<WeighingResponse> register(
             @AuthenticationPrincipal AuthenticatedUser gardener, @Valid @RequestBody WeighingRequest request) {
-        return WeighingResponse.from(service.register(gardener, request.toNewWeighing()));
+        RegisteredWeighing registered = service.register(gardener, request.toNewWeighing());
+        return ResponseEntity.status(registered.repeated() ? HttpStatus.OK : HttpStatus.CREATED)
+                .body(registered.weighing());
     }
 
     @GetMapping("/missing-price")

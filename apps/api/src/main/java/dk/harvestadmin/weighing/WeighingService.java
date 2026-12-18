@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,6 +50,7 @@ public class WeighingService {
     static final String DAY_NOT_ALLOWED = "A weighing is dated today or yesterday";
     static final String NO_VALID_PRICE = "The crop has no price on the weighing's day";
     static final String DAY_NOT_CHANGEABLE = "A gardener changes weighings dated today or yesterday";
+    static final String KEY_USED_ELSEWHERE = "The key belongs to a weighing on another order line, or without one";
 
     private final WeighingRepository weighings;
     private final CropService crops;
@@ -85,24 +87,66 @@ public class WeighingService {
      * Registers a weighing with the tare of its containers and the price valid on its day, both
      * copied (AC1 to AC5). It needs no harvest plan or order: without them it is a direct
      * registration, e.g. surplus for the farm shop (AC6).
+     *
+     * <p>A weighing already registered with the request's key is answered again, before anything is
+     * checked, so saving again after a lost answer never saves it twice (US-OF-01 AC2).
      */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
-    public Weighing register(AuthenticatedUser gardener, NewWeighing request) {
+    public RegisteredWeighing register(AuthenticatedUser gardener, NewWeighing request) {
+        Optional<WeighingResponse> earlier = earlierWithKey(gardener, request.idempotencyKey(), null);
+        if (earlier.isPresent()) {
+            return new RegisteredWeighing(earlier.get(), true);
+        }
         LocalDate day = allowedDay(request.weighedOn());
         if (crops.choice(gardener, request.cropId()).archived()) {
             throw new ConflictException(CROP_ARCHIVED);
         }
         customers.requireChoosable(gardener, request.customerId());
         Tare tare = tareOf(gardener, request.containerId(), request.containerCount());
-        return save(gardener, null, request.cropId(), request.customerId(), day, tare, request.grossGrams());
+        Weighing saved = save(
+                gardener,
+                request.idempotencyKey(),
+                null,
+                request.cropId(),
+                request.customerId(),
+                day,
+                tare,
+                request.grossGrams());
+        return new RegisteredWeighing(WeighingResponse.from(saved), false);
+    }
+
+    /**
+     * The weighing already registered on the order line with the key, if any (US-OF-01 AC2). Today's
+     * harvest asks before it checks the line, so saving again finds the weighing also when the line
+     * has been closed since. The key is locked until the transaction ends, so a second request with
+     * the same key waits for the first and then finds its weighing. A key used for a weighing on
+     * another line, or without one, is a conflict (409).
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public Optional<WeighingResponse> earlierOnOrderLine(AuthenticatedUser gardener, UUID orderLineId, UUID key) {
+        return earlierWithKey(gardener, key, Objects.requireNonNull(orderLineId));
+    }
+
+    private Optional<WeighingResponse> earlierWithKey(AuthenticatedUser gardener, UUID key, UUID orderLineId) {
+        weighings.lockIdempotencyKey(gardener.organisationId() + ":" + Objects.requireNonNull(key));
+        return weighings
+                .findByOrganisationIdAndIdempotencyKey(gardener.organisationId(), key)
+                .map(found -> {
+                    if (!Objects.equals(found.getOrderLineId(), orderLineId)) {
+                        throw new ConflictException(KEY_USED_ELSEWHERE);
+                    }
+                    return WeighingResponse.from(found);
+                });
     }
 
     /**
      * Registers a weighing against a kitchen's order line, with the line's crop, customer and day
      * (US-VE-04 AC1). Today's harvest checks the line first: that it is in the organisation,
      * harvested and not closed. The crop and the customer are not checked for being archived,
-     * because the kitchen ordered them before, and what was harvested must be weighed.
+     * because the kitchen ordered them before, and what was harvested must be weighed. It asks
+     * {@link #earlierOnOrderLine} for a weighing with the key first, in the same transaction.
      */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
@@ -111,6 +155,7 @@ public class WeighingService {
         Tare tare = tareOf(gardener, request.containerId(), request.containerCount());
         return WeighingResponse.from(save(
                 gardener,
+                Objects.requireNonNull(request.idempotencyKey()),
                 Objects.requireNonNull(request.orderLineId()),
                 request.cropId(),
                 request.customerId(),
@@ -133,6 +178,7 @@ public class WeighingService {
 
     private Weighing save(
             AuthenticatedUser gardener,
+            UUID idempotencyKey,
             UUID orderLineId,
             UUID cropId,
             UUID customerId,
@@ -141,6 +187,7 @@ public class WeighingService {
             int grossGrams) {
         return weighings.save(new Weighing(
                 gardener.organisationId(),
+                idempotencyKey,
                 orderLineId,
                 cropId,
                 customerId,

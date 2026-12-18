@@ -461,13 +461,14 @@ class SpreadsheetImportIntegrationTests {
         UUID restaurantA = customerId(RESTAURANT_A);
 
         HttpResponse<String> response = browser.post("/api/v1/weighings", """
-                {"cropId":"%s","customerId":"%s","grossGrams":1000,"weighedOn":"%s"}"""
-                .formatted(spinach, restaurantA, WEEK_2_MONDAY));
+                {"idempotencyKey":"%s","cropId":"%s","customerId":"%s","grossGrams":1000,"weighedOn":"%s"}"""
+                .formatted(UUID.randomUUID(), spinach, restaurantA, WEEK_2_MONDAY));
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(json.readTree(response.body()).get("detail").asString()).isEqualTo("A weighing is dated today or yesterday");
         assertThat(browser.post("/api/v1/weighings", """
-                {"cropId":"%s","customerId":"%s","grossGrams":1000}""".formatted(spinach, restaurantA)).statusCode())
+                {"idempotencyKey":"%s","cropId":"%s","customerId":"%s","grossGrams":1000}"""
+                        .formatted(UUID.randomUUID(), spinach, restaurantA)).statusCode())
                 .isEqualTo(201);
     }
 

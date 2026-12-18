@@ -1,6 +1,6 @@
 import type { Client } from 'openapi-fetch'
 import { apiClient } from '../api/client'
-import { attempt, type ApiResult, type CommonFailure } from '../api/attempt'
+import { attempt, SAVE_TIMEOUT_MS, type ApiResult, type CommonFailure } from '../api/attempt'
 import type { components, paths } from '../api/schema'
 
 export type TodaysHarvest = components['schemas']['TodaysHarvestResponse']
@@ -51,7 +51,11 @@ export function createTodaysHarvestApi(client: Client<paths>) {
     toWeigh: (day: string): Promise<ApiResult<ToWeighLine[], CommonFailure>> =>
       attempt(() => client.GET('/api/v1/todays-harvest/to-weigh', { params: { query: { day } } })),
 
-    /** Weighs on a harvested line. The crop, the customer and the day are the line's. */
+    /**
+     * Weighs on a harvested line. The crop, the customer and the day are the line's. Sent again
+     * with the same key after a lost answer, the server answers the weighing it saved the first
+     * time (US-OF-01 AC2).
+     */
     weighLine: (
       lineId: string,
       weighing: LineWeighingInput,
@@ -61,6 +65,7 @@ export function createTodaysHarvestApi(client: Client<paths>) {
           client.POST('/api/v1/todays-harvest/lines/{lineId}/weighings', {
             params: { path: { lineId } },
             body: weighing,
+            signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
           }),
         'line-changed',
       ),
