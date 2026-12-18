@@ -6,6 +6,8 @@ import {
   timeLabel,
   dateLabel,
   dateRangeLabel,
+  documentDateLabel,
+  documentRangeLabel,
   dayInSentence,
   dayLabel,
   weekdayAndDateLabel,
@@ -109,6 +111,18 @@ describe('ranges and years', () => {
 
   it('writes both years for a period over the new year', () => {
     expect(yearsLabel('2026-11-30', '2027-03-28')).toBe('2026/27')
+  })
+})
+
+describe('dates on a document (harvest record)', () => {
+  it('always writes the year of a day', () => {
+    expect(documentDateLabel('2026-12-18')).toBe('18. dec. 2026')
+  })
+
+  it('always writes the year of a period, once when both days are in it', () => {
+    expect(documentRangeLabel('2026-01-01', '2026-12-31')).toBe('1. jan. – 31. dec. 2026')
+    expect(documentRangeLabel('2030-03-04', '2030-03-10')).toBe('4–10. mar. 2030')
+    expect(documentRangeLabel('2026-12-28', '2027-01-03')).toBe('28. dec. 2026 – 3. jan. 2027')
   })
 })
 

@@ -10,6 +10,7 @@ export const paths = {
   prices: '/priser',
   overview: '/overblik',
   monthlyStatement: '/overblik/maanedsopgoerelse',
+  harvestRecord: '/overblik/hoestopgoerelse',
   admin: '/admin',
   containers: '/admin/beholdere',
   customers: '/admin/kunder',

@@ -51,6 +51,28 @@ public class CropService {
         return crops.findAllInOrganisation(user.organisationId(), includeArchived);
     }
 
+    /**
+     * Every crop in the organisation, archived ones included, as records, so another feature can
+     * name and group crops without the entity (ADR-0009), e.g. the harvest record (US-OV-05).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public List<CropResponse> listAll(AuthenticatedUser user) {
+        return list(user, true).stream().map(CropResponse::from).toList();
+    }
+
+    /**
+     * The organisation's categories as records, so another feature can group crops without the
+     * entity (ADR-0009), e.g. the harvest record (US-OV-05).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public List<CategoryResponse> listAllCategories(AuthenticatedUser user) {
+        return categories.findAllInOrganisation(user.organisationId()).stream()
+                .map(CategoryResponse::from)
+                .toList();
+    }
+
     /** Whether the crop exists in the user's organisation. Archived crops count. */
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")

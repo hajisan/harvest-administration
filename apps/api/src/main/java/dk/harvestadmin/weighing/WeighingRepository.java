@@ -48,14 +48,19 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     List<Weighing> findFromSpreadsheetBetween(UUID organisationId, LocalDate from, LocalDate to);
 
     /**
-     * The organisation's weighings from one day to another, both included, added up per customer in
-     * SQL (US-OV-01). Each amount is rounded to øre before the sum (BR-06): PostgreSQL rounds a
-     * positive numeric half up, like {@link Weighing#amount()}. A weighing without a price, missing
-     * or free, adds nothing to the amount.
+     * The organisation's weighings from one day to another, both included, added up per day, crop
+     * and customer in SQL. It is the one query behind every total of weighed grams and kr. in a
+     * period: the overview per customer (US-OV-01) and per crop (US-OV-02) and the harvest record
+     * (US-OV-05) add up its rows, so a deleted weighing is left out in one place only. Each amount
+     * is rounded to øre before the sum (BR-06): PostgreSQL rounds a positive numeric half up, like
+     * {@link Weighing#amount()}. A weighing without a price, missing or free, counts in grams and
+     * adds nothing to the amount.
      */
     @Query(
             value = """
-                    select customer_id as "customerId",
+                    select weighed_on as "day",
+                           crop_id as "cropId",
+                           customer_id as "customerId",
                            count(*) as "weighings",
                            sum(net_grams) as "netGrams",
                            coalesce(sum(round(price_per_kg * net_grams / 1000, 2)), 0) as "amount",
@@ -65,13 +70,17 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
                     from weighing
                     where organisation_id = :organisationId and weighed_on between :from and :to
                       and deleted_at is null
-                    group by customer_id
+                    group by weighed_on, crop_id, customer_id
                     """,
             nativeQuery = true)
-    List<PeriodTotalRow> totalsPerCustomerBetween(UUID organisationId, LocalDate from, LocalDate to);
+    List<DayTotalRow> totalsPerDayCropAndCustomerBetween(UUID organisationId, LocalDate from, LocalDate to);
 
-    /** A row of {@link #totalsPerCustomerBetween}. */
-    interface PeriodTotalRow {
+    /** A row of {@link #totalsPerDayCropAndCustomerBetween}. */
+    interface DayTotalRow {
+        LocalDate getDay();
+
+        UUID getCropId();
+
         UUID getCustomerId();
 
         long getWeighings();
@@ -86,36 +95,8 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     }
 
     /**
-     * The organisation's weighings from one day to another, both included, added up per crop and
-     * customer in SQL (US-OV-02), by the same rules as {@link #totalsPerCustomerBetween}, so the
-     * crops' lines of a customer add up to the customer's total.
-     */
-    @Query(
-            value = """
-                    select crop_id as "cropId",
-                           customer_id as "customerId",
-                           count(*) as "weighings",
-                           sum(net_grams) as "netGrams",
-                           coalesce(sum(round(price_per_kg * net_grams / 1000, 2)), 0) as "amount",
-                           count(*) filter (where price_status = 'MISSING') as "missingPriceWeighings",
-                           coalesce(sum(net_grams) filter (where price_status = 'MISSING'), 0)
-                               as "missingPriceGrams"
-                    from weighing
-                    where organisation_id = :organisationId and weighed_on between :from and :to
-                      and deleted_at is null
-                    group by crop_id, customer_id
-                    """,
-            nativeQuery = true)
-    List<CropPeriodTotalRow> totalsPerCropAndCustomerBetween(UUID organisationId, LocalDate from, LocalDate to);
-
-    /** A row of {@link #totalsPerCropAndCustomerBetween}. */
-    interface CropPeriodTotalRow extends PeriodTotalRow {
-        UUID getCropId();
-    }
-
-    /**
      * One customer's weighings from one day to another, both included, added up per crop, price
-     * status and price per kg (US-MO-01), by the same rules as {@link #totalsPerCustomerBetween}:
+     * status and price per kg (US-MO-01), by the same rules as {@link #totalsPerDayCropAndCustomerBetween}:
      * each amount is rounded to øre before the sum (BR-06), so the lines add up to the customer's
      * total exactly.
      */

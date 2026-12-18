@@ -137,6 +137,26 @@ export function statementMonthLabel(year: number, month: number, capitalised = t
 }
 
 /**
+ * "18. dec. 2026": a day on a document such as the harvest record, which always has the year
+ * (docs/design/ui-text.md).
+ */
+export function documentDateLabel(input: DayInput): string {
+  const day = toDay(input)
+  return `${dayAndMonth(day)} ${day.year}`
+}
+
+/**
+ * "1. jan. – 31. dec. 2026", "4–10. mar. 2030" or "28. dec. 2026 – 3. jan. 2027": a period on a
+ * document, always with the year.
+ */
+export function documentRangeLabel(fromInput: DayInput, toInput: DayInput): string {
+  return dateRangeLabel(fromInput, toInput, NO_CURRENT_YEAR)
+}
+
+/** A "current" day in no real year, so every date is written with its year. */
+const NO_CURRENT_YEAR: Day = { year: 0, month: 1, day: 1 }
+
+/**
  * A period that is still running, up to and including today: "December, til og med 15. dec.",
  * "Uge 51, til og med 15. dec.", "2026, til og med 15. dec.".
  */
