@@ -15,4 +15,22 @@ public record PeriodTotal(
         long netGrams,
         BigDecimal amount,
         int missingPriceWeighings,
-        long missingPriceGrams) {}
+        long missingPriceGrams) {
+
+    /**
+     * This total and another one of the same customer together. The amounts are already rounded per
+     * weighing, so adding them never rounds again (BR-06).
+     */
+    public PeriodTotal plus(PeriodTotal other) {
+        if (!customerId.equals(other.customerId)) {
+            throw new IllegalArgumentException("Only one customer's totals are added up");
+        }
+        return new PeriodTotal(
+                customerId,
+                weighings + other.weighings,
+                netGrams + other.netGrams,
+                amount.add(other.amount),
+                missingPriceWeighings + other.missingPriceWeighings,
+                missingPriceGrams + other.missingPriceGrams);
+    }
+}

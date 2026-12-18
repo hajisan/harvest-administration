@@ -287,6 +287,7 @@ const headingOf: Record<ProtectedPath, string> = {
   [paths.prices]: 'Priser',
   [paths.overview]: 'Overblik',
   [paths.monthlyStatement]: 'Overblik',
+  [paths.harvestRecord]: 'Overblik',
   [paths.admin]: 'Brugere',
   [paths.containers]: 'Beholdere',
   [paths.customers]: 'Kunder',
@@ -334,6 +335,8 @@ describe('page access per role (US-AU-04, #84)', () => {
     [paths.overview]: ['ADMIN'],
     // US-MO-01 AC8: only administrators see the monthly statement.
     [paths.monthlyStatement]: ['ADMIN'],
+    // US-OV-05 AC4: only administrators see the harvest record.
+    [paths.harvestRecord]: ['ADMIN'],
     [paths.admin]: ['ADMIN'],
     [paths.containers]: ['ADMIN'],
     [paths.customers]: ['ADMIN'],

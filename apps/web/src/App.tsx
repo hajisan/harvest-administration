@@ -20,6 +20,7 @@ import { LoginPage } from './pages/LoginPage'
 import { OrganisationPage } from './pages/OrganisationPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { MonthlyStatementPage } from './pages/MonthlyStatementPage'
+import { HarvestRecordPage } from './pages/HarvestRecordPage'
 import { PricesPage } from './pages/PricesPage'
 import { NoRolePage } from './pages/StartPages'
 import { TodaysHarvestPage } from './pages/TodaysHarvestPage'
@@ -40,6 +41,7 @@ import type { WeighingsApi } from './weighing/weighingsApi'
 import type { OrdersApi } from './orders/ordersApi'
 import type { TodaysHarvestApi } from './todaysharvest/todaysHarvestApi'
 import type { OverviewApi } from './overview/overviewApi'
+import type { HarvestRecordApi } from './overview/harvestRecordApi'
 import type { StatementsApi } from './statements/statementsApi'
 import type { DeliveryFeesApi } from './deliveryfees/deliveryFeesApi'
 import { Loading } from './ui/Loading'
@@ -72,7 +74,8 @@ interface Props {
   /** Today on the device as an ISO date on Dagens høst. */
   todaysHarvestToday?: string
   overviewApi?: OverviewApi
-  /** Today as an ISO date on Overblik and Månedsopgørelse. */
+  harvestRecordApi?: HarvestRecordApi
+  /** Today as an ISO date on Overblik, Månedsopgørelse and Høstopgørelse. */
   overviewToday?: string
   statementsApi?: StatementsApi
   deliveryFeesApi?: DeliveryFeesApi
@@ -101,6 +104,7 @@ export default function App({
   todaysHarvestApi,
   todaysHarvestToday,
   overviewApi,
+  harvestRecordApi,
   overviewToday,
   statementsApi,
   deliveryFeesApi,
@@ -195,6 +199,10 @@ export default function App({
                   customersApi={customersApi}
                   today={overviewToday}
                 />,
+              )}
+              {page(
+                paths.harvestRecord,
+                <HarvestRecordPage api={harvestRecordApi} today={overviewToday} />,
               )}
               {page(
                 paths.admin,

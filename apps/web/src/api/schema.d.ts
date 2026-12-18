@@ -687,6 +687,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview/harvest-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net weight per crop and day, per week and customer, from one day to another
+         * @description Both days are included, and each weighing counts on its own date, so a week at the edge of the period only has its days inside it. Counted as the totals per customer and per crop, so the grams are the same. Weighings missing a price or marked free count in the weight, deleted ones do not.
+         */
+        get: operations["harvestRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/overview/totals": {
         parameters: {
             query?: never;
@@ -1611,6 +1631,102 @@ export interface components {
             plan?: components["schemas"]["HarvestPlanResponse"];
             /** @description A new plan for the week would copy the week before. */
             previousWeekHasPlan: boolean;
+        };
+        HarvestRecordCategoryResponse: {
+            /** @description Sorted by name and variety. */
+            crops: components["schemas"]["HarvestRecordCropResponse"][];
+            name: string;
+            /**
+             * Format: int64
+             * @example 3400
+             */
+            netGrams: number;
+        };
+        HarvestRecordCropResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /** @description Only the days with weighings, in date order. */
+            days: components["schemas"]["HarvestRecordDayResponse"][];
+            name: string;
+            /**
+             * Format: int64
+             * @example 3400
+             */
+            netGrams: number;
+            variety?: string;
+        };
+        HarvestRecordCustomerResponse: {
+            /** Format: uuid */
+            customerId: string;
+            name: string;
+            /**
+             * Format: int64
+             * @example 12400
+             */
+            netGrams: number;
+        };
+        HarvestRecordDayResponse: {
+            /** Format: date */
+            day: string;
+            /**
+             * Format: int64
+             * @example 1250
+             */
+            netGrams: number;
+        };
+        HarvestRecordResponse: {
+            /** @description Net grams per customer in the period, in the overview's order and for the same customers as the overview's totals. */
+            customers: components["schemas"]["HarvestRecordCustomerResponse"][];
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description The day the record was made, in Danish time.
+             */
+            madeOn: string;
+            /**
+             * Format: int64
+             * @description Net grams of all customers in the period.
+             * @example 12400
+             */
+            netGrams: number;
+            /**
+             * @description The farm's organic certification number. Missing until the administrator enters one.
+             * @example 12345
+             */
+            organicCertNumber?: string;
+            organisationName: string;
+            /** @description One section per ISO week and customer with weighings, week by week, and the customers of a week in the overview's order. */
+            sections: components["schemas"]["HarvestRecordSectionResponse"][];
+            /** Format: date */
+            to: string;
+        };
+        HarvestRecordSectionResponse: {
+            /** @description Categories sorted by name, only those weighed. */
+            categories: components["schemas"]["HarvestRecordCategoryResponse"][];
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            /**
+             * Format: date
+             * @description The week's Monday, also when it is before the period.
+             */
+            monday: string;
+            /**
+             * Format: int64
+             * @example 12400
+             */
+            netGrams: number;
+            /**
+             * Format: int32
+             * @example 10
+             */
+            week: number;
+            /**
+             * Format: int32
+             * @example 2030
+             */
+            weekYear: number;
         };
         HarvestedRequest: {
             /** @description True marks the line harvested, false undoes it. */
@@ -4624,6 +4740,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CropTotalsResponse"];
+                };
+            };
+            /** @description A day is missing or invalid, or the period starts after it ends. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harvestRecord: {
+        parameters: {
+            query: {
+                /** @description The first day, e.g. 2026-01-01. */
+                from: string;
+                /** @description The last day, e.g. 2026-12-31. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harvest record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestRecordResponse"];
                 };
             };
             /** @description A day is missing or invalid, or the period starts after it ends. */

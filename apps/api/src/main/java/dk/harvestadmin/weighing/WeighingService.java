@@ -183,9 +183,7 @@ public class WeighingService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasRole('ADMIN')")
     public List<PeriodTotal> totalsBetween(AuthenticatedUser admin, LocalDate from, LocalDate to) {
-        return weighings.totalsPerCustomerBetween(admin.organisationId(), from, to).stream()
-                .map(WeighingService::periodTotal)
-                .toList();
+        return DayCropTotal.perCustomer(dayTotals(admin, from, to));
     }
 
     /**
@@ -195,8 +193,32 @@ public class WeighingService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasRole('ADMIN')")
     public List<CropPeriodTotal> cropTotalsBetween(AuthenticatedUser admin, LocalDate from, LocalDate to) {
-        return weighings.totalsPerCropAndCustomerBetween(admin.organisationId(), from, to).stream()
-                .map(row -> new CropPeriodTotal(row.getCropId(), periodTotal(row)))
+        return DayCropTotal.perCropAndCustomer(dayTotals(admin, from, to));
+    }
+
+    /**
+     * The organisation's weighings from one day to another added up per day, crop and customer, for
+     * the harvest record (US-OV-05), by the same rules as {@link #totalsBetween}, so its totals are
+     * those of the overview.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<DayCropTotal> dayTotalsBetween(AuthenticatedUser admin, LocalDate from, LocalDate to) {
+        return dayTotals(admin, from, to);
+    }
+
+    private List<DayCropTotal> dayTotals(AuthenticatedUser admin, LocalDate from, LocalDate to) {
+        return weighings.totalsPerDayCropAndCustomerBetween(admin.organisationId(), from, to).stream()
+                .map(row -> new DayCropTotal(
+                        row.getDay(),
+                        row.getCropId(),
+                        new PeriodTotal(
+                                row.getCustomerId(),
+                                Math.toIntExact(row.getWeighings()),
+                                row.getNetGrams(),
+                                row.getAmount().setScale(2),
+                                Math.toIntExact(row.getMissingPriceWeighings()),
+                                row.getMissingPriceGrams())))
                 .toList();
     }
 
@@ -231,15 +253,6 @@ public class WeighingService {
         return weighings.daysWithWeighingsBetween(admin.organisationId(), customerId, from, to);
     }
 
-    private static PeriodTotal periodTotal(WeighingRepository.PeriodTotalRow row) {
-        return new PeriodTotal(
-                row.getCustomerId(),
-                Math.toIntExact(row.getWeighings()),
-                row.getNetGrams(),
-                row.getAmount().setScale(2),
-                Math.toIntExact(row.getMissingPriceWeighings()),
-                row.getMissingPriceGrams());
-    }
 
     /**
      * The organisation's weighings missing a price, grouped by crop, both from the scale and from

@@ -28,6 +28,8 @@ export const pageAccess: Record<ProtectedPath, PageAccess> = {
   // The overview and the monthly statement are for administrators only (docs/design/navigation.md).
   [paths.overview]: 'ADMIN',
   [paths.monthlyStatement]: 'ADMIN',
+  // The harvest record for the organic inspection is for administrators only (US-OV-05 AC4).
+  [paths.harvestRecord]: 'ADMIN',
   [paths.admin]: 'ADMIN',
   [paths.containers]: 'ADMIN',
   [paths.customers]: 'ADMIN',

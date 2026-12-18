@@ -901,6 +901,175 @@
         "required" : [ "closed", "isoWeek", "isoYear", "previousWeekHasPlan" ],
         "type" : "object"
       },
+      "HarvestRecordCategoryResponse" : {
+        "properties" : {
+          "crops" : {
+            "description" : "Sorted by name and variety.",
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestRecordCropResponse"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 3400,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "crops", "name", "netGrams" ],
+        "type" : "object"
+      },
+      "HarvestRecordCropResponse" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "days" : {
+            "description" : "Only the days with weighings, in date order.",
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestRecordDayResponse"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 3400,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "variety" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "days", "name", "netGrams" ],
+        "type" : "object"
+      },
+      "HarvestRecordCustomerResponse" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 12400,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "customerId", "name", "netGrams" ],
+        "type" : "object"
+      },
+      "HarvestRecordDayResponse" : {
+        "properties" : {
+          "day" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 1250,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "day", "netGrams" ],
+        "type" : "object"
+      },
+      "HarvestRecordResponse" : {
+        "properties" : {
+          "customers" : {
+            "description" : "Net grams per customer in the period, in the overview's order and for the same customers as the overview's totals.",
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestRecordCustomerResponse"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "madeOn" : {
+            "description" : "The day the record was made, in Danish time.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "description" : "Net grams of all customers in the period.",
+            "example" : 12400,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "organicCertNumber" : {
+            "description" : "The farm's organic certification number. Missing until the administrator enters one.",
+            "example" : "12345",
+            "type" : "string"
+          },
+          "organisationName" : {
+            "type" : "string"
+          },
+          "sections" : {
+            "description" : "One section per ISO week and customer with weighings, week by week, and the customers of a week in the overview's order.",
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestRecordSectionResponse"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "customers", "from", "madeOn", "netGrams", "organisationName", "sections", "to" ],
+        "type" : "object"
+      },
+      "HarvestRecordSectionResponse" : {
+        "properties" : {
+          "categories" : {
+            "description" : "Categories sorted by name, only those weighed.",
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestRecordCategoryResponse"
+            },
+            "type" : "array"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "monday" : {
+            "description" : "The week's Monday, also when it is before the period.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "netGrams" : {
+            "example" : 12400,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "week" : {
+            "example" : 10,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "weekYear" : {
+            "example" : 2030,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "categories", "customerId", "customerName", "monday", "netGrams", "week", "weekYear" ],
+        "type" : "object"
+      },
       "HarvestedRequest" : {
         "properties" : {
           "harvested" : {
@@ -4387,6 +4556,61 @@
           }
         },
         "summary" : "Net weight and amount per crop and customer from one day to another",
+        "tags" : [ "Overview" ]
+      }
+    },
+    "/api/v1/overview/harvest-record" : {
+      "get" : {
+        "description" : "Both days are included, and each weighing counts on its own date, so a week at the edge of the period only has its days inside it. Counted as the totals per customer and per crop, so the grams are the same. Weighings missing a price or marked free count in the weight, deleted ones do not.",
+        "operationId" : "harvestRecord",
+        "parameters" : [ {
+          "description" : "The first day, e.g. 2026-01-01.",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The last day, e.g. 2026-12-31.",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestRecordResponse"
+                }
+              }
+            },
+            "description" : "The harvest record."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A day is missing or invalid, or the period starts after it ends."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not an administrator."
+          }
+        },
+        "summary" : "Net weight per crop and day, per week and customer, from one day to another",
         "tags" : [ "Overview" ]
       }
     },

@@ -2,8 +2,9 @@ import { NavLink } from 'react-router'
 import { paths } from '../auth/startPage'
 
 /**
- * «Overblik» and «Månedsopgørelse» under the page header (US-OV-01, US-MO-01). The style guide has
- * no component for them, so they follow the boards Overblik and Maanedsopgoerelse.
+ * «Overblik», «Månedsopgørelse» and «Høstopgørelse» under the page header (US-OV-01, US-MO-01,
+ * US-OV-05). The style guide has no component for them, so they follow the boards Overblik and
+ * Maanedsopgoerelse.
  */
 export function OverviewTabs() {
   return (
@@ -13,6 +14,9 @@ export function OverviewTabs() {
       </NavLink>
       <NavLink to={paths.monthlyStatement} className="app-subtab">
         Månedsopgørelse
+      </NavLink>
+      <NavLink to={paths.harvestRecord} className="app-subtab">
+        Høstopgørelse
       </NavLink>
     </nav>
   )

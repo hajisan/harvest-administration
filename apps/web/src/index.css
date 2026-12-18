@@ -2329,9 +2329,163 @@ button.hv-row.app-check-row {
 
 /* The delivery fee lines under the crop lines, a group of their own like «Andet» on the board. */
 
-.app-statement-table .app-statement-group th {
+.app-statement-table .app-statement-group th,
+.app-record-table .app-statement-group th {
   padding-top: var(--space-5);
   font-weight: 700;
   color: var(--on-surface);
   background: transparent;
+}
+
+/*
+ * Høstopgørelse (US-OV-05): laid out like Månedsopgørelse, the record on the left and the period
+ * and «Udskriv» on the right. The style guide has no board for it: the week tables follow
+ * StatementTable, with the categories as group rows like «Levering» on Månedsopgørelse.
+ */
+.app-record-made {
+  margin: var(--space-1) 0 0;
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+.app-record-period {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.app-record-period .hv-period {
+  justify-content: space-between;
+}
+.app-record-period .app-overview-dates .hv-field {
+  max-width: none;
+}
+.app-record-summary,
+.app-record-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-record-section-title {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--on-surface);
+}
+.app-record-section-dates {
+  margin-left: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--on-surface-variant);
+}
+.app-record-table td:first-child {
+  white-space: nowrap;
+}
+.app-record-table th.num {
+  text-align: right;
+}
+.app-record-table th.app-record-outside {
+  color: var(--on-surface-muted);
+}
+.app-record-table tfoot .num {
+  font-size: 17px;
+}
+.app-record-print-only {
+  display: none;
+}
+.app-record-section-farm {
+  margin: 0;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+}
+
+/*
+ * The record on paper (AC2): A4 portrait, only the document, and each week and customer on a page
+ * of its own, as each weekly tab in the spreadsheet is printed. A long week runs onto the next
+ * page with the table head repeated. Only the record page prints this way.
+ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body:has(.app-record) {
+    background: var(--surface);
+  }
+  body:has(.app-record) .hv-topbar,
+  body:has(.app-record) .app-bottomnav,
+  body:has(.app-record) .app-shell-banner,
+  .app-record .hv-pagehead,
+  .app-record .app-subtabs,
+  .app-record .app-statement-side,
+  .app-record .app-record-screen-only {
+    display: none;
+  }
+  body:has(.app-record) .app-shell-with-bottomnav {
+    padding-bottom: 0;
+  }
+  .app-record .app-page-body.app-statement {
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+  .app-record .app-statement-doc {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    gap: var(--space-2);
+  }
+  .app-record .app-statement-scroll {
+    overflow: visible;
+  }
+  .app-record .app-statement-title {
+    font-size: 20pt;
+    line-height: 1.2;
+  }
+  .app-record .app-statement-sub,
+  .app-record .app-statement-farm-name {
+    font-size: 11pt;
+  }
+  .app-record .app-record-made,
+  .app-record .app-statement-cert {
+    font-size: 10pt;
+  }
+  .app-record .app-record-print-only {
+    display: block;
+  }
+  .app-record .app-record-section {
+    break-before: page;
+  }
+  .app-record .app-record-section-title {
+    margin: 0;
+    font-size: 14pt;
+    line-height: 1.3;
+  }
+  .app-record .app-record-section-dates {
+    font-size: 10pt;
+  }
+  .app-record .app-record-table {
+    font-size: 9pt;
+  }
+  .app-record .app-record-table th {
+    font-size: 8pt;
+    padding: 1mm 1.5mm;
+  }
+  .app-record .app-record-table td {
+    padding: 1mm 1.5mm;
+  }
+  .app-record .app-record-table tfoot .num {
+    font-size: 9pt;
+  }
+  .app-record .app-record-table thead {
+    display: table-header-group;
+  }
+  .app-record .app-record-table tr {
+    break-inside: avoid;
+  }
+  .app-record .app-statement-group th {
+    padding-top: 2mm;
+    break-after: avoid;
+  }
 }

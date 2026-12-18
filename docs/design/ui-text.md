@@ -49,6 +49,8 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Ugens dage over et månedsskifte | «30. nov. – 6. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Periode over nytår | «Vinter 2026/27» | `yearsLabel` |
 | Måned i en overskrift (Overblik) | «December», «November 2025» | `monthLabel` |
+| Dag på et dokument (Høstopgørelse) | «18. dec. 2026» | `documentDateLabel` |
+| Periode på et dokument (Høstopgørelse) | «1. jan. – 31. dec. 2026» | `documentRangeLabel` |
 | Periode, der stadig løber (Overblik) | «December, til og med 15. dec.» | `throughLabel` |
 | Klokkeslæt (dansk tid) | «10.41» | `timeLabel` |
 
@@ -61,7 +63,7 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 - Intervaller inden for samme måned: punktum kun efter sidste tal og tankestreg uden mellemrum: «7–13. dec.».
 - Intervaller over et månedsskifte: tankestreg med mellemrum, fordi begge led har måned: «30. nov. – 6. dec.», «23. mar. – 31. maj».
 - Tal uden punktum har tankestreg uden mellemrum: «uge 36–48», «Vinter 2026/27».
-- Årstal skrives kun, når det ikke er indeværende år, og på dokumenter som månedsopgørelsen: «Restaurant A, november 2026». En sæson over nytår vises med begge år: «Vinter 2026/27».
+- Årstal skrives kun, når det ikke er indeværende år, og på dokumenter som månedsopgørelsen og høstopgørelsen: «Restaurant A, november 2026», «Lavet 18. dec. 2026». En sæson over nytår vises med begge år: «Vinter 2026/27».
 - Ugen starter mandag (ISO 8601).
 
 ## Ord
