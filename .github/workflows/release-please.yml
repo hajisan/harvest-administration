@@ -19,3 +19,8 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # A pull request opened with GITHUB_TOKEN does not start CI without an approval, so
+          # the required "CI result" check would be missing (#57). RELEASE_PLEASE_TOKEN is a
+          # fine-grained token for this repository only. Without it, the release PR is still
+          # kept up to date, only without CI.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}

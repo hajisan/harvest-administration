@@ -9,8 +9,10 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | Priority | Milestone | Due |
 | --- | --- | --- |
 | Must | MVP for evaluation | 2026-12-21 |
-| Should | Feature freeze | 2026-12-28 |
+| Should | Feature freeze or v1.0.0 | 2026-12-28 or 2027-01-08 |
 | Could | v1.0.0 | 2027-01-08 |
+
+Most Should stories belong to Feature freeze. US-MD-06, US-OV-03, US-HL-04, US-HL-05 and US-HL-06 are planned for v1.0.0. The milestone on the issue is the one that counts.
 
 ## Definition of done
 
@@ -74,8 +76,10 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | US-OF-01 | [#54](https://github.com/hajisan/harvest-administration/issues/54) | Never lose an entry on a flaky connection | Offline | Must | NFR Reliability |
 | US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings and harvest marks offline | Offline | Should | NFR Reliability |
 | US-OF-03 | [#94](https://github.com/hajisan/harvest-administration/issues/94) | Edit the harvest plan offline on a phone | Offline | Could | NFR Reliability |
+| US-FB-01 | [#143](https://github.com/hajisan/harvest-administration/issues/143) | Report a bug or a wish from the app | Feedback | Should | NFR Supportability |
+| US-ON-01 | [#146](https://github.com/hajisan/harvest-administration/issues/146) | Know what to do first on an empty page | Onboarding | Could | NFR Usability |
 
-Total: 28 Must, 16 Should, 5 Could.
+Total: 28 Must, 17 Should, 6 Could.
 
 ## Stories
 
@@ -850,3 +854,40 @@ so that **I can walk the whole field, also where there is no coverage**.
 3. *Given* the connection returns, *then* waiting changes are sent automatically, and each is saved once.
 4. *Given* a waiting change is rejected by the server (e.g. the week is closed), *then* I see why and can correct it.
 5. *Given* my session expires while changes are waiting, *when* I log in again, *then* they are still sent.
+
+### US-FB-01 Report a bug or a wish from the app
+
+**Area:** Feedback · **Priority:** Should · **Requirements:** NFR Supportability
+
+> **Draft.** This story will be reassessed and refined before work starts (scope, who receives reports, and how they are notified).
+
+As a **user** (any role),
+I want **to report a bug or a wish from the app**,
+so that **I do not have to call or write an email when something does not work as expected**.
+
+**Acceptance criteria**
+
+1. *Given* I am logged in, *then* I can open "Rapportér en fejl eller et ønske" from the menu on every page, on iPad and phone.
+2. *Given* I choose bug or wish and write a text, *when* I send it, *then* I see a short confirmation, and my text is kept.
+3. *Given* a report is sent, *then* it is stored with the page, my role, the app version, the device size and the time, without me typing them.
+4. *Given* a report is stored, *then* the developer is notified (e.g. by email to an address from the configuration), and the report can be read by the developer.
+5. *Given* there is no connection, *then* I see that the report was not sent, and my text stays in the form (as in US-OF-01).
+
+**Notes**
+
+- Reports must not create GitHub issues automatically: the repository is public, and the text can contain the farm's data.
+- Reports belong to the organisation like all other data.
+
+### US-ON-01 Know what to do first on an empty page
+
+**Area:** Onboarding · **Priority:** Could · **Requirements:** NFR Usability
+
+As a **new user**,
+I want **each empty page to tell me what to do first**,
+so that **I can start without a guide**.
+
+**Acceptance criteria**
+
+1. *Given* a page has no data yet (e.g. no crops, prices or customers, or no weighings today), *then* it shows one short line about what to do and a button to do it, if my role may.
+2. *Given* my role may not do it, *then* the line says who can.
+3. *Given* an empty page, *then* its texts follow `docs/design/ui-text.md`.
