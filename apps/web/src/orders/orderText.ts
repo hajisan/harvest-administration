@@ -96,3 +96,12 @@ export function weekPrice(crop: Pick<OrderCrop, 'prices'>): number | undefined {
   if (first === undefined) return undefined
   return crop.prices.every((price) => price.pricePerKg === first) ? first : undefined
 }
+
+/**
+ * The busy bar's sentence for screen readers: "8 afgrøder at høste for begge køkkener", with ", en
+ * travl dag" from 10, so the colour is never the only sign (US-BE-02 AC3).
+ */
+export function toHarvestSentence(toHarvest: number, busy: boolean): string {
+  const crops = toHarvest === 1 ? 'afgrøde' : 'afgrøder'
+  return `${toHarvest} ${crops} at høste for begge køkkener${busy ? ', en travl dag' : ''}`
+}
