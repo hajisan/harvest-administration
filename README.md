@@ -117,11 +117,11 @@ Commit both files. CI fails if either one is out of date.
 Versions follow [Semantic Versioning](https://semver.org/) and are derived from [Conventional Commits](https://www.conventionalcommits.org/) by [release-please](https://github.com/googleapis/release-please). The API and the web app share one version.
 
 1. Every merge to `main` updates an open release PR with the next version and the CHANGELOG. Before 1.0.0, `feat` and breaking changes bump the minor version and `fix` bumps the patch version.
-2. The release PR is merged only when deploying to `stage`. In between it stays open and collects the changes merged to `main`, so it is not merged after each feature PR.
+2. The release PR is merged when a version is shown or evaluated, e.g. at a meeting with the garden. Until then it stays open and collects the changes merged to `main`, so it is not merged after each feature PR.
 3. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
-4. The tagged commit is promoted with a pull request from `main` to `stage`, which deploys it (ADR-0008). `prod` is updated from `stage` the same way.
+4. Once `stage` exists (#127), the tagged commit is promoted with a pull request from `main` to `stage`, which deploys it (ADR-0008). `prod` is updated from `stage` the same way.
 
-The flow for a release is: merge the release PR → tag → PR `main` → `stage` → deploy.
+Once `stage` exists (#127), the flow for a release is: merge the release PR → tag → PR `main` → `stage` → deploy.
 
 Pull requests are squash-merged, and the commit on `main` gets only the PR title as its message. The PR description is not part of the commit, so the title alone decides the version bump and the CHANGELOG line.
 

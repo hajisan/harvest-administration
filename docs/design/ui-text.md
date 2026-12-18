@@ -78,5 +78,5 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Mangler pris | En vejning uden gyldig pris. Står til 0 kr. |
 | Tara, brutto, netto | Tara er de tomme beholdere, brutto er det, vægten viser, og netto er brutto minus tara. Det er netto, der faktureres. |
 | Linje uden vejning | Ting, der ikke vejes, fx blomster: tekst, antal, pris pr. stk. og kunde. |
-| Venter | Gemt på enheden, ikke sendt endnu. Kun vejninger og høstmarkeringer. |
+| Venter | Gemt på enheden, ikke sendt endnu. Vejninger, høstmarkeringer, linjer uden vejning og leveringsgebyrets kontakt i Vejning (US-OF-02). |
 | At høste | Antal afgrøder pr. køkken på en dag i Bestilling. Flere beholdere af samme afgrøde tæller som én. |
