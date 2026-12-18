@@ -2,6 +2,7 @@ package dk.harvestadmin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.auth.TestUsers;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * this test and fails if the file in the repository differs from what the code produces. The file
  * must therefore be stable: keys are sorted and nothing from the test environment ends up in it.
  */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OpenApiContractTests {
 

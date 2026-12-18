@@ -2,15 +2,14 @@ package dk.harvestadmin.orders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.FixedTime;
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
 import java.net.http.HttpResponse;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,11 +22,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -42,27 +38,18 @@ import tools.jackson.databind.node.ArrayNode;
  * and Tuesday are over, and Wednesday to Saturday are open. Week 31 has a plan of 4 × "Crate" of
  * "Spinach", and "Half crate" counts as ½ "Crate".
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class, OrderIntegrationTests.FixedClock.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
+@FixedTime(OrderIntegrationTests.WEDNESDAY + "T08:00:00Z")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OrderIntegrationTests {
 
     private static final String WEEK_31 = "/api/v1/orders/weeks/2030/31";
     private static final String MONDAY = "2030-07-29";
     private static final String TUESDAY = "2030-07-30";
-    private static final String WEDNESDAY = "2030-07-31";
+    static final String WEDNESDAY = "2030-07-31";
     private static final String THURSDAY = "2030-08-01";
     private static final String SATURDAY = "2030-08-03";
     private static final String SUNDAY = "2030-08-04";
-
-    @TestConfiguration
-    static class FixedClock {
-
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse(WEDNESDAY + "T08:00:00Z"), ZoneId.of("Europe/Copenhagen"));
-        }
-    }
 
     @LocalServerPort
     private int port;

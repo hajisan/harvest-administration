@@ -3,6 +3,7 @@ package dk.harvestadmin.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AdminPasswordRecovery.RecoveryRefusedException;
 import dk.harvestadmin.auth.AdminPasswordRecovery.Result;
@@ -28,7 +29,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * The operator's recovery of an administrator who forgot their password (#85), against the
  * running application and a real PostgreSQL database. Logins go through the API like the web app.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(OutputCaptureExtension.class)
 class AdminPasswordRecoveryIntegrationTests {

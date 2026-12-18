@@ -2,6 +2,7 @@ package dk.harvestadmin.harvestplans;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
@@ -31,7 +32,7 @@ import tools.jackson.databind.ObjectMapper;
  * depend on the item endpoints of US-HL-02. Open weeks are in 2030 and later, closed weeks in 2020, so the
  * tests do not depend on today's date.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HarvestPlanIntegrationTests {
 

@@ -3,6 +3,8 @@ package dk.harvestadmin.prices;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dk.harvestadmin.FixedTime;
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.AuthenticatedUser;
@@ -11,10 +13,7 @@ import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,11 +23,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -41,7 +37,8 @@ import tools.jackson.databind.ObjectMapper;
  * and CSRF tokens as from the web app: a customer's own price wins over the default price for that
  * customer only, and weighings get it as BR-04 says. Roles and organisation scope follow US-AU-04.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class, CustomerPriceIntegrationTests.FixedClock.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
+@FixedTime(CustomerPriceIntegrationTests.TODAY + "T08:00:00Z")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CustomerPriceIntegrationTests {
 
@@ -49,7 +46,7 @@ class CustomerPriceIntegrationTests {
     private static final String WEIGHINGS = "/api/v1/weighings";
 
     /** Wednesday of ISO week 31 in 2030. */
-    private static final String TODAY = "2030-07-31";
+    static final String TODAY = "2030-07-31";
 
     private static final LocalDate WEEK_20_MONDAY = LocalDate.parse("2030-05-13");
     private static final LocalDate WEEK_24_TUESDAY = LocalDate.parse("2030-06-11");
@@ -57,16 +54,6 @@ class CustomerPriceIntegrationTests {
     private static final LocalDate WEEK_26_MONDAY = LocalDate.parse("2030-06-24");
     private static final LocalDate WEEK_29_TUESDAY = LocalDate.parse("2030-07-16");
     private static final LocalDate WEEK_30_MONDAY = LocalDate.parse("2030-07-22");
-
-    @TestConfiguration
-    static class FixedClock {
-
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse(TODAY + "T08:00:00Z"), ZoneId.of("Europe/Copenhagen"));
-        }
-    }
 
     @LocalServerPort
     private int port;

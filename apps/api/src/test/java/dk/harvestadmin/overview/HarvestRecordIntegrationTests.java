@@ -2,6 +2,8 @@ package dk.harvestadmin.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.FixedTime;
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
@@ -9,21 +11,15 @@ import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -35,22 +31,13 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Weighings are inserted directly, because the scale only takes today and yesterday and the
  * record is about any period. All names and figures are made up.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class, HarvestRecordIntegrationTests.FixedClock.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
+@FixedTime(HarvestRecordIntegrationTests.TODAY + "T08:00:00Z")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HarvestRecordIntegrationTests {
 
     private static final String RECORD = "/api/v1/overview/harvest-record";
-    private static final String TODAY = "2030-04-02";
-
-    @TestConfiguration
-    static class FixedClock {
-
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse(TODAY + "T08:00:00Z"), ZoneId.of("Europe/Copenhagen"));
-        }
-    }
+    static final String TODAY = "2030-04-02";
 
     @LocalServerPort
     private int port;

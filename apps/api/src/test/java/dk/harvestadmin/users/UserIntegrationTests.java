@@ -2,6 +2,7 @@ package dk.harvestadmin.users;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.AuthenticatedUser;
@@ -26,7 +27,7 @@ import org.springframework.security.core.session.SessionRegistry;
  * US-AU-02, US-AU-03 (the administrator's side) and US-MD-02 AC4 (linking a kitchen user to a customer) against the running application and a real PostgreSQL database, over HTTP with cookies
  * and CSRF tokens as from the web app.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class UserIntegrationTests {
 

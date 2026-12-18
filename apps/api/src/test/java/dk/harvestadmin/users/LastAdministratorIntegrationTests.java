@@ -2,6 +2,7 @@ package dk.harvestadmin.users;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.AuthenticatedUser;
@@ -37,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * remove each other at the same moment. Against the running application and a real PostgreSQL
  * database, because the rule depends on PostgreSQL's row lock.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LastAdministratorIntegrationTests {
 

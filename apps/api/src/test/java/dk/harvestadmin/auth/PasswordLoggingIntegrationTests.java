@@ -2,6 +2,7 @@ package dk.harvestadmin.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -21,7 +22,7 @@ import org.springframework.context.annotation.Import;
  * US-AU-03 AC3: passwords are never logged. Spring's web and security logging is turned up to
  * DEBUG, where request bodies are printed, so a password in a request would show up here.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(OutputCaptureExtension.class)
 class PasswordLoggingIntegrationTests {
