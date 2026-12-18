@@ -14,6 +14,8 @@ import type { CustomersApi } from './customers/customersApi'
 import type { CropsApi } from './crops/cropsApi'
 import type { WeighingsApi } from './weighing/weighingsApi'
 import type { PricesApi } from './prices/pricesApi'
+import type { ContainersApi } from './containers/containersApi'
+import type { TodaysHarvestApi } from './todaysharvest/todaysHarvestApi'
 
 function userWith(...roles: Role[]): CurrentUser {
   return {
@@ -174,11 +176,22 @@ describe('logout and protected pages (US-AU-01)', () => {
         throw new Error('offline')
       }),
     })
-    renderAt('/gartner', authApi)
+    // Dagens høst gets its data from fakes, so its own load cannot show a second alert (#149).
+    renderInRouter(
+      '/gartner',
+      <App
+        authApi={authApi}
+        todaysHarvestApi={emptyTodaysHarvestApi}
+        cropsApi={emptyCropsApi}
+        customersApi={emptyCustomersApi}
+        containersApi={emptyContainersApi}
+      />,
+    )
 
     await logOutFromProfileMenu()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Du blev ikke logget ud')
+    const message = await screen.findByText(/Du blev ikke logget ud/)
+    expect(message.closest('[role="alert"]')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Dagens høst' })).toBeInTheDocument()
   })
 })
@@ -224,6 +237,20 @@ const emptyCropsApi: CropsApi = {
   listPlantFamilies: vi.fn(async () => ({ ok: true as const, value: [] })),
   createPlantFamily: vi.fn(),
   renamePlantFamily: vi.fn(),
+}
+
+const emptyContainersApi: ContainersApi = {
+  list: vi.fn(async () => ({ ok: true as const, value: [] })),
+  create: vi.fn(),
+  change: vi.fn(),
+}
+
+const emptyTodaysHarvestApi: TodaysHarvestApi = {
+  onDay: vi.fn(async (day: string) => ({ ok: true as const, value: { day, lines: [] } })),
+  setHarvested: vi.fn(),
+  toWeigh: vi.fn(async () => ({ ok: true as const, value: [] })),
+  weighLine: vi.fn(),
+  setClosed: vi.fn(),
 }
 
 const emptyPricesApi: PricesApi = {
