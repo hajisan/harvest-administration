@@ -1,7 +1,9 @@
 import { Lock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
+import { paths } from '../auth/startPage'
 import {
   cropsApi as defaultCropsApi,
   type Category,
@@ -28,6 +30,7 @@ import { PricePeriod } from '../prices/PricePeriod'
 import { fromWeekInSentence, priceLabel, priceOn, todayIso, weeksLabel } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type CropPrice, type PricesApi } from '../prices/pricesApi'
 import { Banner, FailureBanner } from '../ui/Banner'
+import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { ListDetail } from '../ui/ListDetail'
@@ -67,6 +70,7 @@ export function PricesPage({
 }: Props) {
   const { user, sessionEnded } = useAuth()
   const showToast = useToast()
+  const navigate = useNavigate()
   const day = useMemo(() => today ?? todayIso(), [today])
   const current = useMemo(() => parseIsoDay(day), [day])
   const canEdit = user?.roles.includes('ADMIN') ?? false
@@ -194,6 +198,9 @@ export function PricesPage({
         title="Priser"
         context={
           <WeekContext week={weekLabel(week)} dates={weekDatesLabel(weekYear, week, current)} />
+        }
+        actions={
+          canEdit && <Button onClick={() => navigate(paths.newPricePeriod)}>Ny prisperiode</Button>
         }
       />
       <div className="app-page-body">

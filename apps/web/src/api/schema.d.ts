@@ -175,6 +175,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crop-prices/new-period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a new price period from Monday of an ISO week
+         * @description Each price is created as a single new price is: valid until the crop's next price starts, and the crop's price valid on that Monday ends the day before. All prices are saved or none.
+         */
+        post: operations["startPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/crop-prices/{id}": {
         parameters: {
             query?: never;
@@ -1863,6 +1883,31 @@ export interface components {
             /** @description The lines without a weighing dated in the month, in date order (US-MO-04). */
             unweighedLines: components["schemas"]["UnweighedStatementLineResponse"][];
         };
+        NewPeriodPrice: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 100
+             */
+            pricePerKg: number;
+        };
+        NewPricePeriodRequest: {
+            /**
+             * Format: int32
+             * @description ISO 8601 week the period starts in, on its Monday. Week 53 only in years that have it.
+             * @example 30
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week the period starts in.
+             * @example 2026
+             */
+            fromYear: number;
+            /** @description One price per crop, at least one. */
+            prices: components["schemas"]["NewPeriodPrice"][];
+        };
         OrderCellRequest: {
             /**
              * Format: uuid
@@ -3177,6 +3222,71 @@ export interface operations {
                 };
             };
             /** @description The crop already has a price that starts the same day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    startPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPricePeriodRequest"];
+            };
+        };
+        responses: {
+            /** @description Created, in the order of the request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPriceResponse"][];
+                };
+            };
+            /** @description A field is missing or invalid, the week does not exist in the year, there are no prices, or a crop is there twice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A crop is not in the organisation. No price is saved. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A crop already has a price that starts the same day. No price is saved. */
             409: {
                 headers: {
                     [name: string]: unknown;

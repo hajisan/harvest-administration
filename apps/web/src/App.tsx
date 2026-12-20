@@ -21,6 +21,7 @@ import { OrganisationPage } from './pages/OrganisationPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { MonthlyStatementPage } from './pages/MonthlyStatementPage'
 import { HarvestRecordPage } from './pages/HarvestRecordPage'
+import { NewPricePeriodPage } from './pages/NewPricePeriodPage'
 import { PricesPage } from './pages/PricesPage'
 import { NoRolePage } from './pages/StartPages'
 import { TodaysHarvestPage } from './pages/TodaysHarvestPage'
@@ -176,6 +177,10 @@ export default function App({
                   weighingsApi={weighingsApi}
                   today={pricesToday}
                 />,
+              )}
+              {page(
+                paths.newPricePeriod,
+                <NewPricePeriodPage api={pricesApi} cropsApi={cropsApi} today={pricesToday} />,
               )}
               {page(
                 paths.overview,

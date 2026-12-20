@@ -211,6 +211,7 @@ function fakePricesApi(): PricesApi {
   return {
     list: vi.fn(async () => ({ ok: true as const, value: [] })),
     create: vi.fn(),
+    startPeriod: vi.fn(),
     changePrice: vi.fn(),
     remove: vi.fn(),
   }
