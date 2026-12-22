@@ -31,6 +31,12 @@ export type TodaysHarvestFailure = CommonFailure | 'day-closed'
  */
 export type LineFailure = CommonFailure | 'line-changed'
 
+/** Why a weighing on a line was not saved. The line can also be weighed in full already. */
+export type LineWeighingFailure = LineFailure | 'line-weighed'
+
+/** The API's text for the 409 on a line that is weighed in full (TodaysHarvestService). */
+const LINE_WEIGHED = 'The line is weighed in full'
+
 /**
  * Today's harvest (US-DH-01): the kitchens' order lines for a day, which the gardener marks
  * harvested. Only gardeners use it.
@@ -64,20 +70,25 @@ export function createTodaysHarvestApi(client: Client<paths>) {
      * with the same key after a lost answer, the server answers the weighing it saved the first
      * time (US-OF-01 AC2). `registeredBy` is who made it.
      */
-    weighLine: (
+    weighLine: async (
       lineId: string,
       weighing: LineWeighingInput,
       registeredBy?: string,
-    ): Promise<SaveResult<LineWeighed, LineFailure>> =>
-      attemptSave(
-        () =>
-          client.POST('/api/v1/todays-harvest/lines/{lineId}/weighings', {
-            params: { path: { lineId }, ...madeBy(registeredBy) },
-            body: weighing,
-            signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
-          }),
-        'line-changed',
-      ),
+    ): Promise<SaveResult<LineWeighed, LineWeighingFailure>> => {
+      let detail: string | undefined
+      const result = await attemptSave(async () => {
+        const answer = await client.POST('/api/v1/todays-harvest/lines/{lineId}/weighings', {
+          params: { path: { lineId }, ...madeBy(registeredBy) },
+          body: weighing,
+          signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+        })
+        detail = answer.error?.detail
+        return answer
+      }, 'line-changed')
+      return !result.ok && result.status === 409 && detail === LINE_WEIGHED
+        ? { ...result, reason: 'line-weighed' }
+        : result
+    },
 
     /** Closes a partly weighed line, so it counts as weighed, or reopens it. */
     setClosed: (lineId: string, closed: boolean): Promise<ApiResult<ToWeighLine, LineFailure>> =>

@@ -38,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 class TodaysHarvestService {
 
     static final String NOT_HARVESTED = "Only a harvested line can be weighed";
+    static final String LINE_WEIGHED = "The line is weighed in full";
     static final String LINE_CLOSED = "The line is closed. Reopen it to weigh more on it";
     static final String HAS_WEIGHINGS = "The line has weighings, so it stays harvested";
     static final String NOTHING_WEIGHED = "Only a line with weighings can be closed";
@@ -132,7 +133,8 @@ class TodaysHarvestService {
      * Weighs on a harvested line with the line's crop, customer and day (AC1). Only a harvested line
      * for today or yesterday that is not closed can be weighed (409 otherwise). The days are counted
      * from {@code registeredAt}, when the weighing was made on the device, or from now without it
-     * (US-OF-02 AC11).
+     * (US-OF-02 AC11). A line weighed in full takes no more (409), so the same harvest is not counted
+     * twice when two gardeners weigh it (US-OF-02 AC12).
      *
      * <p>A weighing already made on the line with the key is answered again before the line is
      * checked, so saving again after a lost answer finds it, also when the line has been closed
@@ -160,6 +162,9 @@ class TodaysHarvestService {
         }
         if (line.isClosed()) {
             throw new ConflictException(LINE_CLOSED);
+        }
+        if (weighLines(gardener, List.of(line)).getFirst().progress().state() == WeighingProgress.State.WEIGHED) {
+            throw new ConflictException(LINE_WEIGHED);
         }
         PlannedCrop crop = plannedCrops.byItemIds(gardener, List.of(line.getHarvestPlanItemId()))
                 .get(line.getHarvestPlanItemId());

@@ -40,7 +40,7 @@ import { useShellNotice } from '../shell/shellNotice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
   todaysHarvestApi as defaultTodaysHarvestApi,
-  type LineFailure,
+  type LineWeighingFailure,
   type ToWeighLine,
   type TodaysHarvestApi,
 } from '../todaysharvest/todaysHarvestApi'
@@ -80,6 +80,7 @@ import {
   notStoredText,
   ofOthersText,
   rejectionText,
+  weighedTodayText,
 } from '../weighing/queuedText'
 import { WeighedRow } from '../weighing/WeighedRow'
 import { WeighingTime } from '../weighing/WeighingTime'
@@ -372,6 +373,30 @@ export function WeighingPage({
     userId,
   ])
 
+  // A line that was already weighed in full: the weighing that filled it may be from another device,
+  // so the day is read again before the gardener is shown what is weighed (AC12).
+  const alreadyWeighed = onDevice.rejected
+    .filter((entry) => entry.rejection === 'line-weighed' && entry.weighedOn === day)
+    .map((entry) => entry.key)
+    .join(' ')
+  const [dayRead, setDayRead] = useState<{ of: string; ok: boolean } | null>(null)
+  useEffect(() => {
+    if (!alreadyWeighed) return
+    let cancelled = false
+    void Promise.all([
+      readFresh(() => api.onDay(day)),
+      readFresh(() => harvestApi.toWeigh(day)),
+    ]).then(([weighings, lines]) => {
+      if (cancelled) return
+      if (weighings.ok) setWeighed(weighings.value)
+      if (lines.ok) setToWeigh(lines.value)
+      setDayRead({ of: alreadyWeighed, ok: weighings.ok })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [alreadyWeighed, api, harvestApi, day, readFresh, connected])
+
   // Kept as it is shown, so the list opens the same without a connection. The server's lists only:
   // what waits is in the queue.
   useEffect(() => {
@@ -651,16 +676,19 @@ export function WeighingPage({
    * A failed request about a line. A cancelled or changed line is read again and the message stands
    * over the list, because the line may have gone. Other failures stay with the line.
    */
-  function lineFailure(
-    reason: LineFailure,
-    text: (reason: Exclude<LineFailure, 'session-ended'>) => string,
+  function lineFailure<F extends LineWeighingFailure>(
+    reason: F | 'session-ended',
+    text: (reason: Exclude<F, 'session-ended'>) => string,
   ): SaveFailure | null {
     if (reason === 'session-ended') {
       sessionEnded('session-ended')
       return null
     }
-    const failure = { text: text(reason), offline: reason === 'unavailable' }
-    if (reason === 'not-found' || reason === 'line-changed') {
+    const failure = {
+      text: text(reason as Exclude<F, 'session-ended'>),
+      offline: reason === 'unavailable',
+    }
+    if (reason === 'not-found' || reason === 'line-changed' || reason === 'line-weighed') {
       report(failure)
       setChosen(null)
       void reloadLines()
@@ -1019,11 +1047,22 @@ export function WeighingPage({
     )
   }
 
+  /** Why it was rejected, and for a line already weighed also what is weighed today. */
+  function problemOf(entry: QueuedWeighing): string {
+    const reason = rejectionText(entry)
+    if (entry.rejection !== 'line-weighed' || entry.weighedOn !== day) return reason
+    if (dayRead?.of !== alreadyWeighed) return `${reason} Henter dagens vejninger …`
+    const same = (weighed ?? []).filter(
+      (each) => each.cropId === entry.cropId && each.customerId === entry.customerId,
+    )
+    return [reason, weighedTodayText(same, !dayRead.ok)].filter(Boolean).join(' ')
+  }
+
   /** What is different when a weighing on the device is opened. */
   function waitingFor(entry: QueuedWeighing): Waiting {
     if (!entry.rejection) return {}
     return {
-      problem: rejectionText(entry),
+      problem: problemOf(entry),
       saveText: entry.rejection === 'server-error' ? 'Send igen' : undefined,
       onWithoutOrder: canWeighWithoutOrder(entry)
         ? () => void changeQueued(() => queue.weighWithoutOrder(entry.key))

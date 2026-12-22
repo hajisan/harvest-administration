@@ -573,6 +573,7 @@ function rejectionOf(result: { reason: string; status?: number }): Rejection | n
     case 'not-found':
     case 'archived':
     case 'line-changed':
+    case 'line-weighed':
       return result.reason
     case 'conflict':
       return 'change-refused'

@@ -5789,7 +5789,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The line is not harvested, is closed, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one. */
+            /** @description The line is not harvested, is closed, is weighed in full, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one. */
             409: {
                 headers: {
                     [name: string]: unknown;

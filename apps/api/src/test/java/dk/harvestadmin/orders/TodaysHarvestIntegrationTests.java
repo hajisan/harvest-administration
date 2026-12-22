@@ -13,6 +13,9 @@ import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -816,6 +819,144 @@ class TodaysHarvestIntegrationTests {
             gardenerBrowser.setRegisteredBy("not-a-user");
             assertThat(gardenerBrowser.post("/api/v1/weighings", direct).statusCode())
                     .isEqualTo(412);
+        }
+    }
+
+    /**
+     * US-OF-02 AC12: a line that is weighed in full takes no new weighing, so the same harvest is not
+     * counted twice when one gardener's weighing waits on a device while another weighs the line.
+     */
+    @Nested
+    class WeighedInFull {
+
+        @Test
+        void aWeighingThatWaitedWhileAnotherWeighedTheLineIsAConflictAndCountsNothing() throws Exception {
+            String line = harvestedLine(1);
+            String waiting = weighingBody(UUID.randomUUID(), 1, crate, 2_000);
+            BrowserSession second = loggedIn(colleague("Second Gardener", Role.GARDENER));
+            assertThat(second.post(weighings(line), weighingBody(1, crate, 2_100)).statusCode())
+                    .isEqualTo(201);
+
+            HttpResponse<String> sentLater = gardenerBrowser.post(weighings(line), waiting);
+
+            assertThat(sentLater.statusCode()).as(sentLater.body()).isEqualTo(409);
+            assertThat(json.readTree(sentLater.body()).get("detail").asString()).isEqualTo("The line is weighed in full");
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+            assertThat(json.readTree(adminBrowser
+                                    .get("/api/v1/overview/totals?from=" + WEDNESDAY + "&to=" + WEDNESDAY)
+                                    .body())
+                            .toString())
+                    .contains("\"netGrams\":1200");
+        }
+
+        /** The rule is about the line, not about having waited. */
+        @Test
+        void aWeighingMadeNowOnAFullLineIsAConflictToo() throws Exception {
+            String line = harvestedLine(1);
+            weigh(line, 1, crate, 2_000);
+
+            assertThat(weighResponse(line, 1, crate, 2_000).statusCode()).isEqualTo(409);
+        }
+
+        @Test
+        void theKeyIsLookedUpFirstSoSavingAgainFindsTheWeighingThatFilledTheLine() throws Exception {
+            String line = harvestedLine(1);
+            String body = weighingBody(UUID.randomUUID(), 1, crate, 2_000);
+            assertThat(gardenerBrowser.post(weighings(line), body).statusCode()).isEqualTo(201);
+
+            HttpResponse<String> again = gardenerBrowser.post(weighings(line), body);
+
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+        }
+
+        /** Two devices send at the same moment: the line is locked, so only one of them fills it. */
+        @Test
+        void twoDevicesAtOnceGiveOneWeighing() throws Exception {
+            String line = harvestedLine(1);
+            BrowserSession second = loggedIn(colleague("Second Gardener", Role.GARDENER));
+            try (ExecutorService devices = Executors.newFixedThreadPool(2)) {
+                List<Future<HttpResponse<String>>> answers = devices.invokeAll(List.of(
+                        () -> gardenerBrowser.post(weighings(line), weighingBody(1, crate, 2_000)),
+                        () -> second.post(weighings(line), weighingBody(1, crate, 2_100))));
+
+                assertThat(List.of(
+                                answers.get(0).get().statusCode(),
+                                answers.get(1).get().statusCode()))
+                        .containsExactlyInAnyOrder(201, 409);
+            }
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+        }
+
+        @Test
+        void afterTheWeighingIsDeletedTheLineCanBeWeighedAgain() throws Exception {
+            String line = harvestedLine(1);
+            String first = weigh(line, 1, crate, 2_000).get("weighing").get("id").asString();
+            String waiting = weighingBody(UUID.randomUUID(), 1, crate, 2_100);
+            assertThat(gardenerBrowser.post(weighings(line), waiting).statusCode())
+                    .isEqualTo(409);
+            assertThat(gardenerBrowser.delete("/api/v1/weighings/" + first).statusCode())
+                    .isEqualTo(204);
+
+            HttpResponse<String> again = gardenerBrowser.post(weighings(line), waiting);
+
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(201);
+        }
+
+        /** What the rule does not catch: a partly weighed line, and weighings without a container. */
+        @Test
+        void aPartlyWeighedLineStillTakesMoreThanWasOrdered() throws Exception {
+            String line = harvestedLine(3);
+            weigh(line, 2, crate, 3_000);
+            assertThat(weigh(line, 2, crate, 3_000).get("line").get("state").asString())
+                    .isEqualTo("WEIGHED");
+
+            String withoutContainer = "{\"idempotencyKey\":\"%s\",\"grossGrams\":500}";
+            String other = harvestedLineFor(kitchenB);
+            for (int i = 0; i < 2; i++) {
+                assertThat(gardenerBrowser
+                                .post(weighings(other), withoutContainer.formatted(UUID.randomUUID()))
+                                .statusCode())
+                        .isEqualTo(201);
+            }
+        }
+
+        /** The first weighing was saved, only its answer was lost, and the second gardener corrected it. */
+        @Test
+        void reachedTheServerSoItIsOneWeighingWithTheNewestWeight() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+            mark(line, true);
+            String waiting = weighingBody(UUID.randomUUID(), 1, crate, 2_000);
+            String id = json.readTree(gardenerBrowser.post(weighings(line), waiting).body())
+                    .get("weighing")
+                    .get("id")
+                    .asString();
+            BrowserSession second = loggedIn(colleague("Second Gardener", Role.GARDENER));
+            HttpResponse<String> corrected = second.put(
+                    "/api/v1/weighings/" + id,
+                    "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantA + "\",\"containerId\":\"" + crate
+                            + "\",\"containerCount\":1,\"grossGrams\":2100}");
+            assertThat(corrected.statusCode()).as(corrected.body()).isEqualTo(200);
+
+            HttpResponse<String> again = gardenerBrowser.post(weighings(line), waiting);
+
+            assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+            assertThat(json.readTree(again.body()).get("weighing").get("netGrams").asInt()).isEqualTo(1_200);
+            assertThat(gardenerBrowser.get("/api/v1/weighings/" + id + "/history").body())
+                    .contains("Test Gardener", "Second Gardener");
+        }
+
+        private String harvestedLine(int crates) throws Exception {
+            String line = order(kitchenA, WEDNESDAY, crates, crate, null);
+            mark(line, true);
+            return line;
+        }
+
+        private String harvestedLineFor(BrowserSession kitchen) throws Exception {
+            String line = order(kitchen, WEDNESDAY, 1, crate, null);
+            mark(line, true);
+            return line;
         }
     }
 

@@ -127,8 +127,8 @@ class TodaysHarvestController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The line is not harvested, is closed, or was not for that day or the day before when the"
-                    + " weighing was made, or the key belongs to a weighing on another line or without one.",
+            description = "The line is not harvested, is closed, is weighed in full, or was not for that day or the"
+                    + " day before when the weighing was made, or the key belongs to a weighing on another line or without one.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "412", description = RegisteredByFilter.REFUSED, content = @Content)
     @ApiResponse(

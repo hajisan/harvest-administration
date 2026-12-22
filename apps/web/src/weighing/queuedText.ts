@@ -1,5 +1,8 @@
 import type { QueuedWeighing } from '../offline/queuedWeighing'
 import type { Halted } from '../offline/weighingQueue'
+import { timeLabel } from '../weeks/dateText'
+import type { Weighing } from './weighingsApi'
+import { gramsLabel } from './weighingText'
 
 /** "1 vejning", "2 vejninger". */
 function weighings(count: number): string {
@@ -19,6 +22,8 @@ export function rejectionText(entry: QueuedWeighing): string {
       return 'Afgrøden eller kunden er arkiveret. Vælg en anden.'
     case 'line-changed':
       return 'Linjen er afsluttet eller ikke længere høstet.'
+    case 'line-weighed':
+      return 'Linjen er allerede vejet færdig.'
     case 'too-old':
       return 'Den er over 14 dage gammel og kan ikke sendes.'
     case 'change-refused':
@@ -30,11 +35,31 @@ export function rejectionText(entry: QueuedWeighing): string {
   }
 }
 
+/**
+ * What is weighed today of the same crop for the same customer, so the gardener can see whether a
+ * weighing on a line that is already weighed is the same harvest (AC12). Null when there is nothing.
+ */
+export function weighedTodayText(
+  weighings: readonly Pick<Weighing, 'netGrams' | 'registeredAt'>[],
+  mayBeOld: boolean,
+): string | null {
+  const list = weighings
+    .map((each) => `${gramsLabel(each.netGrams)} kl. ${timeLabel(each.registeredAt)}`)
+    .join(', ')
+  const texts = [
+    list && `Vejet i dag: ${list}.`,
+    mayBeOld && 'Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+  ].filter(Boolean)
+  return texts.length > 0 ? texts.join(' ') : null
+}
+
 /** «Rejected because of the line» can be solved by saving the weighing without the order. */
 export function canWeighWithoutOrder(entry: QueuedWeighing): boolean {
   return (
     entry.orderLineId !== undefined &&
-    (entry.rejection === 'not-found' || entry.rejection === 'line-changed')
+    (entry.rejection === 'not-found' ||
+      entry.rejection === 'line-changed' ||
+      entry.rejection === 'line-weighed')
   )
 }
 

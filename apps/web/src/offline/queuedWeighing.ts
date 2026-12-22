@@ -14,6 +14,8 @@ export type Rejection =
   | 'not-found'
   | 'archived'
   | 'line-changed'
+  /** Someone else has weighed the line in full meanwhile (AC12). */
+  | 'line-weighed'
   | 'too-old'
   /** The server failed on it several times. It may work later, so it can be sent again. */
   | 'server-error'

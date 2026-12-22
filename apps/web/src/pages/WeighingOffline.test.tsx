@@ -109,6 +109,9 @@ function farm(lines: ToWeighLine[] = []) {
     const failure = refused()
     if (failure) return failure
     const ordered = lines.find((each) => each.id === id)!
+    if (ordered.state === 'WEIGHED' && !saved.has(input.idempotencyKey)) {
+      return { ok: false as const, reason: 'line-weighed' as const, status: 409 }
+    }
     const weighing = save(
       { ...input, cropId: ordered.cropId, customerId: ordered.customerId },
       true,
@@ -525,6 +528,104 @@ describe('a rejected weighing (US-OF-02 AC3)', () => {
   })
 })
 
+describe('the line is already weighed in full (US-OF-02 AC12)', () => {
+  const onLine: Partial<QueuedWeighing> = {
+    orderLineId: 'l1',
+    containerId: 'crate',
+    containerCount: 1,
+    tareGramsEach: 900,
+    grossGrams: 1_900,
+  }
+
+  /** Another device weighs the line, at 10.45 with 1.100 g net. This device is not told. */
+  async function weighedOnAnotherDevice(at: ReturnType<typeof farm>) {
+    await at.weighLine('l1', {
+      idempotencyKey: 'other-device',
+      registeredAt: `${TODAY}T09:45:00Z`,
+      containerId: 'crate',
+      containerCount: 1,
+      grossGrams: 2_000,
+    })
+  }
+
+  async function openRejected() {
+    const group = await screen.findByRole('list', { name: 'Skal rettes' })
+    expect(within(group).getByText('Linjen er allerede vejet færdig.')).toBeInTheDocument()
+    await userEvent.click(within(group).getByRole('button', { name: /^Ret spinat/i }))
+  }
+
+  it('on the same device: the first gardener is told when they log in, and nothing is counted twice', async () => {
+    const at = farm([line('l1', 'spinach')])
+    await put({ ...onLine, owner: { id: colleague.id, name: colleague.name } })
+    open(at)
+    await screen.findByText(/^1 vejning fra Other Gardener venter/)
+    await weigh('Spinat', '2000')
+    await waitFor(() => expect(at.saved.size).toBe(1))
+
+    await userEvent.click(screen.getByRole('button', { name: /^Profil/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Log ud' }))
+    await userEvent.type(await screen.findByLabelText('E-mail'), colleague.email)
+    await userEvent.type(screen.getByLabelText('Adgangskode'), 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Log ind' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Vejning' }))
+
+    await openRejected()
+    expect(await screen.findByText(/Vejet i dag: 1\.100 g kl\. \d\d\.\d\d\.$/)).toBeInTheDocument()
+    expect(at.saved.size).toBe(1)
+  })
+
+  it("on two devices: the day's weighings are read again, so the one that is the reason is shown", async () => {
+    const at = farm([line('l1', 'spinach')])
+    open(at)
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+    await at.disconnect()
+    await weigh('Spinat', '1900')
+    at.restoreData()
+    await weighedOnAnotherDevice(at)
+
+    await at.reconnect()
+
+    await openRejected()
+    expect(await screen.findByText(/Vejet i dag: 1\.100 g kl\. 10\.45\.$/)).toBeInTheDocument()
+    expect(weighedToday()).toHaveTextContent('1.100 g')
+    expect(screen.queryByText(/kan være gammel/)).not.toBeInTheDocument()
+  })
+
+  it('says that the list may be old when it cannot be read again', async () => {
+    const at = farm([line('l1', 'spinach')])
+    open(at)
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+    await at.disconnect()
+    await weigh('Spinat', '1900')
+    at.restoreData()
+    await weighedOnAnotherDevice(at)
+    at.apis.weighingsApi.onDay = vi.fn()
+    vi.mocked(at.apis.weighingsApi.onDay).mockResolvedValue({ ok: false, reason: 'unavailable' })
+
+    await at.reconnect()
+
+    await openRejected()
+    expect(
+      await screen.findByText(
+        'Linjen er allerede vejet færdig. Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('is saved as a weighing without an order when it is another harvest', async () => {
+    const at = farm([line('l1', 'spinach')])
+    await weighedOnAnotherDevice(at)
+    await put(onLine)
+    open(at)
+    await openRejected()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Gem som vejning uden bestilling' }))
+
+    await waitFor(() => expect(at.saved.size).toBe(2))
+    expect(at.register).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('a waiting weighing is corrected and deleted on the device (US-OF-02)', () => {
   async function waiting() {
     const at = farm([line('l1', 'spinach')])
@@ -675,41 +776,6 @@ describe('the session and the user (US-OF-02 AC4)', () => {
     expect(at.register).not.toHaveBeenCalled()
     expect(waitingRows()).toHaveLength(0)
     await pill('Forbundet. Alt er sendt.')
-  })
-
-  it('a weighing that never reached the server is sent as well, when another gardener has weighed on its line', async () => {
-    const at = farm([line('l1', 'spinach')])
-    // The first gardener's weighing: 1 crate, 1.000 g net, never sent.
-    await put({
-      owner: { id: colleague.id, name: colleague.name },
-      orderLineId: 'l1',
-      containerId: 'crate',
-      containerCount: 1,
-      tareGramsEach: 900,
-      grossGrams: 1_900,
-    })
-    open(at)
-    await screen.findByText(/^1 vejning fra Other Gardener venter/)
-
-    // The line still asks for one crate, and the second gardener weighs it.
-    await weigh('Spinat', '2000')
-    await within(await screen.findByRole('list', { name: 'Vejet i dag' })).findByText('1.100 g')
-    await waitFor(() => expect(at.saved.size).toBe(1))
-    expect(screen.getByText('Ingen høstede varer venter på vejning.')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: /^Profil/ }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Log ud' }))
-    await userEvent.type(await screen.findByLabelText('E-mail'), colleague.email)
-    await userEvent.type(screen.getByLabelText('Adgangskode'), 'password')
-    await userEvent.click(screen.getByRole('button', { name: 'Log ind' }))
-    await waitFor(() => expect(at.saved.size).toBe(2))
-    await userEvent.click(await screen.findByRole('link', { name: 'Vejning' }))
-
-    await pill('Forbundet. Alt er sendt.')
-    const rows = await screen.findByRole('list', { name: 'Vejet i dag' })
-    expect(rows).toHaveTextContent('1.000 g')
-    expect(rows).toHaveTextContent('1.100 g')
-    expect(screen.queryByRole('list', { name: 'Skal rettes' })).not.toBeInTheDocument()
   })
 
   it('a role taken away stops the queue, and the gardener sees why', async () => {

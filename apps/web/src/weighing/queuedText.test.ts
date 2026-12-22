@@ -9,6 +9,7 @@ import {
   rejectionText,
   syncLabel,
   syncText,
+  weighedTodayText,
 } from './queuedText'
 
 function entry(values: Partial<QueuedWeighing>): QueuedWeighing {
@@ -52,6 +53,7 @@ describe('AC3: a rejected weighing says why (US-OF-02)', () => {
     'not-found',
     'archived',
     'line-changed',
+    'line-weighed',
     'too-old',
     'server-error',
     'change-refused',
@@ -69,11 +71,28 @@ describe('AC3: a rejected weighing says why (US-OF-02)', () => {
     expect(rejectionText(entry({ rejection }))).toMatch(/^Afgrøden, kunden/)
   })
 
+  it('AC12: shows what is weighed today, the time, and whether the list may be old', () => {
+    const weighings = [
+      { netGrams: 1_200, registeredAt: '2026-12-11T09:45:00Z' },
+      { netGrams: 800, registeredAt: '2026-12-11T09:30:00Z' },
+    ]
+    expect(weighedTodayText(weighings, false)).toBe(
+      'Vejet i dag: 1.200 g kl. 10.45, 800 g kl. 10.30.',
+    )
+    expect(weighedTodayText(weighings.slice(0, 1), true)).toBe(
+      'Vejet i dag: 1.200 g kl. 10.45. Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+    )
+    expect(weighedTodayText([], true)).toBe(
+      'Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+    )
+    expect(weighedTodayText([], false)).toBeNull()
+  })
+
   it('offers to save it without the order only when the order is the reason', () => {
     const can = reasons.filter((rejection) =>
       canWeighWithoutOrder(entry({ rejection, orderLineId: 'l1' })),
     )
-    expect(can).toEqual(['not-found', 'line-changed'])
+    expect(can).toEqual(['not-found', 'line-changed', 'line-weighed'])
     expect(canWeighWithoutOrder(entry({ rejection: 'not-found' }))).toBe(false)
   })
 })
