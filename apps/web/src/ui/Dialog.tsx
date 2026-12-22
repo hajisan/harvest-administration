@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Icon, type Glyph } from './Icon'
+import { useLeaving } from './leaving'
 
 interface DialogButton {
   /** Says what happens: «Vej færdigt», «Forlad Vejning». Never «OK», «Ja» or «Fortsæt». */
@@ -33,11 +34,14 @@ export function Dialog({ title, icon, children, safe, other }: Props) {
   const dialog = useRef<HTMLDivElement>(null)
   const safeButton = useRef<HTMLButtonElement>(null)
 
+  // As in Sheet: the focus goes back when the dialog starts to move out.
+  const leaving = useLeaving()
   useEffect(() => {
+    if (leaving) return
     const opener = document.activeElement as HTMLElement | null
-    safeButton.current?.focus()
+    safeButton.current?.focus({ preventScroll: true })
     return () => opener?.focus()
-  }, [])
+  }, [leaving])
 
   function keepFocusInside(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {

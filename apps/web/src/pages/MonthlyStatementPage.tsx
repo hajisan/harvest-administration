@@ -79,6 +79,7 @@ import { useToast } from '../ui/toastContext'
 import { dayInSentence, dayLabel, statementMonthLabel } from '../weeks/dateText'
 import { parseIsoDay } from '../weeks/weeks'
 import { weighingsApi as defaultWeighingsApi, type WeighingsApi } from '../weighing/weighingsApi'
+import { Presence } from '../ui/Presence'
 
 interface Props {
   /** Replaced in tests. */
@@ -595,42 +596,46 @@ export function MonthlyStatementPage({
         </aside>
       </div>
 
-      {lineSheet && shown && (
-        <UnweighedLineSheet
-          customers={lineCustomers(lineSheet.line)}
-          line={
-            lineSheet.line && {
-              id: lineSheet.line.id,
-              customerId: shown.customerId,
-              lineDate: lineSheet.line.day,
-              source: lineSheet.line.source,
-              description: lineSheet.line.description,
-              quantity: lineSheet.line.quantity,
-              unitPrice: lineSheet.line.unitPrice,
-              amount: lineSheet.line.amount,
+      <Presence>
+        {lineSheet && shown && (
+          <UnweighedLineSheet
+            customers={lineCustomers(lineSheet.line)}
+            line={
+              lineSheet.line && {
+                id: lineSheet.line.id,
+                customerId: shown.customerId,
+                lineDate: lineSheet.line.day,
+                source: lineSheet.line.source,
+                description: lineSheet.line.description,
+                quantity: lineSheet.line.quantity,
+                unitPrice: lineSheet.line.unitPrice,
+                amount: lineSheet.line.amount,
+              }
             }
-          }
-          days={lineDays}
-          onSave={(values) => saveLine(lineSheet, values)}
-          onDelete={
-            lineSheet.line
-              ? () => {
-                  setDeletingLine(lineSheet.line)
-                  setLineSheet(null)
-                }
-              : undefined
-          }
-          onClose={() => setLineSheet(null)}
-        />
-      )}
+            days={lineDays}
+            onSave={(values) => saveLine(lineSheet, values)}
+            onDelete={
+              lineSheet.line
+                ? () => {
+                    setDeletingLine(lineSheet.line)
+                    setLineSheet(null)
+                  }
+                : undefined
+            }
+            onClose={() => setLineSheet(null)}
+          />
+        )}
+      </Presence>
 
-      {deletingLine && shown && (
-        <DeleteUnweighedLineSheet
-          line={`${deletingLine.description} til ${shown.customerName}`}
-          onDelete={() => void deleteLine(deletingLine)}
-          onClose={() => setDeletingLine(null)}
-        />
-      )}
+      <Presence>
+        {deletingLine && shown && (
+          <DeleteUnweighedLineSheet
+            line={`${deletingLine.description} til ${shown.customerName}`}
+            onDelete={() => void deleteLine(deletingLine)}
+            onClose={() => setDeletingLine(null)}
+          />
+        )}
+      </Presence>
     </main>
   )
 }

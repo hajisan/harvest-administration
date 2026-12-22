@@ -19,6 +19,7 @@ import {
 import type { CustomerPricesApi } from './customerPricesApi'
 import type { PricesApi } from './pricesApi'
 import { ResolvePrice } from './ResolvePrice'
+import { Presence } from '../ui/Presence'
 
 interface Props {
   weighingsApi: WeighingsApi
@@ -197,34 +198,38 @@ export function MissingPrices({
       >
         <b>{missingTitle(count)}</b> De står til 0 kr. på månedsopgørelsen, indtil de får en pris.
       </Banner>
-      {open === 'list' && (
-        <MissingPriceList
-          items={items}
-          anchor={anchor}
-          isPhone={isPhone}
-          onChoose={(cropId) => setOpen({ cropId })}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {chosen && chosenCrop && oldest && (
-        <ResolvePrice
-          key={oldest.id}
-          weighing={{ ...oldest, cropId: chosen.cropId }}
-          crop={chosenCrop}
-          customerName={loaded.customers.get(oldest.customerId)?.name ?? '–'}
-          current={current}
-          anchor={anchor}
-          isPhone={isPhone}
-          pricesApi={pricesApi}
-          customerPricesApi={customerPricesApi}
-          weighingsApi={weighingsApi}
-          onResolved={() => {
-            reload()
-            onPricesChanged()
-          }}
-          onClose={() => setOpen(null)}
-        />
-      )}
+      <Presence>
+        {open === 'list' && (
+          <MissingPriceList
+            items={items}
+            anchor={anchor}
+            isPhone={isPhone}
+            onChoose={(cropId) => setOpen({ cropId })}
+            onClose={() => setOpen(null)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {chosen && chosenCrop && oldest && (
+          <ResolvePrice
+            key={oldest.id}
+            weighing={{ ...oldest, cropId: chosen.cropId }}
+            crop={chosenCrop}
+            customerName={loaded.customers.get(oldest.customerId)?.name ?? '–'}
+            current={current}
+            anchor={anchor}
+            isPhone={isPhone}
+            pricesApi={pricesApi}
+            customerPricesApi={customerPricesApi}
+            weighingsApi={weighingsApi}
+            onResolved={() => {
+              reload()
+              onPricesChanged()
+            }}
+            onClose={() => setOpen(null)}
+          />
+        )}
+      </Presence>
     </>
   )
 }

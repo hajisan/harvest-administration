@@ -5,6 +5,7 @@ import { allRoles, roleLabels } from '../auth/roleLabels'
 import { Icon } from '../ui/Icon'
 import { handleMenuKeys, menuItems } from '../ui/menuKeys'
 import { initials } from './initials'
+import { Presence } from '../ui/Presence'
 
 interface Props {
   user: CurrentUser
@@ -55,37 +56,39 @@ export function ProfileMenu({ user, onLogOut }: Props) {
       >
         {initials(user.name)}
       </button>
-      {open && (
-        <div
-          ref={menu}
-          id={menuId}
-          className="hv-pmenu"
-          role="menu"
-          aria-label="Profil"
-          onKeyDown={(event) => handleMenuKeys(event, menu.current, close)}
-        >
-          <div className="hv-pmenu-head">
-            <span className="hv-avatar" aria-hidden="true">
-              {initials(user.name)}
-            </span>
-            <div className="app-profile-who">
-              <b>{user.name}</b>
-              <span>{roles}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              onLogOut()
-            }}
+      <Presence>
+        {open && (
+          <div
+            ref={menu}
+            id={menuId}
+            className="hv-pmenu"
+            role="menu"
+            aria-label="Profil"
+            onKeyDown={(event) => handleMenuKeys(event, menu.current, close)}
           >
-            <Icon icon={LogOut} />
-            Log ud
-          </button>
-        </div>
-      )}
+            <div className="hv-pmenu-head">
+              <span className="hv-avatar" aria-hidden="true">
+                {initials(user.name)}
+              </span>
+              <div className="app-profile-who">
+                <b>{user.name}</b>
+                <span>{roles}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onLogOut()
+              }}
+            >
+              <Icon icon={LogOut} />
+              Log ud
+            </button>
+          </div>
+        )}
+      </Presence>
     </div>
   )
 }

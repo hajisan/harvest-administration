@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { IconButton } from './IconButton'
+import { useLeaving } from './leaving'
 
 interface Props {
   /** A question or an action: "Ny vejning uden bestilling". */
@@ -26,11 +27,15 @@ export function Sheet({ title, head, className, locked = false, onClose, childre
   const titleId = useId()
   const sheet = useRef<HTMLDivElement>(null)
 
+  // The focus goes back when the sheet starts to move out, not when it is gone, so it is never taken
+  // from what opens next. It is moved without scrolling: the sheet starts below the screen.
+  const leaving = useLeaving()
   useEffect(() => {
+    if (leaving) return
     const opener = document.activeElement as HTMLElement | null
-    sheet.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    sheet.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true })
     return () => opener?.focus()
-  }, [])
+  }, [leaving])
 
   function close() {
     if (!locked) onClose()

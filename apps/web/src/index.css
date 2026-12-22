@@ -2654,3 +2654,102 @@ button.hv-row.app-check-row {
     margin-bottom: 96px;
   }
 }
+
+/*
+ * Motion («Tilstande og bevægelse» in the design system): what lies over the page moves in on
+ * --duration-enter and out on --duration-exit, only as the answer to an action. Presence.tsx keeps
+ * what has closed while it moves out. A sheet slides up from the bottom on a phone and fades in on an
+ * iPad, the toast slides from the edge it is at, and menus and popovers fade in by what opened them.
+ * With prefers-reduced-motion nothing moves (components.css), and what closes is gone at once.
+ */
+.app-presence {
+  display: contents;
+}
+
+.app-scrim {
+  animation: app-fade var(--duration-enter) ease-out;
+}
+
+.hv-menu,
+.hv-pmenu,
+.app-popover {
+  --from: 0 calc(-1 * var(--space-1));
+  animation: app-fade-and-move var(--duration-enter) ease-out;
+}
+
+.app-toast-dock .hv-toast {
+  --from: 0 var(--space-5);
+  animation: app-fade-and-move var(--duration-enter) ease-out;
+}
+
+@media (max-width: 899px) {
+  .app-toast-dock .hv-toast {
+    --from: 0 calc(-1 * var(--space-5));
+  }
+}
+
+@media (max-width: 699px) {
+  .app-scrim > * {
+    --from: 0 100%;
+    animation: app-move var(--duration-enter) ease-out;
+  }
+}
+
+/*
+ * The same way out, and it stays there until Presence removes it. These are animations of their own,
+ * because one that has ended does not start again when only its direction changes.
+ */
+[data-leaving] .app-scrim {
+  animation: app-fade-out var(--duration-exit) ease-in forwards;
+}
+
+[data-leaving] .hv-menu,
+[data-leaving] .hv-pmenu,
+[data-leaving] .app-popover,
+.app-toast-dock [data-leaving] .hv-toast {
+  animation: app-fade-and-move-out var(--duration-exit) ease-in forwards;
+}
+
+@media (max-width: 699px) {
+  [data-leaving] .app-scrim > * {
+    animation: app-move-out var(--duration-exit) ease-in forwards;
+  }
+}
+
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes app-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes app-move {
+  from {
+    translate: var(--from);
+  }
+}
+
+@keyframes app-move-out {
+  to {
+    translate: var(--from);
+  }
+}
+
+@keyframes app-fade-and-move {
+  from {
+    opacity: 0;
+    translate: var(--from);
+  }
+}
+
+@keyframes app-fade-and-move-out {
+  to {
+    opacity: 0;
+    translate: var(--from);
+  }
+}

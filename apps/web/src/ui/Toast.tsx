@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconButton } from './IconButton'
 import { ToastContext, type ToastAction } from './toastContext'
+import { Presence } from './Presence'
 
 /** How long a toast stays when nobody touches it (Toast in the design system). */
 export const TOAST_MS = 5000
@@ -41,33 +42,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       <div className="hv-toast-dock app-toast-dock">
-        {shown && (
-          <div
-            key={shown.key}
-            className="hv-toast"
-            role="status"
-            onPointerEnter={() => setHeld(true)}
-            onPointerLeave={() => setHeld(false)}
-          >
-            <div className="app-toast-text">
-              <span>{shown.message}</span>
-              {shown.badge}
+        <Presence>
+          {shown && (
+            <div
+              key={shown.key}
+              className="hv-toast"
+              role="status"
+              onPointerEnter={() => setHeld(true)}
+              onPointerLeave={() => setHeld(false)}
+            >
+              <div className="app-toast-text">
+                <span>{shown.message}</span>
+                {shown.badge}
+              </div>
+              <IconButton icon={X} aria-label="Luk besked" quiet onClick={() => setShown(null)} />
+              {shown.action && (
+                <button
+                  type="button"
+                  className="hv-btn"
+                  onClick={() => {
+                    setShown(null)
+                    shown.action?.onSelect()
+                  }}
+                >
+                  {shown.action.label}
+                </button>
+              )}
             </div>
-            <IconButton icon={X} aria-label="Luk besked" quiet onClick={() => setShown(null)} />
-            {shown.action && (
-              <button
-                type="button"
-                className="hv-btn"
-                onClick={() => {
-                  setShown(null)
-                  shown.action?.onSelect()
-                }}
-              >
-                {shown.action.label}
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </Presence>
       </div>
     </ToastContext.Provider>
   )
