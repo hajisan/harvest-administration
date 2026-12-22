@@ -12,10 +12,27 @@ export type HarvestPlanItemInput = components['schemas']['HarvestPlanItemRequest
 
 /**
  * Why a request failed. A 409 when creating means the week got a plan in the meantime, or that the
- * week closed while the page was open. When adding a crop it also means that the crop is already on
- * the plan or has been archived.
+ * week closed while the page was open. When adding crops it also means that some of them are already on
+ * the plan or have been archived (`AddFailure`).
  */
 export type HarvestPlansFailure = CommonFailure | 'conflict'
+
+/** A crop to add to the plan, with its status and, if known, quantity and note. */
+export type NewHarvestPlanItem = components['schemas']['AddHarvestPlanItemRequest']
+
+/** A crop that cannot be added: it is on the plan already, or it has been archived. */
+export type RejectedCrop = components['schemas']['RejectedCrop']
+
+/**
+ * Why no crops were added. `rejected` is the crops that stopped it, and is empty for every other
+ * reason, e.g. a conflict because the week has closed.
+ */
+export interface AddFailure {
+  reason: HarvestPlansFailure
+  rejected: RejectedCrop[]
+}
+
+export type AddItemsResult = { ok: true; value: HarvestPlanItem[] } | ({ ok: false } & AddFailure)
 
 export type HarvestPlansResult<T> = ApiResult<T, HarvestPlansFailure>
 
@@ -49,20 +66,19 @@ export function createHarvestPlansApi(client: Client<paths>) {
         'conflict',
       ),
 
-    /** Adds a crop with its status, quantity and note. */
-    addItem: (
-      planId: string,
-      cropId: string,
-      input: HarvestPlanItemInput,
-    ): Promise<HarvestPlansResult<HarvestPlanItem>> =>
-      attempt(
-        () =>
-          client.POST('/api/v1/harvest-plans/{planId}/items', {
-            params: { path: { planId } },
-            body: { cropId, ...input },
-          }),
-        'conflict',
-      ),
+    /** Adds one or several crops at once, all or none (US-HL-07 AC4). */
+    addItems: async (planId: string, items: NewHarvestPlanItem[]): Promise<AddItemsResult> => {
+      let rejected: RejectedCrop[] = []
+      const result = await attempt(async () => {
+        const { data, error, response } = await client.POST(
+          '/api/v1/harvest-plans/{planId}/items/batch',
+          { params: { path: { planId } }, body: { items } },
+        )
+        if (response.status === 409 && error && 'crops' in error) rejected = error.crops ?? []
+        return { data, response }
+      }, 'conflict')
+      return result.ok ? result : { ...result, rejected }
+    },
 
     /** Sets a crop's status, quantity and note. */
     changeItem: (

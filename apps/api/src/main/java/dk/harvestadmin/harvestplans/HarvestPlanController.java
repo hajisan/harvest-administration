@@ -137,6 +137,37 @@ class HarvestPlanController {
                 service.addItem(gardener, planId, request.cropId(), request.details()));
     }
 
+    @PostMapping("/{planId}/items/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(
+            operationId = "addHarvestPlanItems",
+            summary = "Add several crops to a week's harvest plan at once",
+            description = "All of them or none. If some are archived or already on the plan, the 409 answer lists"
+                    + " them.")
+    @ApiResponse(responseCode = "201", description = "Created, in the order they were sent.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, a crop is sent twice, or a container is not one of its"
+                    + " crop's.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such harvest plan or crop in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Some crops are archived or already on the plan, or the week is closed.",
+            content = @Content(schema = @Schema(implementation = CropsNotAddedResponse.class)))
+    List<HarvestPlanItemResponse> addItems(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID planId,
+            @Valid @RequestBody AddHarvestPlanItemsRequest request) {
+        return service.addItems(gardener, planId, request.newItems()).stream()
+                .map(HarvestPlanItemResponse::from)
+                .toList();
+    }
+
     @PutMapping("/{planId}/items/{itemId}")
     @Operation(
             operationId = "changeHarvestPlanItem",

@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Icon, type Glyph } from './Icon'
 
@@ -76,6 +77,45 @@ export function ListGroup({ label, count, done }: GroupProps) {
         label
       )}{' '}
       <span>{count}</span>
+    </li>
+  )
+}
+
+interface FoldingGroupProps {
+  label: string
+  /** The number of rows in the group, also while it is collapsed. */
+  count: number
+  /** How many of them are chosen. Shown as «2 valgt», so a collapsed group says what is in it. */
+  chosen: number
+  open: boolean
+  /** Without it the group cannot be collapsed for now, e.g. while searching. */
+  onToggle?(): void
+}
+
+/** A group heading that collapses its rows, 48 px high so it can be tapped (agreed on US-HL-07). */
+export function FoldingListGroup({ label, count, chosen, open, onToggle }: FoldingGroupProps) {
+  const content = (
+    <>
+      <span className="app-fold-label">{label}</span>
+      {chosen > 0 && <span className="app-fold-chosen">{chosen} valgt</span>}
+      <span>{count}</span>
+    </>
+  )
+  return (
+    <li className="app-fold-item" role="presentation">
+      {onToggle ? (
+        <button
+          type="button"
+          className="hv-list-group app-fold"
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          <Icon icon={open ? ChevronDown : ChevronRight} />
+          {content}
+        </button>
+      ) : (
+        <div className="hv-list-group app-fold">{content}</div>
+      )}
     </li>
   )
 }

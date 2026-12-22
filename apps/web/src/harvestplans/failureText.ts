@@ -32,16 +32,18 @@ export const saveFailureText: Record<HarvestPlansFailure, string> = {
   unavailable: 'Ændringen er ikke gemt. Der er ingen forbindelse til serveren. Prøv igen.',
 }
 
-/** Adding a crop to the plan failed. What the gardener chose is still shown. */
+/**
+ * Adding crops to the plan failed. What the gardener chose is still chosen. Crops that are on the
+ * plan or archived are named instead (`rejectedText`), so a conflict here is a closed week.
+ */
 export const addFailureText: Record<HarvestPlansFailure, string> = {
-  conflict:
-    'Afgrøden er ikke tilføjet. Den står allerede på høstlisten, eller ugen er afsluttet. Siden er genindlæst.',
-  invalid: 'Afgrøden er ikke tilføjet. Beholderen kan ikke vælges til afgrøden.',
-  'not-found':
-    'Afgrøden er ikke tilføjet. Høstlisten eller afgrøden findes ikke længere. Genindlæs siden.',
-  forbidden: 'Afgrøden er ikke tilføjet. Kun gartnere kan ændre høstlisten.',
+  conflict: 'Ingen afgrøder er tilføjet. Ugen er afsluttet i mellemtiden. Siden er genindlæst.',
+  invalid: 'Ingen afgrøder er tilføjet. Genindlæs siden.',
+  'not-found': 'Ingen afgrøder er tilføjet. Høstlisten findes ikke længere. Genindlæs siden.',
+  forbidden: 'Ingen afgrøder er tilføjet. Kun gartnere kan ændre høstlisten.',
   'session-ended': 'Du er blevet logget ud.',
-  unavailable: 'Afgrøden er ikke tilføjet. Der er ingen forbindelse til serveren. Prøv igen.',
+  unavailable:
+    'Ingen afgrøder er tilføjet. Der er ingen forbindelse til serveren. De er stadig valgt, så prøv igen.',
 }
 
 /** Removing a crop from the plan failed. */

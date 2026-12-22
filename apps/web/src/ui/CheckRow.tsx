@@ -8,7 +8,7 @@ interface Props {
   /** Line 2, never empty: a badge when done, grey text otherwise. */
   sub: ReactNode
   /** The amount on the right. */
-  end: ReactNode
+  end?: ReactNode
   checked: boolean
   /** What ticking the box does, for screen readers: "Spinat til Restaurant A høstet". */
   checkLabel: string
@@ -47,7 +47,7 @@ export function CheckRow({
         </span>
         {typeof sub === 'string' ? <span className="hv-row-sub">{sub}</span> : sub}
       </span>
-      <span className="hv-row-end">{end}</span>
+      {end !== undefined && <span className="hv-row-end">{end}</span>}
     </>
   )
   if (!onSelect) {

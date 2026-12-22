@@ -35,6 +35,21 @@
         "required" : [ "cropId", "status" ],
         "type" : "object"
       },
+      "AddHarvestPlanItemsRequest" : {
+        "properties" : {
+          "items" : {
+            "description" : "Each crop once.",
+            "items" : {
+              "$ref" : "#/components/schemas/AddHarvestPlanItemRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
       "CategoryRequest" : {
         "properties" : {
           "name" : {
@@ -467,6 +482,26 @@
           }
         },
         "required" : [ "crops", "from", "to" ],
+        "type" : "object"
+      },
+      "CropsNotAddedResponse" : {
+        "properties" : {
+          "crops" : {
+            "description" : "The crops that cannot be added. Missing when the week is closed.",
+            "items" : {
+              "$ref" : "#/components/schemas/RejectedCrop"
+            },
+            "type" : "array"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "detail", "status" ],
         "type" : "object"
       },
       "CurrentUserResponse" : {
@@ -1650,6 +1685,20 @@
           }
         },
         "required" : [ "denominator", "numerator" ],
+        "type" : "object"
+      },
+      "RejectedCrop" : {
+        "properties" : {
+          "cropId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "ON_PLAN", "ARCHIVED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropId", "reason" ],
         "type" : "object"
       },
       "ResetPasswordRequest" : {
@@ -4410,6 +4459,84 @@
           }
         },
         "summary" : "Add a crop to a week's harvest plan",
+        "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/harvest-plans/{planId}/items/batch" : {
+      "post" : {
+        "description" : "All of them or none. If some are archived or already on the plan, the 409 answer lists them.",
+        "operationId" : "addHarvestPlanItems",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddHarvestPlanItemsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/HarvestPlanItemResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "Created, in the order they were sent."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, a crop is sent twice, or a container is not one of its crop's."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan or crop in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropsNotAddedResponse"
+                }
+              }
+            },
+            "description" : "Some crops are archived or already on the plan, or the week is closed."
+          }
+        },
+        "summary" : "Add several crops to a week's harvest plan at once",
         "tags" : [ "Harvest plans" ]
       }
     },

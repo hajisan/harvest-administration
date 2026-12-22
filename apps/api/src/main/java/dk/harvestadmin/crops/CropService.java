@@ -5,10 +5,13 @@ import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.containers.ContainerService;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -88,6 +91,22 @@ public class CropService {
     @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
     public CropChoice choice(AuthenticatedUser user, UUID id) {
         return CropChoice.of(find(user, id));
+    }
+
+    /**
+     * As {@link #choice}, for several crops at once, by crop id. If one of them is missing or in
+     * another organisation, none are returned.
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    public Map<UUID, CropChoice> choices(AuthenticatedUser user, Set<UUID> ids) {
+        Map<UUID, CropChoice> choices = crops.findAllInOrganisationById(ids, user.organisationId()).stream()
+                .map(CropChoice::of)
+                .collect(Collectors.toMap(CropChoice::id, Function.identity()));
+        if (!choices.keySet().containsAll(ids)) {
+            throw new NotFoundException("Crop");
+        }
+        return choices;
     }
 
     @Transactional

@@ -2,6 +2,7 @@ package dk.harvestadmin.harvestplans;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
+import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.NotFoundException;
 import dk.harvestadmin.crops.Crop;
 import dk.harvestadmin.crops.CropChoice;
@@ -10,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +35,8 @@ class HarvestPlanService {
     static final String WEEK_HAS_PLAN = "The week already has a harvest plan";
     static final String CROP_ON_PLAN = "The crop is already on the week's harvest plan";
     static final String CROP_ARCHIVED = "The crop is archived";
+    static final String CROPS_NOT_ADDED = "No crops were added, because some of them cannot be";
+    static final String CROP_TWICE = "A crop is in the list more than once";
     /** The web app tells this conflict apart from a closed week by its text. */
     static final String CROP_HAS_ORDERS = "The crop has orders. Set it to FINISHED instead";
 
@@ -60,6 +64,9 @@ class HarvestPlanService {
 
     /** What the Høstliste page needs for a week: its plan, if any, and whether it can be created. */
     record WeekOverview(PlanWeek week, boolean closed, boolean previousWeekHasPlan, Optional<PlanWithItems> plan) {}
+
+    /** One of several crops to add, with its status, quantity and note. */
+    record NewItem(UUID cropId, PlanItemDetails details) {}
 
     /** Every plan in the organisation, the newest week first. */
     @Transactional(readOnly = true)
@@ -134,6 +141,36 @@ class HarvestPlanService {
         return saveAndFlush(HarvestPlanItem.added(plan, cropId, crop.containerIds(), details));
     }
 
+    /**
+     * Adds several crops at once, all or none (US-HL-07 AC4). If some of them are archived or already
+     * on the plan, none are added, and the conflict says which. The plan is locked first, so another
+     * gardener's crop is either seen here or waits.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public List<HarvestPlanItem> addItems(AuthenticatedUser gardener, UUID planId, List<NewItem> newItems) {
+        HarvestPlan plan = open(plans.findInOrganisationForUpdate(planId, gardener.organisationId()));
+        Set<UUID> cropIds = newItems.stream().map(NewItem::cropId).collect(Collectors.toSet());
+        if (cropIds.size() < newItems.size()) {
+            throw new InvalidValueException(CROP_TWICE);
+        }
+        Map<UUID, CropChoice> choices = crops.choices(gardener, cropIds);
+        Set<UUID> onPlan = items.findByPlan(gardener.organisationId(), planId).stream()
+                .map(HarvestPlanItem::getCropId)
+                .collect(Collectors.toSet());
+        List<RejectedCrop> rejected = newItems.stream()
+                .map(item -> choices.get(item.cropId()))
+                .flatMap(crop -> RejectedCrop.check(crop, onPlan).stream())
+                .toList();
+        if (!rejected.isEmpty()) {
+            throw new ConflictException(CROPS_NOT_ADDED, Map.of(CropsNotAddedResponse.CROPS, rejected));
+        }
+        return items.saveAll(newItems.stream()
+                .map(item -> HarvestPlanItem.added(
+                        plan, item.cropId(), choices.get(item.cropId()).containerIds(), item.details()))
+                .toList());
+    }
+
     /** Sets a crop's status, quantity and note on the plan (US-HL-02 AC1, AC4 and AC6). */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
@@ -161,8 +198,11 @@ class HarvestPlanService {
 
     /** The plan, if it is in the user's organisation and its week is still open (AC8). */
     private HarvestPlan openPlan(AuthenticatedUser gardener, UUID planId) {
-        HarvestPlan plan = plans.findInOrganisation(planId, gardener.organisationId())
-                .orElseThrow(() -> new NotFoundException("Harvest plan"));
+        return open(plans.findInOrganisation(planId, gardener.organisationId()));
+    }
+
+    private HarvestPlan open(Optional<HarvestPlan> found) {
+        HarvestPlan plan = found.orElseThrow(() -> new NotFoundException("Harvest plan"));
         if (plan.getWeek().isClosedOn(today())) {
             throw new ConflictException(WEEK_CLOSED);
         }

@@ -3,16 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import {
   containersApi as defaultContainersApi,
-  type Container,
   type ContainersApi,
 } from '../containers/containersApi'
-import {
-  cropsApi as defaultCropsApi,
-  type Category,
-  type Crop,
-  type CropsApi,
-} from '../crops/cropsApi'
-import { cropInSentence, cropLabel, weeksLabel } from '../crops/cropText'
+import { cropsApi as defaultCropsApi, type Crop, type CropsApi } from '../crops/cropsApi'
+import { cropInSentence, cropLabel } from '../crops/cropText'
+import { AddCrops, type MasterData } from '../harvestplans/AddCrops'
+import { cropCount } from '../harvestplans/addCropsText'
 import {
   addFailureText,
   createFailureText,
@@ -22,6 +18,7 @@ import {
 } from '../harvestplans/failureText'
 import {
   harvestPlansApi as defaultHarvestPlansApi,
+  type AddFailure,
   type HarvestPlan,
   type HarvestPlanItem,
   type HarvestPlanItemInput,
@@ -40,7 +37,6 @@ import {
 import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
-import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { LineHeader } from '../ui/LineHeader'
@@ -70,14 +66,7 @@ interface ShownWeek {
   week: number
 }
 
-/** Crops, categories and containers the plan's items point at, read once. */
-interface MasterData {
-  crops: ReadonlyMap<string, Crop>
-  categories: Category[]
-  containers: ReadonlyMap<string, Container>
-}
-
-/** What the detail column shows: nothing, a crop on the plan, or the view to add one. */
+/** What the page shows beside the plan: nothing, a crop on the plan, or the view to add crops. */
 type Chosen = { kind: 'none' } | { kind: 'item'; id: string } | { kind: 'add' }
 
 const NOTHING: Chosen = { kind: 'none' }
@@ -98,8 +87,9 @@ const STEPPER_PAUSE_MS = 500
  * The week's harvest plan (US-HL-01, US-HL-02). It opens on the current week, and the arrows go to
  * the weeks before and after. A week without a plan offers to create it as a copy of the week
  * before. In an open week the gardener sets each crop's status, quantity and note, which are saved
- * at once, and adds and removes crops. A closed week is read-only. The list can be narrowed to one
- * category, so the gardener walks one section of the field at a time (US-HL-03).
+ * at once, adds one or several crops together (US-HL-07), and removes crops. A closed week is
+ * read-only. The list can be narrowed to one category, so the gardener walks one section of the
+ * field at a time (US-HL-03).
  */
 export function HarvestPlanPage({
   api = defaultHarvestPlansApi,
@@ -255,6 +245,37 @@ export function HarvestPlanPage({
     if (reason === 'conflict' || reason === 'not-found') void loadWeek(shown)
   }
 
+  /** One crop opens, so its status and quantity can be set at once. Several show the list. */
+  function cropsAdded(added: HarvestPlanItem[]) {
+    const crops = added.flatMap((item) => master?.crops.get(item.cropId) ?? [])
+    const what = crops.length === 1 && crops[0] ? cropLabel(crops[0]) : cropCount(added.length)
+    showToast(`${what} er tilføjet til høstlisten for uge ${shown.week}`)
+    // The gardener went to another week before the answer came: its plan is not the one added to.
+    if (!isShown(shown)) return
+    updateItems((items) => [...items, ...added])
+    // The filter must not hide what was just added.
+    if (crops.some((crop) => crop.categoryId !== categoryId)) setCategoryId(ALL_CATEGORIES)
+    const [only, ...others] = added
+    setChosen(only && others.length === 0 ? { kind: 'item', id: only.id } : NOTHING)
+  }
+
+  /**
+   * No crops were added. The view to add them stays open with what is chosen and says why, unless
+   * the week has closed. What has changed meanwhile is read again.
+   */
+  function addFailed({ reason, rejected }: AddFailure) {
+    if (!isShown(shown) && reason !== 'session-ended') return
+    if (reason === 'session-ended') sessionEnded('session-ended')
+    else if (reason === 'conflict' && rejected.length === 0) {
+      setChosen(NOTHING)
+      changeFailed(reason, addFailureText)
+    } else if (reason === 'conflict' || reason === 'not-found') void loadWeek(shown)
+    const archived = rejected
+      .filter((crop) => crop.reason === 'ARCHIVED')
+      .map((crop) => crop.cropId)
+    if (archived.length > 0) setMaster((data) => data && withArchived(data, archived))
+  }
+
   const previous = shiftWeek(shown.weekYear, shown.week, -1)
   const next = shiftWeek(shown.weekYear, shown.week, 1)
   const dates = weekDatesLabel(shown.weekYear, shown.week, current)
@@ -296,11 +317,12 @@ export function HarvestPlanPage({
         }
         actions={
           canEdit &&
+          chosen.kind !== 'add' &&
           (isPhone ? (
-            <IconButton quiet icon={Plus} aria-label="Tilføj afgrøde" onClick={startAdding} />
+            <IconButton quiet icon={Plus} aria-label="Tilføj afgrøder" onClick={startAdding} />
           ) : (
             <Button icon={Plus} onClick={startAdding}>
-              Tilføj afgrøde
+              Tilføj afgrøder
             </Button>
           ))
         }
@@ -372,23 +394,29 @@ export function HarvestPlanPage({
             setChangeFailure(null)
             updateItems((items) => items.map((item) => (item.id === saved.id ? saved : item)))
           }}
-          onAdded={(added, crop) => {
-            updateItems((items) => [...items, added])
-            setChosen({ kind: 'item', id: added.id })
-            showToast(`${cropLabel(crop)} er tilføjet til høstlisten for uge ${shown.week}`)
-          }}
+          onAdded={cropsAdded}
           onRemoved={(removed, crop) => {
             updateItems((items) => items.filter((item) => item.id !== removed.id))
             setChosen(NOTHING)
             showToast(`${cropLabel(crop)} er fjernet fra høstlisten for uge ${shown.week}`)
           }}
           onSaveFailed={(reason) => changeFailed(reason, saveFailureText)}
-          onAddFailed={(reason) => changeFailed(reason, addFailureText)}
+          onAddFailed={addFailed}
           onRemoveFailed={(reason) => changeFailed(reason, removeFailureText)}
         />
       )}
     </main>
   )
+}
+
+/** Crops that were archived while the page was open, so they can no longer be chosen. */
+function withArchived(master: MasterData, cropIds: readonly string[]): MasterData {
+  const crops = new Map(master.crops)
+  for (const id of cropIds) {
+    const crop = crops.get(id)
+    if (crop) crops.set(id, { ...crop, archived: true })
+  }
+  return { ...master, crops }
 }
 
 interface NoPlanProps {
@@ -447,16 +475,16 @@ interface PlanListProps {
   onAdd(): void
   api: HarvestPlansApi
   onSaved(item: HarvestPlanItem): void
-  onAdded(item: HarvestPlanItem, crop: Crop): void
+  onAdded(items: HarvestPlanItem[]): void
   onRemoved(item: HarvestPlanItem, crop: Crop): void
   onSaveFailed(reason: HarvestPlansFailure): void
-  onAddFailed(reason: HarvestPlansFailure): void
+  onAddFailed(failure: AddFailure): void
   onRemoveFailed(reason: RemoveFailure): void
 }
 
 /**
- * The plan's crops by category, and the chosen crop, or the view to add one, next to them. A filter
- * over the list narrows it to one category (US-HL-03).
+ * The plan's crops by category with the chosen crop next to them, or the view to add crops
+ * (US-HL-07). A filter over the list narrows it to one category (US-HL-03).
  */
 function PlanList({
   plan,
@@ -503,7 +531,20 @@ function PlanList({
     }
   }
 
-  if (plan.items.length === 0 && chosen.kind !== 'add') {
+  if (chosen.kind === 'add' && !plan.closed) {
+    return (
+      <AddCrops
+        plan={plan}
+        master={master}
+        api={actions.api}
+        onAdded={actions.onAdded}
+        onFailed={actions.onAddFailed}
+        onCancel={() => onChoose(NOTHING)}
+      />
+    )
+  }
+
+  if (plan.items.length === 0) {
     return (
       <EmptyState
         icon={Sprout}
@@ -511,7 +552,7 @@ function PlanList({
         action={
           !plan.closed && (
             <Button variant="primary" large icon={Plus} onClick={onAdd}>
-              Tilføj afgrøde
+              Tilføj afgrøder
             </Button>
           )
         }
@@ -529,20 +570,7 @@ function PlanList({
       : (lastWeekPlan?.items.find((item) => item.cropId === cropId) ?? null)
 
   let detail = null
-  if (chosen.kind === 'add' && !plan.closed) {
-    detail = (
-      <AddCrop
-        plan={plan}
-        master={master}
-        previousWeek={previousWeek}
-        lastWeekItem={lastWeekItem}
-        api={actions.api}
-        onAdded={actions.onAdded}
-        onFailed={actions.onAddFailed}
-        onCancel={() => onChoose(NOTHING)}
-      />
-    )
-  } else if (selected && plan.closed) {
+  if (selected && plan.closed) {
     detail = <ItemDetail item={selected} master={master} />
   } else if (selected) {
     detail = (
@@ -799,138 +827,6 @@ function EditableItem(props: EditableItemProps) {
           )}
         </div>
       )}
-    </section>
-  )
-}
-
-interface AddCropProps {
-  plan: HarvestPlan
-  master: MasterData
-  previousWeek: number
-  lastWeekItem(cropId: string): HarvestPlanItem | null | undefined
-  api: HarvestPlansApi
-  onAdded(item: HarvestPlanItem, crop: Crop): void
-  onFailed(reason: HarvestPlansFailure): void
-  onCancel(): void
-}
-
-/**
- * Adds a crop to the plan (AC7): first the crop, among those not archived and not on the plan,
- * then its status, quantity and note with the same editor as the crops on the plan.
- */
-function AddCrop({
-  plan,
-  master,
-  previousWeek,
-  lastWeekItem,
-  api,
-  onAdded,
-  onFailed,
-  onCancel,
-}: AddCropProps) {
-  const [query, setQuery] = useState('')
-  const [crop, setCrop] = useState<Crop | null>(null)
-  const [value, setValue] = useState<HarvestPlanItemInput>({ status: 'NEW' })
-  const [adding, setAdding] = useState(false)
-
-  const groups = useMemo(() => {
-    const onPlan = new Set(plan.items.map((item) => item.cropId))
-    const wanted = query.trim().toLocaleLowerCase('da')
-    const candidates = [...master.crops.values()].filter(
-      (candidate) =>
-        !candidate.archived &&
-        !onPlan.has(candidate.id) &&
-        cropLabel(candidate).toLocaleLowerCase('da').includes(wanted),
-    )
-    return master.categories
-      .map((category) => ({
-        category,
-        crops: candidates
-          .filter((candidate) => candidate.categoryId === category.id)
-          .sort((a, b) => cropLabel(a).localeCompare(cropLabel(b), 'da', { sensitivity: 'base' })),
-      }))
-      .filter((group) => group.crops.length > 0)
-  }, [plan, master, query])
-
-  function choose(candidate: Crop) {
-    setCrop(candidate)
-    // A crop with one container gets it at once, so the gardener only sets the number.
-    const [only, ...others] = candidate.containerIds.filter((id) => master.containers.has(id))
-    setValue(
-      only && others.length === 0
-        ? { status: 'NEW', containerId: only, containerCount: 1 }
-        : { status: 'NEW' },
-    )
-  }
-
-  async function add() {
-    if (!crop || adding) return
-    setAdding(true)
-    const result = await api.addItem(plan.id, crop.id, value)
-    setAdding(false)
-    if (result.ok) onAdded(result.value, crop)
-    else onFailed(result.reason)
-  }
-
-  if (!crop) {
-    return (
-      <section className="app-detail" aria-label="Tilføj afgrøde">
-        <h2>Tilføj afgrøde</h2>
-        <Field
-          label="Søg afgrøde"
-          type="search"
-          autoComplete="off"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        {groups.length === 0 ? (
-          <p className="app-plan-hint">
-            {query.trim()
-              ? 'Ingen afgrøder passer til søgningen.'
-              : 'Alle afgrøder står allerede på høstlisten.'}
-          </p>
-        ) : (
-          <ul className="hv-list app-plan-candidates" aria-label="Afgrøder, der kan tilføjes">
-            {groups.map(({ category, crops }) => [
-              <ListGroup key={category.id} label={category.name} count={crops.length} />,
-              ...crops.map((candidate) => (
-                <ListRow
-                  key={candidate.id}
-                  title={cropLabel(candidate)}
-                  sub={weeksLabel(candidate) ?? '–'}
-                  selected={false}
-                  onSelect={() => choose(candidate)}
-                />
-              )),
-            ])}
-          </ul>
-        )}
-        <div className="app-detail-end">
-          <Button onClick={onCancel}>Annuller</Button>
-        </div>
-      </section>
-    )
-  }
-
-  const title = cropLabel(crop)
-  return (
-    <section className="app-detail" aria-label={`Tilføj ${title}`}>
-      <CropHeader crop={crop} master={master} />
-      <ItemEditor
-        crop={crop}
-        containers={master.containers}
-        week={plan.isoWeek}
-        previousWeek={previousWeek}
-        lastWeek={lastWeekItem(crop.id)}
-        value={value}
-        onChange={(next) => setValue(next)}
-      />
-      <div className="app-detail-end">
-        <Button variant="primary" large block icon={Plus} aria-busy={adding} onClick={add}>
-          Tilføj {cropInSentence(crop)}
-        </Button>
-        <Button onClick={() => setCrop(null)}>Vælg en anden afgrøde</Button>
-      </div>
     </section>
   )
 }
