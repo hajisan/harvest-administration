@@ -1,11 +1,18 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it, vi } from 'vitest'
 import type { CurrentUser } from '../auth/authApi'
-import type { LineWeighingInput } from '../todaysharvest/todaysHarvestApi'
-import type { Weighing, WeighingCorrection, WeighingInput } from '../weighing/weighingsApi'
+import { createApiClient } from '../api/client'
+import type { paths } from '../api/schema'
+import { createTodaysHarvestApi, type LineWeighingInput } from '../todaysharvest/todaysHarvestApi'
+import {
+  createWeighingsApi,
+  type Weighing,
+  type WeighingCorrection,
+  type WeighingInput,
+} from '../weighing/weighingsApi'
 import { createDeviceStore, type DeviceStore } from './deviceStore'
 import type { NewQueuedWeighing } from './weighingQueue'
-import { createWeighingQueue } from './weighingQueue'
+import { createWeighingQueue, MAX_SERVER_ERRORS } from './weighingQueue'
 
 const anna: CurrentUser = {
   id: 'gardener-1',
@@ -48,6 +55,7 @@ function server() {
       403: 'forbidden',
       404: 'not-found',
       409: 'archived',
+      412: 'session-ended',
     }
     return { ok: false as const, reason: (reasons[status] ?? 'unavailable') as never, status }
   }
@@ -80,13 +88,23 @@ function server() {
     return { ok: true as const, value }
   }
 
-  const register = vi.fn(async (input: WeighingInput) => save(input))
-  const weighLine = vi.fn(async (lineId: string, input: LineWeighingInput) => {
-    const result = save(input)
-    if (!result.ok) return result
-    return { ok: true as const, value: { weighing: result.value, line: { id: lineId } as never } }
-  })
-  const correct = vi.fn(async (id: string, values: WeighingCorrection) => {
+  /** The API's check: what is sent for another user than the one logged in is refused. */
+  const wrongUser = (registeredBy?: string) =>
+    registeredBy !== undefined && registeredBy !== session?.id
+
+  const register = vi.fn(async (input: WeighingInput, registeredBy?: string) =>
+    wrongUser(registeredBy) ? failure(412) : save(input),
+  )
+  const weighLine = vi.fn(
+    async (lineId: string, input: LineWeighingInput, registeredBy?: string) => {
+      if (wrongUser(registeredBy)) return failure(412)
+      const result = save(input)
+      if (!result.ok) return result
+      return { ok: true as const, value: { weighing: result.value, line: { id: lineId } as never } }
+    },
+  )
+  const correct = vi.fn(async (id: string, values: WeighingCorrection, registeredBy?: string) => {
+    if (wrongUser(registeredBy)) return failure(412)
     const next = trouble.shift()
     if (typeof next === 'number') return failure(next)
     if (next) return { ok: false as const, reason: 'unavailable' as const }
@@ -96,7 +114,8 @@ function server() {
     saved.set(entry[0], value)
     return { ok: true as const, value }
   })
-  const remove = vi.fn(async (id: string) => {
+  const remove = vi.fn(async (id: string, registeredBy?: string) => {
+    if (wrongUser(registeredBy)) return failure(412)
     deleted.add(id)
     return { ok: true as const, value: null }
   })
@@ -240,10 +259,12 @@ describe('the queue sends what the device kept (US-OF-02)', () => {
         weighedOn: '2026-12-13',
         registeredAt: '2026-12-13T09:00:00.000Z',
       }),
+      anna.id,
     )
     expect(at.apis.weighLine).toHaveBeenCalledWith(
       'line-1',
       expect.objectContaining({ registeredAt: '2026-12-13T09:00:00.000Z', grossGrams: 600 }),
+      anna.id,
     )
   })
 
@@ -382,6 +403,7 @@ describe('a weighing the server rejects (US-OF-02 AC3)', () => {
         cropId: 'spinach',
         customerId: 'restaurant-a',
       }),
+      anna.id,
     )
     expect(at.weights()).toEqual([100])
   })
@@ -672,6 +694,125 @@ describe('a waiting weighing is corrected or deleted (US-OF-02)', () => {
     await queue.discard(second.key)
     expect(queue.state().entries).toEqual([])
     expect(at.weights()).toEqual([150, 200])
+  })
+})
+
+describe('the server knows who made what the queue sends (US-OF-02)', () => {
+  /** The app's own API clients over a server that writes down every request. */
+  function wire(answer: (method: string, path: string) => { status: number; body?: unknown }) {
+    const sent: { method: string; path: string; registeredBy: string | null }[] = []
+    const client = createApiClient<paths>({
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname
+        const registeredBy = request.headers.get('X-Registered-By')
+        if (request.method !== 'GET') sent.push({ method: request.method, path, registeredBy })
+        const { status, body } = answer(request.method, path)
+        return new Response(body === undefined ? null : JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      },
+    })
+    const weighings = createWeighingsApi(client)
+    const { register, correct, remove } = weighings
+    const { weighLine } = createTodaysHarvestApi(client)
+    return { sent, apis: { register, correct, remove, weighLine } }
+  }
+
+  it('every request it can make says who made the weighing', async () => {
+    let answers = false
+    const { sent, apis } = wire((method, path) => {
+      if (!answers) return { status: 503 }
+      if (method === 'DELETE') return { status: 204 }
+      const weighing = { id: 'saved-1', cropId: 'spinach', customerId: 'restaurant-a' }
+      return path.includes('/lines/')
+        ? { status: 201, body: { weighing, line: { id: 'line-1' } } }
+        : { status: 201, body: weighing }
+    })
+    const at = server()
+    const { queue } = tab({ ...at, apis: { ...at.apis, ...apis } as never })
+    queue.setUser(anna.id)
+    // Sent without an answer, so the server must be told that one is changed and the other deleted.
+    async function afterALostAnswer(entry: NewQueuedWeighing, change: () => Promise<unknown>) {
+      answers = false
+      await queue.add(entry)
+      await quiet()
+      at.logIn(null)
+      await change()
+      await quiet()
+      at.logIn(anna)
+      answers = true
+      await queue.sendNow()
+      await quiet()
+    }
+    const first = () => queue.state().entries[0]
+    await afterALostAnswer(weighing(100, { orderLineId: 'line-1' }), () =>
+      queue.change(first().key, { ...first(), grossGrams: 150 }),
+    )
+    await afterALostAnswer(weighing(200), () => queue.remove(first().key))
+
+    expect(new Set(sent.map(({ method, path }) => `${method} ${path}`))).toEqual(
+      new Set([
+        'POST /api/v1/todays-harvest/lines/line-1/weighings',
+        'POST /api/v1/weighings',
+        'PUT /api/v1/weighings/saved-1',
+        'DELETE /api/v1/weighings/saved-1',
+      ]),
+    )
+    expect(new Set(sent.map((each) => each.registeredBy))).toEqual(new Set([anna.id]))
+  })
+
+  it('a user switch in the middle of sending stops the queue, and the rest is sent once by the right user', async () => {
+    const at = server()
+    at.connect(false)
+    const { queue, entries } = await loggedIn(at)
+    for (const grams of [100, 200, 300]) await queue.add(weighing(grams))
+    await quiet()
+    at.connect(true)
+    // Another user logs in in another tab, after the queue has asked who is logged in.
+    const save = at.apis.register.getMockImplementation()!
+    at.apis.register.mockImplementationOnce(async (input, by) => {
+      const answer = await save(input, by)
+      at.logIn(other)
+      return answer
+    })
+
+    await queue.sendNow()
+    await quiet()
+
+    expect(at.weights()).toEqual([100])
+    expect(queue.state().halted).toBe('session-ended')
+    expect(entries()).toEqual([
+      [200, 'waiting'],
+      [300, 'waiting'],
+    ])
+    expect(queue.state().entries.map((each) => each.serverErrors)).toEqual([0, 0])
+
+    at.logIn(anna)
+    queue.setUser(null)
+    queue.setUser(anna.id)
+    await quiet()
+    expect(at.weights()).toEqual([100, 200, 300])
+    expect(entries()).toEqual([])
+  })
+
+  it('412 never counts as a server error, however many times it is answered', async () => {
+    const at = server()
+    const { queue, entries } = await loggedIn(at)
+    at.trouble.push(...Array<number>(MAX_SERVER_ERRORS + 1).fill(412))
+    await queue.add(weighing(500))
+    for (let i = 0; i < MAX_SERVER_ERRORS; i++) {
+      await queue.sendNow()
+      await quiet()
+    }
+
+    expect(entries()).toEqual([[500, 'waiting']])
+    expect(queue.state().entries[0].serverErrors).toBe(0)
+    await queue.sendNow()
+    await quiet()
+    await queue.sendNow()
+    await quiet()
+    expect(at.weights()).toEqual([500])
   })
 })
 

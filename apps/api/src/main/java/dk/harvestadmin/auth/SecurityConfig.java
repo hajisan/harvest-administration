@@ -21,6 +21,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
 import org.springframework.security.web.authentication.logout.CookieClearingLogoutHandler;
@@ -56,6 +57,8 @@ import org.springframework.security.web.session.SessionInformationExpiredStrateg
  *   <li>Every login is recorded in a session registry, so an administrator can end a user's
  *       sessions (deactivation, role change, password reset). An ended session is logged out on
  *       its next request.
+ *   <li>What the offline queue sends says who made it, and is refused when another user is logged in
+ *       (see {@link RegisteredByFilter}).
  *   <li>Roles are checked twice: by URL here, and with {@code @PreAuthorize} on the service
  *       methods, so a new endpoint that forgets the URL rule is still protected.
  * </ul>
@@ -108,6 +111,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .addFilter(endedSessionFilter(sessionRegistry, logoutHandler))
+                // After the checks of login, CSRF and URL, so those answer first.
+                .addFilterAfter(new RegisteredByFilter(), AuthorizationFilter.class)
                 // The API never redirects after login, so rejected requests need not be remembered
                 // (remembering them would create a session for anonymous callers).
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))

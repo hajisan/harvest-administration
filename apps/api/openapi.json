@@ -5535,6 +5535,14 @@
         "description" : "The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order. Sent again with the same idempotencyKey, the weighing made on the line with it is answered with 200, also if the line has been closed since, and nothing is saved.",
         "operationId" : "weighLine",
         "parameters" : [ {
+          "description" : "The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared.",
+          "in" : "header",
+          "name" : "X-Registered-By",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
           "in" : "path",
           "name" : "lineId",
           "required" : true,
@@ -5609,6 +5617,9 @@
               }
             },
             "description" : "The line is not harvested, is closed, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one."
+          },
+          "412" : {
+            "description" : "Another user than the one in X-Registered-By is logged in. Nothing is saved."
           },
           "422" : {
             "content" : {
@@ -6273,6 +6284,15 @@
       "post" : {
         "description" : "The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING. Sent again with the same idempotencyKey, the weighing registered with it is answered with 200, as it was saved, and nothing is saved.",
         "operationId" : "register",
+        "parameters" : [ {
+          "description" : "The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared.",
+          "in" : "header",
+          "name" : "X-Registered-By",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -6340,6 +6360,9 @@
             },
             "description" : "The crop or the customer is archived, or the key belongs to a weighing on an order line."
           },
+          "412" : {
+            "description" : "Another user than the one in X-Registered-By is logged in. Nothing is saved."
+          },
           "422" : {
             "content" : {
               "application/json" : {
@@ -6389,6 +6412,14 @@
         "description" : "It no longer counts in any total, but is kept as deleted with who and when, and can be restored.",
         "operationId" : "deleteWeighing",
         "parameters" : [ {
+          "description" : "The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared.",
+          "in" : "header",
+          "name" : "X-Registered-By",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
           "in" : "path",
           "name" : "id",
           "required" : true,
@@ -6426,6 +6457,9 @@
               }
             },
             "description" : "The weighing is already deleted."
+          },
+          "412" : {
+            "description" : "Another user than the one in X-Registered-By is logged in. Nothing is saved."
           }
         },
         "summary" : "Delete a weighing",
@@ -6435,6 +6469,14 @@
         "description" : "The values before are kept in the weighing's history with who changed them and when. The day cannot be changed. Keeping the container keeps the tare it was weighed with. A new crop or customer gets the price valid on the weighing's day, else the weighing keeps its price.",
         "operationId" : "correct",
         "parameters" : [ {
+          "description" : "The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared.",
+          "in" : "header",
+          "name" : "X-Registered-By",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
           "in" : "path",
           "name" : "id",
           "required" : true,
@@ -6499,6 +6541,9 @@
               }
             },
             "description" : "The weighing is deleted, a new crop or customer is archived, or the crop or customer of a weighing on an order line or from the spreadsheet would change."
+          },
+          "412" : {
+            "description" : "Another user than the one in X-Registered-By is logged in. Nothing is saved."
           }
         },
         "summary" : "Correct a weighing",

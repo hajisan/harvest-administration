@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import {
   attempt,
   attemptSave,
+  madeBy,
   SAVE_TIMEOUT_MS,
   type ApiResult,
   type CommonFailure,
@@ -61,16 +62,17 @@ export function createTodaysHarvestApi(client: Client<paths>) {
     /**
      * Weighs on a harvested line. The crop, the customer and the day are the line's. Sent again
      * with the same key after a lost answer, the server answers the weighing it saved the first
-     * time (US-OF-01 AC2).
+     * time (US-OF-01 AC2). `registeredBy` is who made it.
      */
     weighLine: (
       lineId: string,
       weighing: LineWeighingInput,
+      registeredBy?: string,
     ): Promise<SaveResult<LineWeighed, LineFailure>> =>
       attemptSave(
         () =>
           client.POST('/api/v1/todays-harvest/lines/{lineId}/weighings', {
-            params: { path: { lineId } },
+            params: { path: { lineId }, ...madeBy(registeredBy) },
             body: weighing,
             signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
           }),

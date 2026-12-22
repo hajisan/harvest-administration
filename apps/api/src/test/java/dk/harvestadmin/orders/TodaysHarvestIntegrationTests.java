@@ -743,6 +743,82 @@ class TodaysHarvestIntegrationTests {
         }
     }
 
+    /** US-OF-02: what the offline queue sends says who made it, and another user's session cannot save it. */
+    @Nested
+    class SentForAnotherUser {
+
+        private String line;
+        private String lineWeighing;
+        private String direct;
+        private String correction;
+        private String saved;
+
+        @BeforeEach
+        void aLineAndASavedWeighing() throws Exception {
+            line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            lineWeighing = weighingBody(1, crate, 2_000);
+            direct = "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"cropId\":\"" + spinach
+                    + "\",\"customerId\":\"" + restaurantA + "\",\"grossGrams\":500}";
+            correction = "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantA
+                    + "\",\"containerId\":\"" + crate + "\",\"containerCount\":1,\"grossGrams\":2100}";
+            saved = "/api/v1/weighings/"
+                    + weigh(line, 1, crate, 2_000).get("weighing").get("id").asString();
+        }
+
+        @Test
+        void nothingIsSavedCorrectedOrDeletedWhenAnotherUserIsLoggedIn() throws Exception {
+            AppUser first = gardener;
+            BrowserSession second = loggedIn(colleague("Second Gardener", Role.GARDENER));
+            second.setRegisteredBy(first.getId());
+
+            assertThat(second.post(weighings(line), lineWeighing).statusCode()).isEqualTo(412);
+            assertThat(second.post("/api/v1/weighings", direct).statusCode()).isEqualTo(412);
+            assertThat(second.put(saved, correction).statusCode()).isEqualTo(412);
+            assertThat(second.delete(saved).statusCode()).isEqualTo(412);
+
+            assertThat(weighingsInDatabase()).isEqualTo(1);
+            assertThat(json.readTree(gardenerBrowser.get(saved + "/history").body()))
+                    .hasSize(1);
+        }
+
+        @Test
+        void theUserItWasMadeByAndARequestWithoutTheHeaderAreServedAsBefore() throws Exception {
+            gardenerBrowser.setRegisteredBy(gardener.getId());
+            assertThat(gardenerBrowser.post(weighings(line), lineWeighing).statusCode())
+                    .isEqualTo(201);
+            assertThat(gardenerBrowser.post("/api/v1/weighings", direct).statusCode())
+                    .isEqualTo(201);
+            gardenerBrowser.setRegisteredBy(null);
+            assertThat(gardenerBrowser.put(saved, correction).statusCode()).isEqualTo(200);
+            assertThat(gardenerBrowser.delete(saved).statusCode()).isEqualTo(204);
+        }
+
+        /** The value is compared and nothing else: it gives no access, and the session is the identity. */
+        @Test
+        void theHeaderNeverGivesAccess() throws Exception {
+            BrowserSession nobody = new BrowserSession(port);
+            nobody.get("/api/v1/auth/me");
+            nobody.setRegisteredBy(gardener.getId());
+            assertThat(nobody.post("/api/v1/weighings", direct).statusCode()).isEqualTo(401);
+
+            AppUser kitchen = kitchenOf(restaurantA, "Another kitchen");
+            BrowserSession kitchenBrowser = loggedIn(kitchen);
+            kitchenBrowser.setRegisteredBy(kitchen.getId());
+            assertThat(kitchenBrowser.post("/api/v1/weighings", direct).statusCode())
+                    .isEqualTo(403);
+
+            gardenerBrowser.setRegisteredBy(gardener.getId());
+            assertThat(gardenerBrowser
+                            .postWithCsrfHeader("/api/v1/weighings", direct, null)
+                            .statusCode())
+                    .isEqualTo(403);
+            gardenerBrowser.setRegisteredBy("not-a-user");
+            assertThat(gardenerBrowser.post("/api/v1/weighings", direct).statusCode())
+                    .isEqualTo(412);
+        }
+    }
+
     /** US-AU-04: only gardeners, and only their own organisation. */
     @Nested
     class Access {

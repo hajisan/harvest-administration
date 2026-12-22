@@ -1,8 +1,10 @@
 package dk.harvestadmin.orders;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.auth.RegisteredByFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -99,6 +101,12 @@ class TodaysHarvestController {
     @PostMapping("/lines/{lineId}/weighings")
     @Operation(
             operationId = "weighLine",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = RegisteredByFilter.HEADER,
+                            description = RegisteredByFilter.HEADER_DESCRIPTION,
+                            schema = @Schema(type = "string", format = "uuid")),
             summary = "Register a weighing on a harvested order line",
             description = "The weighing gets the line's crop, customer and day. The tare and the price per kg valid"
                     + " on the day are copied onto it, as for a weighing without an order. Sent again with the same"
@@ -122,6 +130,7 @@ class TodaysHarvestController {
             description = "The line is not harvested, is closed, or was not for that day or the day before when the"
                     + " weighing was made, or the key belongs to a weighing on another line or without one.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "412", description = RegisteredByFilter.REFUSED, content = @Content)
     @ApiResponse(
             responseCode = "422",
             description = "The weighing was made more than 14 days ago.",

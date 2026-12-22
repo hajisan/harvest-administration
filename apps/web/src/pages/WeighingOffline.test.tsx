@@ -386,6 +386,7 @@ describe('weighing without a connection (US-OF-02)', () => {
     expect(at.weighLine).toHaveBeenCalledWith(
       'l1',
       expect.objectContaining({ registeredAt: expect.stringMatching(/Z$/) }),
+      gardener.id,
     )
   })
 
@@ -442,6 +443,7 @@ describe('weighing without a connection (US-OF-02)', () => {
           weighedOn: '2026-12-10',
           registeredAt: '2026-12-10T09:00:00Z',
         }),
+        gardener.id,
       ),
     )
   })
@@ -484,6 +486,7 @@ describe('a rejected weighing (US-OF-02 AC3)', () => {
     await waitFor(() => expect(at.saved.size).toBe(1))
     expect(at.register).toHaveBeenCalledWith(
       expect.objectContaining({ idempotencyKey: 'key-0', cropId: 'spinach' }),
+      gardener.id,
     )
   })
 
@@ -672,6 +675,41 @@ describe('the session and the user (US-OF-02 AC4)', () => {
     expect(at.register).not.toHaveBeenCalled()
     expect(waitingRows()).toHaveLength(0)
     await pill('Forbundet. Alt er sendt.')
+  })
+
+  it('a weighing that never reached the server is sent as well, when another gardener has weighed on its line', async () => {
+    const at = farm([line('l1', 'spinach')])
+    // The first gardener's weighing: 1 crate, 1.000 g net, never sent.
+    await put({
+      owner: { id: colleague.id, name: colleague.name },
+      orderLineId: 'l1',
+      containerId: 'crate',
+      containerCount: 1,
+      tareGramsEach: 900,
+      grossGrams: 1_900,
+    })
+    open(at)
+    await screen.findByText(/^1 vejning fra Other Gardener venter/)
+
+    // The line still asks for one crate, and the second gardener weighs it.
+    await weigh('Spinat', '2000')
+    await within(await screen.findByRole('list', { name: 'Vejet i dag' })).findByText('1.100 g')
+    await waitFor(() => expect(at.saved.size).toBe(1))
+    expect(screen.getByText('Ingen høstede varer venter på vejning.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^Profil/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Log ud' }))
+    await userEvent.type(await screen.findByLabelText('E-mail'), colleague.email)
+    await userEvent.type(screen.getByLabelText('Adgangskode'), 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Log ind' }))
+    await waitFor(() => expect(at.saved.size).toBe(2))
+    await userEvent.click(await screen.findByRole('link', { name: 'Vejning' }))
+
+    await pill('Forbundet. Alt er sendt.')
+    const rows = await screen.findByRole('list', { name: 'Vejet i dag' })
+    expect(rows).toHaveTextContent('1.000 g')
+    expect(rows).toHaveTextContent('1.100 g')
+    expect(screen.queryByRole('list', { name: 'Skal rettes' })).not.toBeInTheDocument()
   })
 
   it('a role taken away stops the queue, and the gardener sees why', async () => {

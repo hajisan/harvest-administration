@@ -45,12 +45,17 @@ export type NewQueuedWeighing = Partial<Pick<QueuedWeighing, 'key'>> &
     'key' | 'registeredAt' | 'attempted' | 'serverErrors' | 'edited' | 'rejection' | 'deleted'
   >
 
+/** A request that must say who made what it sends, so it cannot be left out by mistake. */
+type Made<F extends (...args: never[]) => unknown> = (
+  ...args: Required<Parameters<F>>
+) => ReturnType<F>
+
 export interface QueueApis {
   currentUser(): Promise<CurrentUser | null | 'unreachable'>
-  register: WeighingsApi['register']
-  correct: WeighingsApi['correct']
-  remove: WeighingsApi['remove']
-  weighLine: TodaysHarvestApi['weighLine']
+  register: Made<WeighingsApi['register']>
+  correct: Made<WeighingsApi['correct']>
+  remove: Made<WeighingsApi['remove']>
+  weighLine: Made<TodaysHarvestApi['weighLine']>
 }
 
 interface Options {
@@ -290,15 +295,19 @@ export function createWeighingQueue({
       grossGrams: entry.grossGrams,
     }
     await keepTurn()
-    if (entry.orderLineId) return orNoAnswer(apis.weighLine(entry.orderLineId, scale))
+    if (entry.orderLineId)
+      return orNoAnswer(apis.weighLine(entry.orderLineId, scale, entry.owner.id))
     return orNoAnswer(
       apis
-        .register({
-          ...scale,
-          cropId: entry.cropId,
-          customerId: entry.customerId,
-          weighedOn: entry.weighedOn,
-        })
+        .register(
+          {
+            ...scale,
+            cropId: entry.cropId,
+            customerId: entry.customerId,
+            weighedOn: entry.weighedOn,
+          },
+          entry.owner.id,
+        )
         .then((result) => (result.ok ? { ok: true, value: { weighing: result.value } } : result)),
     )
   }
@@ -322,8 +331,8 @@ export function createWeighingQueue({
       const { weighing } = saved
       await keepTurn()
       const result = latest.deleted
-        ? await orNoAnswer(apis.remove(weighing.id))
-        : await orNoAnswer(apis.correct(weighing.id, valuesOf(latest)))
+        ? await orNoAnswer(apis.remove(weighing.id, latest.owner.id))
+        : await orNoAnswer(apis.correct(weighing.id, valuesOf(latest), latest.owner.id))
       const gone = !result.ok && (result.reason === 'conflict' || result.reason === 'not-found')
       if (latest.deleted && (result.ok || gone)) {
         await store.update(key, () => null)
