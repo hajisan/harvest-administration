@@ -1529,7 +1529,8 @@ button.app-order-cell-btn[aria-pressed='true'] {
   align-items: flex-start;
   gap: var(--space-1);
   min-height: var(--tap-lg);
-  padding: var(--space-2);
+  /* Less room on the right, so the lock fits beside the date on a phone of 390 px. */
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-2);
   border: 1px solid var(--divider);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1548,22 +1549,26 @@ button.app-order-cell-btn[aria-pressed='true'] {
 }
 
 .app-order-day-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
   font-weight: 700;
   font-size: 15px;
 }
 
-.app-order-day-name svg {
+/* The lock of a day that can no longer be ordered stands by the date: the card is too narrow for it
+   by the weekday. On the narrowest phones it wraps under the date rather than leaving the card. */
+.app-order-day-number {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-order-day-number svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
   color: var(--on-surface-muted);
-}
-
-.app-order-day-number {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* On a day card the number stands under the bar, as on the phone board (US-BE-02 AC3). */
