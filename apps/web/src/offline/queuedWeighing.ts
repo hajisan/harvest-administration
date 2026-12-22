@@ -14,6 +14,8 @@ export type Rejection =
   | 'not-found'
   | 'archived'
   | 'line-changed'
+  /** Someone else has weighed the line in full meanwhile (AC12). */
+  | 'line-weighed'
   | 'too-old'
   /** The server failed on it several times. It may work later, so it can be sent again. */
   | 'server-error'
@@ -65,7 +67,9 @@ export interface Settled {
   line?: LineWeighed['line']
 }
 
-export function queuedNetGrams(entry: QueuedWeighing): number {
+export function queuedNetGrams(
+  entry: Pick<QueuedWeighing, 'grossGrams' | 'containerCount' | 'tareGramsEach'>,
+): number {
   return entry.grossGrams - (entry.containerCount ?? 0) * entry.tareGramsEach
 }
 

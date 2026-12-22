@@ -12,7 +12,7 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | Should | Feature freeze or v1.0.0 | 2026-12-28 or 2027-01-08 |
 | Could | v1.0.0 | 2027-01-08 |
 
-Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-HL-05 and US-HL-06 are planned for v1.0.0. The milestone on the issue is the one that counts.
+Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-HL-05, US-HL-06 and US-VE-05 are planned for v1.0.0. The milestone on the issue is the one that counts.
 
 ## Definition of done
 
@@ -54,6 +54,7 @@ Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-H
 | US-VE-02 | [#33](https://github.com/hajisan/harvest-administration/issues/33) | Edit or delete a weighing with history | Weighing | Must | F-VE-05, BR-10 |
 | US-VE-03 | [#34](https://github.com/hajisan/harvest-administration/issues/34) | Resolve weighings without a price | Weighing | Must | BR-05, F-IM-03 |
 | US-VE-04 | [#35](https://github.com/hajisan/harvest-administration/issues/35) | Weigh what was harvested today | Weighing | Must | F-VE-04, F-VE-07 |
+| US-VE-05 | [#169](https://github.com/hajisan/harvest-administration/issues/169) | Admin registers a weighing on any day | Weighing | Should | F-VE-05, BR-10 |
 | US-OV-01 | [#36](https://github.com/hajisan/harvest-administration/issues/36) | Totals per period and customer | Overview | Must | F-OV-01, F-OV-05, BR-07 |
 | US-OV-02 | [#37](https://github.com/hajisan/harvest-administration/issues/37) | Totals per crop with filter and search | Overview | Must | F-OV-02 |
 | US-OV-03 | [#38](https://github.com/hajisan/harvest-administration/issues/38) | Compare harvest plan with harvest record | Overview | Should | F-OV-03 |
@@ -82,7 +83,7 @@ Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-H
 | US-FB-01 | [#143](https://github.com/hajisan/harvest-administration/issues/143) | Report a bug or a wish from the app | Feedback | Should | NFR Supportability |
 | US-ON-01 | [#146](https://github.com/hajisan/harvest-administration/issues/146) | Know what to do first on an empty page | Onboarding | Could | NFR Usability |
 
-Total: 28 Must, 20 Should, 6 Could.
+Total: 28 Must, 21 Should, 6 Could.
 
 ## Stories
 
@@ -509,6 +510,24 @@ so that **I do not have to cross-check lists or forget anything**.
 3. *Given* harvested items not weighed, *when* I leave the weighing view, *then* I see a warning.
 4. Weighed and not weighed are clearly separated by grouping (weighed items move to "Vejet i dag") and by colour, not only by text.
 
+### US-VE-05 Admin registers a weighing on any day
+
+**Area:** Weighing · **Priority:** Should · **Requirements:** F-VE-05, BR-10 · **Depends on:** US-VE-01, US-VE-02
+
+As an **admin**,
+I want to **register a weighing on any day**,
+so that **a weighing that was forgotten, or waited too long on a device, is in the harvest record on the day it was made**.
+
+Today the API accepts a new weighing only for today and yesterday, or up to 14 days back from the device's offline queue (US-OF-02 AC11). A weighing older than 14 days stays on the device under "Skal rettes" and cannot be saved on its own day by anyone. This story solves that: the administrator registers it from the figures shown there.
+
+**Acceptance criteria**
+
+1. *Given* I am `ADMIN`, *when* I register a weighing on an earlier day with crop, customer, container, number and gross weight, *then* it is saved on that day and counts in the overview, the monthly statement and the harvest record for that day.
+2. *Given* a weighing I registered on an earlier day, *when* I open its history, *then* I see who registered it and when, and the day it is for.
+3. *Given* the crop has a valid price on that day, *when* I save, *then* the weighing gets that price. *Given* it has none, *then* it is marked "Mangler pris".
+4. *Given* a day in the future, *when* I save, *then* it is rejected.
+5. *Given* I am `GARDENER` without `ADMIN`, or `KITCHEN`, *when* I try to register a weighing on an earlier day than the gardener's rule allows through the API, *then* the request is rejected.
+
 ### US-OV-01 Totals per period and customer
 
 **Area:** Overview · **Priority:** Must · **Requirements:** F-OV-01, F-OV-05, BR-07 · **Depends on:** US-VE-03
@@ -882,6 +901,7 @@ so that **I do not have to wait for the network**.
 9. *Given* no connection, *when* I weigh several lines one after another, *then* each is shown as "Venter".
 10. *Given* no connection, *then* the app shows that the device is offline and how many registrations are waiting (`SyncStatus` in the design system).
 11. *Given* a registration has waited past two midnights, *when* it is sent within 14 days, *then* it is not rejected because of its date. *Given* it is older than 14 days, *then* it stays on the device under «Skal rettes» with the reason (decided 2026-12-22).
+12. *Given* another gardener has already weighed the order line in full, *when* my waiting weighing on the line is sent, *then* it is not saved, so the harvest does not count twice. I see it under "Skal rettes" with "Linjen er allerede vejet færdig." and what is weighed that day, and I can delete it or save it as a weighing without an order.
 
 ### US-OF-03 Edit the harvest plan offline on a phone
 

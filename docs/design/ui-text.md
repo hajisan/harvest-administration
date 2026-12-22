@@ -32,7 +32,7 @@ Status: skrevet 2026-12-11 ud fra designsystemets styleguide. Reglerne gælder a
 - Der vises ingen bekræftelse efter log ind. Siden, der åbner, viser, at det lykkedes.
 - Fejl uden forbindelse: «Bestillingen er ikke gemt. Der er ingen forbindelse. Det, du har skrevet, står stadig her.» Et nyt forsøg uden forbindelse siger «Stadig ingen forbindelse.».
 - En ny vejning gemmes altid på enheden først (US-OF-02). Uden forbindelse siger bekræftelsen «1.000 g spinat til Restaurant A er gemt, venter», og der vises ingen fejl. Øverst på siden står, hvem der vejer: «Offline. Du vejer som Test Gartner.»
-- Når serveren ikke kunne gemme en vejning, står den under «Skal rettes» med grunden og det, man kan gøre: «Tallene blev afvist. Tjek vægt, beholder og antal.» Er det serveren, der fejler, hedder knappen «Send igen».
+- Når serveren ikke kunne gemme en vejning, står den under «Skal rettes» med grunden og det, man kan gøre: «Tallene blev afvist. Tjek vægt, beholder og antal.» Er det serveren, der fejler, hedder knappen «Send igen». Er linjen allerede vejet færdig, står der, hvad der er vejet i dag: «Vejet i dag: 1.200 g kl. 10.45.» Kan dagens vejninger ikke hentes: «Dagens vejninger kunne ikke hentes, så listen kan være gammel.»
 - Skriv «enheden» om den iPad eller telefon, appen er åben på: «1 vejning er gemt på enheden og sendes, når du er logget ind.»
 - Feltfejl siger, hvad der skal skrives: «Skriv prisen pr. stk.», «Den nye adgangskode skal have mindst 8 tegn.»
 - Tomme sider siger, hvad der mangler, og hvad man kan gøre: «Ingen plan for uge 51 endnu». Skriv kun det, der er afklaret med gården.

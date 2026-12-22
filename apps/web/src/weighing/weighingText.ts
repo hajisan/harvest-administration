@@ -3,7 +3,11 @@ import { fractionLabel } from '../containers/fractions'
 import type { Crop } from '../crops/cropsApi'
 import { cropInSentence } from '../crops/cropText'
 import { containerInText } from '../harvestplans/planText'
-import type { LineFailure, ToWeighLine } from '../todaysharvest/todaysHarvestApi'
+import type {
+  LineFailure,
+  LineWeighingFailure,
+  ToWeighLine,
+} from '../todaysharvest/todaysHarvestApi'
 import type { WeighingsFailure } from './weighingsApi'
 
 /** A weight on the scale: at most 100.000 g, the API's limit, so six digits. */
@@ -126,16 +130,19 @@ export function lineInSentence(crop: Crop | undefined, customer: string): string
   return `Linjen med ${crop ? cropInSentence(crop) : 'afgrøden'} til ${customer}`
 }
 
-const lineFailureReason: Record<Exclude<LineFailure, 'session-ended'>, string> = {
+const lineFailureReason: Record<Exclude<LineWeighingFailure, 'session-ended'>, string> = {
   unavailable: 'Der er ingen forbindelse. Det, du har skrevet, står stadig her.',
   'not-found': 'Køkkenet har annulleret bestillingen, så den er fjernet fra listen.',
   'line-changed': 'Linjen er ændret i mellemtiden, så listen er hentet igen.',
+  'line-weighed': 'Linjen er allerede vejet færdig, så listen er hentet igen.',
   forbidden: 'Kun gartnere kan veje.',
   invalid: 'Tjek vægt, beholder og antal.',
 }
 
 /** A weighing on a line that was not saved: "Vejningen er ikke gemt. ..." */
-export function lineWeighingFailureText(reason: Exclude<LineFailure, 'session-ended'>): string {
+export function lineWeighingFailureText(
+  reason: Exclude<LineWeighingFailure, 'session-ended'>,
+): string {
   return `Vejningen er ikke gemt. ${lineFailureReason[reason]}`
 }
 

@@ -1,8 +1,10 @@
 package dk.harvestadmin.weighing;
 
 import dk.harvestadmin.auth.AuthenticatedUser;
+import dk.harvestadmin.auth.RegisteredByFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -62,6 +64,12 @@ class WeighingController {
 
     @PostMapping
     @Operation(
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = RegisteredByFilter.HEADER,
+                            description = RegisteredByFilter.HEADER_DESCRIPTION,
+                            schema = @Schema(type = "string", format = "uuid")),
             summary = "Register a weighing",
             description = "The net weight is the gross weight minus the containers' tare and must be above 0 g. The"
                     + " tare and the price per kg valid on the day are copied onto the weighing. Without a valid price"
@@ -83,6 +91,7 @@ class WeighingController {
             responseCode = "409",
             description = "The crop or the customer is archived, or the key belongs to a weighing on an order line.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "412", description = RegisteredByFilter.REFUSED, content = @Content)
     @ApiResponse(
             responseCode = "422",
             description = "The weighing was made more than 14 days ago.",
@@ -156,6 +165,12 @@ class WeighingController {
 
     @PutMapping("/{id}")
     @Operation(
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = RegisteredByFilter.HEADER,
+                            description = RegisteredByFilter.HEADER_DESCRIPTION,
+                            schema = @Schema(type = "string", format = "uuid")),
             summary = "Correct a weighing",
             description = "The values before are kept in the weighing's history with who changed them and when. The"
                     + " day cannot be changed. Keeping the container keeps the tare it was weighed with. A new crop"
@@ -175,6 +190,7 @@ class WeighingController {
             description = "The weighing is deleted, a new crop or customer is archived, or the crop or customer of a"
                     + " weighing on an order line or from the spreadsheet would change.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "412", description = RegisteredByFilter.REFUSED, content = @Content)
     WeighingResponse correct(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID id,
@@ -185,6 +201,12 @@ class WeighingController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = RegisteredByFilter.HEADER,
+                            description = RegisteredByFilter.HEADER_DESCRIPTION,
+                            schema = @Schema(type = "string", format = "uuid")),
             summary = "Delete a weighing",
             description = "It no longer counts in any total, but is kept as deleted with who and when, and can be"
                     + " restored.")
@@ -198,6 +220,7 @@ class WeighingController {
             responseCode = "409",
             description = "The weighing is already deleted.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "412", description = RegisteredByFilter.REFUSED, content = @Content)
     void deleteWeighing(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
         service.delete(user, id);
     }

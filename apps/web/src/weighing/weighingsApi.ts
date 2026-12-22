@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import {
   attempt,
   attemptSave,
+  madeBy,
   SAVE_TIMEOUT_MS,
   type ApiResult,
   type CommonFailure,
@@ -50,12 +51,16 @@ export function createWeighingsApi(client: Client<paths>) {
 
     /**
      * Registers a weighing. Sent again with the same key after a lost answer, the server answers
-     * the weighing it saved the first time (US-OF-01 AC2).
+     * the weighing it saved the first time (US-OF-01 AC2). `registeredBy` is who made it.
      */
-    register: (weighing: WeighingInput): Promise<SaveResult<Weighing, WeighingsFailure>> =>
+    register: (
+      weighing: WeighingInput,
+      registeredBy?: string,
+    ): Promise<SaveResult<Weighing, WeighingsFailure>> =>
       attemptSave(
         () =>
           client.POST('/api/v1/weighings', {
+            params: madeBy(registeredBy),
             body: weighing,
             signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
           }),
@@ -89,11 +94,12 @@ export function createWeighingsApi(client: Client<paths>) {
     correct: (
       id: string,
       correction: WeighingCorrection,
+      registeredBy?: string,
     ): Promise<SaveResult<Weighing, ChangeFailure>> =>
       attemptSave(
         () =>
           client.PUT('/api/v1/weighings/{id}', {
-            params: { path: { id } },
+            params: { path: { id }, ...madeBy(registeredBy) },
             body: correction,
             signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
           }),
@@ -101,11 +107,11 @@ export function createWeighingsApi(client: Client<paths>) {
       ),
 
     /** Deletes a weighing, so it no longer counts. It is kept and can be restored (AC2). */
-    remove: (id: string): Promise<SaveResult<null, ChangeFailure>> =>
+    remove: (id: string, registeredBy?: string): Promise<SaveResult<null, ChangeFailure>> =>
       attemptSave(async () => {
         // A 204 has no body, which `attempt` would otherwise read as a failure.
         const { response } = await client.DELETE('/api/v1/weighings/{id}', {
-          params: { path: { id } },
+          params: { path: { id }, ...madeBy(registeredBy) },
         })
         return { data: response.ok ? null : undefined, response }
       }, 'conflict'),

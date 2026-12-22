@@ -5,10 +5,13 @@ import {
   loggedOutText,
   notSentText,
   notSentTitle,
-  ofOthersText,
+  ofOthersLine,
+  ofOthersSentWhen,
+  ofOthersTitle,
   rejectionText,
   syncLabel,
   syncText,
+  weighedTodayText,
 } from './queuedText'
 
 function entry(values: Partial<QueuedWeighing>): QueuedWeighing {
@@ -52,6 +55,7 @@ describe('AC3: a rejected weighing says why (US-OF-02)', () => {
     'not-found',
     'archived',
     'line-changed',
+    'line-weighed',
     'too-old',
     'server-error',
     'change-refused',
@@ -69,11 +73,28 @@ describe('AC3: a rejected weighing says why (US-OF-02)', () => {
     expect(rejectionText(entry({ rejection }))).toMatch(/^Afgrøden, kunden/)
   })
 
+  it('AC12: shows what is weighed today, the time, and whether the list may be old', () => {
+    const weighings = [
+      { netGrams: 1_200, registeredAt: '2026-12-11T09:45:00Z' },
+      { netGrams: 800, registeredAt: '2026-12-11T09:30:00Z' },
+    ]
+    expect(weighedTodayText(weighings, false)).toBe(
+      'Vejet i dag: 1.200 g kl. 10.45, 800 g kl. 10.30.',
+    )
+    expect(weighedTodayText(weighings.slice(0, 1), true)).toBe(
+      'Vejet i dag: 1.200 g kl. 10.45. Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+    )
+    expect(weighedTodayText([], true)).toBe(
+      'Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+    )
+    expect(weighedTodayText([], false)).toBeNull()
+  })
+
   it('offers to save it without the order only when the order is the reason', () => {
     const can = reasons.filter((rejection) =>
       canWeighWithoutOrder(entry({ rejection, orderLineId: 'l1' })),
     )
-    expect(can).toEqual(['not-found', 'line-changed'])
+    expect(can).toEqual(['not-found', 'line-changed', 'line-weighed'])
     expect(canWeighWithoutOrder(entry({ rejection: 'not-found' }))).toBe(false)
   })
 })
@@ -94,11 +115,29 @@ describe('one weighing and several (US-OF-02)', () => {
   })
 
   it('from another user of the device', () => {
-    expect(ofOthersText('Test Gartner', 1)).toBe(
+    const text = (count: number) =>
+      `${ofOthersTitle('Test Gartner', count)}. ${ofOthersSentWhen('Test Gartner', count)}`
+    expect(text(1)).toBe(
       '1 vejning fra Test Gartner venter på enheden. Den sendes, når Test Gartner logger ind her.',
     )
-    expect(ofOthersText('Test Gartner', 2)).toBe(
+    expect(text(2)).toBe(
       '2 vejninger fra Test Gartner venter på enheden. De sendes, når Test Gartner logger ind her.',
+    )
+  })
+
+  it('from another user, what each weighing is, with the date when it is not from today', () => {
+    const waiting = {
+      grossGrams: 1_900,
+      containerCount: 1,
+      tareGramsEach: 900,
+      weighedOn: '2026-12-11',
+      registeredAt: '2026-12-11T09:41:00Z',
+    }
+    expect(ofOthersLine('Spinat', 'Restaurant A', waiting, '2026-12-11')).toBe(
+      'Spinat til Restaurant A, 1.000 g, kl. 10.41',
+    )
+    expect(ofOthersLine('Spinat', 'Restaurant A', waiting, '2026-12-13')).toBe(
+      'Spinat til Restaurant A, 1.000 g, fre. 11. dec. kl. 10.41',
     )
   })
 })

@@ -22,6 +22,7 @@ public class BrowserSession {
     private final HttpClient client = HttpClient.newHttpClient();
     private final Map<String, String> cookies = new LinkedHashMap<>();
     private final int port;
+    private String registeredBy;
 
     public BrowserSession(int port) {
         this.port = port;
@@ -81,6 +82,11 @@ public class BrowserSession {
         return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
     }
 
+    /** Who the next requests are sent for, as the offline queue says it, or {@code null} for no header. */
+    public void setRegisteredBy(Object userId) {
+        registeredBy = userId == null ? null : userId.toString();
+    }
+
     public String cookie(String name) {
         return cookies.get(name);
     }
@@ -95,6 +101,9 @@ public class BrowserSession {
             builder.header("Cookie", cookies.entrySet().stream()
                     .map(cookie -> cookie.getKey() + "=" + cookie.getValue())
                     .collect(Collectors.joining("; ")));
+        }
+        if (registeredBy != null) {
+            builder.header("X-Registered-By", registeredBy);
         }
         return builder;
     }

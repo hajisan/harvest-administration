@@ -1,5 +1,8 @@
-import type { QueuedWeighing } from '../offline/queuedWeighing'
+import { queuedNetGrams, type QueuedWeighing } from '../offline/queuedWeighing'
 import type { Halted } from '../offline/weighingQueue'
+import { dayInSentence, timeLabel } from '../weeks/dateText'
+import type { Weighing } from './weighingsApi'
+import { gramsLabel } from './weighingText'
 
 /** "1 vejning", "2 vejninger". */
 function weighings(count: number): string {
@@ -19,6 +22,8 @@ export function rejectionText(entry: QueuedWeighing): string {
       return 'Afgrøden eller kunden er arkiveret. Vælg en anden.'
     case 'line-changed':
       return 'Linjen er afsluttet eller ikke længere høstet.'
+    case 'line-weighed':
+      return 'Linjen er allerede vejet færdig.'
     case 'too-old':
       return 'Den er over 14 dage gammel og kan ikke sendes.'
     case 'change-refused':
@@ -30,11 +35,31 @@ export function rejectionText(entry: QueuedWeighing): string {
   }
 }
 
+/**
+ * What is weighed today of the same crop for the same customer, so the gardener can see whether a
+ * weighing on a line that is already weighed is the same harvest (AC12). Null when there is nothing.
+ */
+export function weighedTodayText(
+  weighings: readonly Pick<Weighing, 'netGrams' | 'registeredAt'>[],
+  mayBeOld: boolean,
+): string | null {
+  const list = weighings
+    .map((each) => `${gramsLabel(each.netGrams)} kl. ${timeLabel(each.registeredAt)}`)
+    .join(', ')
+  const texts = [
+    list && `Vejet i dag: ${list}.`,
+    mayBeOld && 'Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+  ].filter(Boolean)
+  return texts.length > 0 ? texts.join(' ') : null
+}
+
 /** «Rejected because of the line» can be solved by saving the weighing without the order. */
 export function canWeighWithoutOrder(entry: QueuedWeighing): boolean {
   return (
     entry.orderLineId !== undefined &&
-    (entry.rejection === 'not-found' || entry.rejection === 'line-changed')
+    (entry.rejection === 'not-found' ||
+      entry.rejection === 'line-changed' ||
+      entry.rejection === 'line-weighed')
   )
 }
 
@@ -71,10 +96,25 @@ export function notSentText(count: number): string {
   return `${count === 1 ? 'Den' : 'De'} bliver på enheden, til du logger ind her igen.`
 }
 
-/** «2 vejninger fra Test Gartner venter på enheden. ...», shown to another user of the device. */
-export function ofOthersText(name: string, count: number): string {
-  const they = count === 1 ? 'Den' : 'De'
-  return `${weighings(count)} fra ${name} venter på enheden. ${they} sendes, når ${name} logger ind her.`
+/** «2 vejninger fra Test Gartner venter på enheden», shown to another user of the device. */
+export function ofOthersTitle(name: string, count: number): string {
+  return `${weighings(count)} fra ${name} venter på enheden`
+}
+
+/** «De sendes, når Test Gartner logger ind her.» */
+export function ofOthersSentWhen(name: string, count: number): string {
+  return `${count === 1 ? 'Den' : 'De'} sendes, når ${name} logger ind her.`
+}
+
+/** «Spinat til Restaurant A, 1.000 g, kl. 10.41», with the date when it is not from today. */
+export function ofOthersLine(
+  crop: string,
+  customer: string,
+  entry: Parameters<typeof queuedNetGrams>[0] & Pick<QueuedWeighing, 'weighedOn' | 'registeredAt'>,
+  today: string,
+): string {
+  const day = entry.weighedOn === today ? '' : `${dayInSentence(entry.weighedOn)} `
+  return `${crop} til ${customer}, ${gramsLabel(queuedNetGrams(entry))}, ${day}kl. ${timeLabel(entry.registeredAt)}`
 }
 
 /** Why nothing is sent although there is a connection. */

@@ -2015,6 +2015,10 @@ button.hv-row.app-check-row {
   flex: 1;
 }
 
+.app-banner-line {
+  display: block;
+}
+
 .app-banner-action {
   min-height: 40px;
   background: var(--surface);

@@ -5724,7 +5724,10 @@ export interface operations {
     weighLine: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
             path: {
                 lineId: string;
             };
@@ -5786,7 +5789,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The line is not harvested, is closed, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one. */
+            /** @description The line is not harvested, is closed, is weighed in full, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5794,6 +5797,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
+            };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The weighing was made more than 14 days ago. */
             422: {
@@ -6435,7 +6445,10 @@ export interface operations {
     register: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -6504,6 +6517,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The weighing was made more than 14 days ago. */
             422: {
                 headers: {
@@ -6552,7 +6572,10 @@ export interface operations {
     correct: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
             path: {
                 id: string;
             };
@@ -6614,12 +6637,22 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     deleteWeighing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
             path: {
                 id: string;
             };
@@ -6665,6 +6698,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
+            };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

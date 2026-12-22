@@ -1,13 +1,4 @@
-import {
-  CircleCheck,
-  CircleX,
-  Clock,
-  Flower2,
-  Scale,
-  Tag,
-  TriangleAlert,
-  WifiOff,
-} from 'lucide-react'
+import { CircleCheck, CircleX, Flower2, Scale, Tag, TriangleAlert, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker } from 'react-router'
 import type { ApiResult, CommonFailure } from '../api/attempt'
@@ -40,7 +31,7 @@ import { useShellNotice } from '../shell/shellNotice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
   todaysHarvestApi as defaultTodaysHarvestApi,
-  type LineFailure,
+  type LineWeighingFailure,
   type ToWeighLine,
   type TodaysHarvestApi,
 } from '../todaysharvest/todaysHarvestApi'
@@ -78,9 +69,11 @@ import { asWeighing, newestFirst, withQueued } from '../weighing/queuedWeighings
 import {
   canWeighWithoutOrder,
   notStoredText,
-  ofOthersText,
+  ofOthersLine,
   rejectionText,
+  weighedTodayText,
 } from '../weighing/queuedText'
+import { OthersWaitingBanner } from '../weighing/OthersWaitingBanner'
 import { WeighedRow } from '../weighing/WeighedRow'
 import { WeighingTime } from '../weighing/WeighingTime'
 import { useToast } from '../ui/toastContext'
@@ -372,6 +365,30 @@ export function WeighingPage({
     userId,
   ])
 
+  // A line that was already weighed in full: the weighing that filled it may be from another device,
+  // so the day is read again before the gardener is shown what is weighed (AC12).
+  const alreadyWeighed = onDevice.rejected
+    .filter((entry) => entry.rejection === 'line-weighed' && entry.weighedOn === day)
+    .map((entry) => entry.key)
+    .join(' ')
+  const [dayRead, setDayRead] = useState<{ of: string; ok: boolean } | null>(null)
+  useEffect(() => {
+    if (!alreadyWeighed) return
+    let cancelled = false
+    void Promise.all([
+      readFresh(() => api.onDay(day)),
+      readFresh(() => harvestApi.toWeigh(day)),
+    ]).then(([weighings, lines]) => {
+      if (cancelled) return
+      if (weighings.ok) setWeighed(weighings.value)
+      if (lines.ok) setToWeigh(lines.value)
+      setDayRead({ of: alreadyWeighed, ok: weighings.ok })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [alreadyWeighed, api, harvestApi, day, readFresh, connected])
+
   // Kept as it is shown, so the list opens the same without a connection. The server's lists only:
   // what waits is in the queue.
   useEffect(() => {
@@ -651,16 +668,19 @@ export function WeighingPage({
    * A failed request about a line. A cancelled or changed line is read again and the message stands
    * over the list, because the line may have gone. Other failures stay with the line.
    */
-  function lineFailure(
-    reason: LineFailure,
-    text: (reason: Exclude<LineFailure, 'session-ended'>) => string,
+  function lineFailure<F extends LineWeighingFailure>(
+    reason: F | 'session-ended',
+    text: (reason: Exclude<F, 'session-ended'>) => string,
   ): SaveFailure | null {
     if (reason === 'session-ended') {
       sessionEnded('session-ended')
       return null
     }
-    const failure = { text: text(reason), offline: reason === 'unavailable' }
-    if (reason === 'not-found' || reason === 'line-changed') {
+    const failure = {
+      text: text(reason as Exclude<F, 'session-ended'>),
+      offline: reason === 'unavailable',
+    }
+    if (reason === 'not-found' || reason === 'line-changed' || reason === 'line-weighed') {
       report(failure)
       setChosen(null)
       void reloadLines()
@@ -1019,11 +1039,32 @@ export function WeighingPage({
     )
   }
 
+  /** Another gardener's weighings in words, or null if one is of a crop or customer not known here. */
+  function linesOf(entries: readonly QueuedWeighing[]): string[] | null {
+    const lines = entries.flatMap((entry) => {
+      const crop = cropOf(entry.cropId)
+      const customer = customers.get(entry.customerId)
+      return crop && customer ? [ofOthersLine(crop.name, customer.name, entry, day)] : []
+    })
+    return lines.length === entries.length ? lines : null
+  }
+
+  /** Why it was rejected, and for a line already weighed also what is weighed today. */
+  function problemOf(entry: QueuedWeighing): string {
+    const reason = rejectionText(entry)
+    if (entry.rejection !== 'line-weighed' || entry.weighedOn !== day) return reason
+    if (dayRead?.of !== alreadyWeighed) return `${reason} Henter dagens vejninger …`
+    const same = (weighed ?? []).filter(
+      (each) => each.cropId === entry.cropId && each.customerId === entry.customerId,
+    )
+    return [reason, weighedTodayText(same, !dayRead.ok)].filter(Boolean).join(' ')
+  }
+
   /** What is different when a weighing on the device is opened. */
   function waitingFor(entry: QueuedWeighing): Waiting {
     if (!entry.rejection) return {}
     return {
-      problem: rejectionText(entry),
+      problem: problemOf(entry),
       saveText: entry.rejection === 'server-error' ? 'Send igen' : undefined,
       onWithoutOrder: canWeighWithoutOrder(entry)
         ? () => void changeQueued(() => queue.weighWithoutOrder(entry.key))
@@ -1064,10 +1105,13 @@ export function WeighingPage({
             <b>Offline.</b> Du vejer som {owner.name}.
           </Banner>
         )}
-        {ofOtherUsers(ofOthers).map(({ id, name, count }) => (
-          <Banner key={id} tone="warn" icon={Clock}>
-            {ofOthersText(name, count)}
-          </Banner>
+        {ofOtherUsers(ofOthers).map(({ id, name, entries }) => (
+          <OthersWaitingBanner
+            key={id}
+            name={name}
+            count={entries.length}
+            lines={linesOf(entries)}
+          />
         ))}
         {ready && !fromDevice && unweighedLoadFailed && (
           <FailureBanner offline={unweighedLoadFailed === 'unavailable'}>
@@ -1407,12 +1451,14 @@ function directKey({ cropId, customerId }: DirectLine): string {
   return `direct:${cropId}:${customerId}`
 }
 
-/** The other users with weighings on the device, and how many each has. */
+/** The other users with weighings on the device, and the weighings of each, the newest first. */
 function ofOtherUsers(entries: readonly QueuedWeighing[]) {
-  const users = new Map<string, { id: string; name: string; count: number }>()
-  entries.forEach(({ owner }) => {
-    const count = (users.get(owner.id)?.count ?? 0) + 1
-    users.set(owner.id, { ...owner, count })
+  const users = new Map<string, { id: string; name: string; entries: QueuedWeighing[] }>()
+  entries.forEach((entry) => {
+    // A deleted one only waits to be deleted on the server too.
+    if (entry.deleted) return
+    const newer = users.get(entry.owner.id)?.entries ?? []
+    users.set(entry.owner.id, { ...entry.owner, entries: [entry, ...newer] })
   })
   return [...users.values()]
 }

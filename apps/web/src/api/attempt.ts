@@ -1,6 +1,7 @@
 /**
  * Why a request failed, for every endpoint. `session-ended` means the API answered 401: the session
- * timed out or an administrator ended it, so the user must log in again. A 409 means something
+ * timed out or an administrator ended it, so the user must log in again. It also means 412: another
+ * user has logged in than the one who made what is sent (US-OF-02). A 409 means something
  * different per request, so each caller names it.
  */
 export type CommonFailure = 'invalid' | 'not-found' | 'forbidden' | 'session-ended' | 'unavailable'
@@ -8,7 +9,7 @@ export type CommonFailure = 'invalid' | 'not-found' | 'forbidden' | 'session-end
 export type ApiResult<T, F extends string> = { ok: true; value: T } | { ok: false; reason: F }
 
 function commonFailure(status: number): CommonFailure {
-  if (status === 401) return 'session-ended'
+  if (status === 401 || status === 412) return 'session-ended'
   if (status === 403) return 'forbidden'
   if (status === 404) return 'not-found'
   if (status === 400) return 'invalid'
@@ -48,6 +49,14 @@ export async function attempt<T, C extends string = never>(
  */
 export type SaveResult<T, F extends string> =
   { ok: true; value: T } | { ok: false; reason: F; status?: number }
+
+/**
+ * Says who made what is sent, so the server refuses it if another user is logged in by then (412).
+ * It is only compared: the session decides who it is saved for.
+ */
+export function madeBy(userId: string | undefined) {
+  return userId ? { header: { 'X-Registered-By': userId } } : {}
+}
 
 /** As `attempt`, for a save the offline queue may send again. */
 export async function attemptSave<T, C extends string = never>(

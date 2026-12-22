@@ -109,6 +109,9 @@ function farm(lines: ToWeighLine[] = []) {
     const failure = refused()
     if (failure) return failure
     const ordered = lines.find((each) => each.id === id)!
+    if (ordered.state === 'WEIGHED' && !saved.has(input.idempotencyKey)) {
+      return { ok: false as const, reason: 'line-weighed' as const, status: 409 }
+    }
     const weighing = save(
       { ...input, cropId: ordered.cropId, customerId: ordered.customerId },
       true,
@@ -386,6 +389,7 @@ describe('weighing without a connection (US-OF-02)', () => {
     expect(at.weighLine).toHaveBeenCalledWith(
       'l1',
       expect.objectContaining({ registeredAt: expect.stringMatching(/Z$/) }),
+      gardener.id,
     )
   })
 
@@ -442,6 +446,7 @@ describe('weighing without a connection (US-OF-02)', () => {
           weighedOn: '2026-12-10',
           registeredAt: '2026-12-10T09:00:00Z',
         }),
+        gardener.id,
       ),
     )
   })
@@ -484,6 +489,7 @@ describe('a rejected weighing (US-OF-02 AC3)', () => {
     await waitFor(() => expect(at.saved.size).toBe(1))
     expect(at.register).toHaveBeenCalledWith(
       expect.objectContaining({ idempotencyKey: 'key-0', cropId: 'spinach' }),
+      gardener.id,
     )
   })
 
@@ -519,6 +525,104 @@ describe('a rejected weighing (US-OF-02 AC3)', () => {
 
     await userEvent.click(await pill('Forbundet. 1 ændring venter på at blive sendt.'))
     expect(within(await toCorrect()).getByText(/Tallene blev afvist/)).toBeInTheDocument()
+  })
+})
+
+describe('the line is already weighed in full (US-OF-02 AC12)', () => {
+  const onLine: Partial<QueuedWeighing> = {
+    orderLineId: 'l1',
+    containerId: 'crate',
+    containerCount: 1,
+    tareGramsEach: 900,
+    grossGrams: 1_900,
+  }
+
+  /** Another device weighs the line, at 10.45 with 1.100 g net. This device is not told. */
+  async function weighedOnAnotherDevice(at: ReturnType<typeof farm>) {
+    await at.weighLine('l1', {
+      idempotencyKey: 'other-device',
+      registeredAt: `${TODAY}T09:45:00Z`,
+      containerId: 'crate',
+      containerCount: 1,
+      grossGrams: 2_000,
+    })
+  }
+
+  async function openRejected() {
+    const group = await screen.findByRole('list', { name: 'Skal rettes' })
+    expect(within(group).getByText('Linjen er allerede vejet færdig.')).toBeInTheDocument()
+    await userEvent.click(within(group).getByRole('button', { name: /^Ret spinat/i }))
+  }
+
+  it('on the same device: the first gardener is told when they log in, and nothing is counted twice', async () => {
+    const at = farm([line('l1', 'spinach')])
+    await put({ ...onLine, owner: { id: colleague.id, name: colleague.name } })
+    open(at)
+    await screen.findByText(/^1 vejning fra Other Gardener venter/)
+    await weigh('Spinat', '2000')
+    await waitFor(() => expect(at.saved.size).toBe(1))
+
+    await userEvent.click(screen.getByRole('button', { name: /^Profil/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Log ud' }))
+    await userEvent.type(await screen.findByLabelText('E-mail'), colleague.email)
+    await userEvent.type(screen.getByLabelText('Adgangskode'), 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Log ind' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Vejning' }))
+
+    await openRejected()
+    expect(await screen.findByText(/Vejet i dag: 1\.100 g kl\. \d\d\.\d\d\.$/)).toBeInTheDocument()
+    expect(at.saved.size).toBe(1)
+  })
+
+  it("on two devices: the day's weighings are read again, so the one that is the reason is shown", async () => {
+    const at = farm([line('l1', 'spinach')])
+    open(at)
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+    await at.disconnect()
+    await weigh('Spinat', '1900')
+    at.restoreData()
+    await weighedOnAnotherDevice(at)
+
+    await at.reconnect()
+
+    await openRejected()
+    expect(await screen.findByText(/Vejet i dag: 1\.100 g kl\. 10\.45\.$/)).toBeInTheDocument()
+    expect(weighedToday()).toHaveTextContent('1.100 g')
+    expect(screen.queryByText(/kan være gammel/)).not.toBeInTheDocument()
+  })
+
+  it('says that the list may be old when it cannot be read again', async () => {
+    const at = farm([line('l1', 'spinach')])
+    open(at)
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+    await at.disconnect()
+    await weigh('Spinat', '1900')
+    at.restoreData()
+    await weighedOnAnotherDevice(at)
+    at.apis.weighingsApi.onDay = vi.fn()
+    vi.mocked(at.apis.weighingsApi.onDay).mockResolvedValue({ ok: false, reason: 'unavailable' })
+
+    await at.reconnect()
+
+    await openRejected()
+    expect(
+      await screen.findByText(
+        'Linjen er allerede vejet færdig. Dagens vejninger kunne ikke hentes, så listen kan være gammel.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('is saved as a weighing without an order when it is another harvest', async () => {
+    const at = farm([line('l1', 'spinach')])
+    await weighedOnAnotherDevice(at)
+    await put(onLine)
+    open(at)
+    await openRejected()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Gem som vejning uden bestilling' }))
+
+    await waitFor(() => expect(at.saved.size).toBe(2))
+    expect(at.register).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -656,22 +760,74 @@ describe('the session and the user (US-OF-02 AC4)', () => {
     expect(weight()).toHaveTextContent('77')
   })
 
-  it("another user's weighings are not sent, and Vejning says whose they are", async () => {
+  /** A colleague's weighings, the first at 10.00 and one minute between them. */
+  async function putColleagues(count: number, change: Partial<QueuedWeighing> = {}) {
     await put(
-      { owner: { id: colleague.id, name: colleague.name } },
-      { owner: { id: colleague.id, name: colleague.name } },
+      ...Array.from({ length: count }, (_, i) => ({
+        owner: { id: colleague.id, name: colleague.name },
+        registeredAt: `${TODAY}T09:0${i}:00Z`,
+        grossGrams: (i + 1) * 100,
+        ...change,
+      })),
     )
+  }
+
+  const colleaguesBanner = async () =>
+    (await screen.findByText(/fra Other Gardener venter/)).closest<HTMLElement>('[role=status]')!
+
+  it("another user's weighing is not sent, and Vejning says whose it is and what it is", async () => {
+    await putColleagues(1)
     const at = farm()
     open(at)
 
-    expect(
-      await screen.findByText(
-        '2 vejninger fra Other Gardener venter på enheden. De sendes, når Other Gardener logger ind her.',
+    await waitFor(async () =>
+      expect(await colleaguesBanner()).toHaveTextContent(
+        /^1 vejning fra Other Gardener venter på enheden: Spinat til Restaurant A, 100 g, kl\. 10\.00\. Den sendes, når Other Gardener logger ind her\.$/,
       ),
-    ).toBeInTheDocument()
+    )
     expect(at.register).not.toHaveBeenCalled()
     expect(waitingRows()).toHaveLength(0)
     await pill('Forbundet. Alt er sendt.')
+  })
+
+  it("several of another user's weighings: at most three, the newest first, and how many more", async () => {
+    await putColleagues(5)
+    open(farm())
+
+    const lines = await screen.findAllByText(/^Spinat til Restaurant A, \d+ g, kl\. /)
+    expect(lines.map((each) => each.textContent)).toEqual([
+      'Spinat til Restaurant A, 500 g, kl. 10.04',
+      'Spinat til Restaurant A, 400 g, kl. 10.03',
+      'Spinat til Restaurant A, 300 g, kl. 10.02',
+    ])
+    const banner = await colleaguesBanner()
+    expect(
+      within(banner).getByText('5 vejninger fra Other Gardener venter på enheden.').tagName,
+    ).toBe('B')
+    expect(banner).toHaveTextContent('De sendes, når Other Gardener logger ind her.')
+    expect(within(banner).getByText('og 2 mere')).toBeInTheDocument()
+  })
+
+  it('three of them are all shown, and nothing about more', async () => {
+    await putColleagues(3)
+    open(farm())
+
+    expect(await screen.findAllByText(/^Spinat til Restaurant A, \d+ g, kl\. /)).toHaveLength(3)
+    expect(screen.queryByText(/^og \d+ mere$/)).not.toBeInTheDocument()
+  })
+
+  it('only the number is shown when a crop is not known here, and one deleted meanwhile is left out', async () => {
+    await put(
+      { owner: { id: colleague.id, name: colleague.name }, cropId: 'another-farm' },
+      { owner: { id: colleague.id, name: colleague.name }, attempted: true, deleted: true },
+    )
+    open(farm([line('l1', 'spinach')]))
+    // The crops are known when the line is shown.
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+
+    expect(await colleaguesBanner()).toHaveTextContent(
+      /^1 vejning fra Other Gardener venter på enheden\. Den sendes, når Other Gardener logger ind her\.$/,
+    )
   })
 
   it('a role taken away stops the queue, and the gardener sees why', async () => {
