@@ -20,10 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Default prices per kg with validity periods (US-PR-01). Every role reads them: gardeners see the
- * price list, and kitchens will see prices on the order page (US-PR-02). Only {@code ADMIN} creates,
- * changes and deletes them (US-AU-04). Every method only sees the user's own organisation
- * (ADR-0005).
+ * Default prices per kg with validity periods (US-PR-01). {@code GARDENER} and {@code ADMIN} read
+ * the price list. {@code KITCHEN} does not, because a kitchen with its own price would see what the
+ * other kitchen pays: it sees its own prices on the order page, through
+ * {@link PriceLookupService#kitchenPrices} (US-PR-02, US-AU-04). Only {@code ADMIN} creates, changes
+ * and deletes them. Every method only sees the user's own organisation (ADR-0005).
  *
  * <p>Public, because other features read default prices through it and never through the repository
  * (ADR-0009). A weighing's price also depends on customer prices, so weighing asks
@@ -49,13 +50,13 @@ public class CropPriceService {
 
     /** Every default price in the organisation, the oldest first per crop. */
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public List<CropPrice> list(AuthenticatedUser user) {
         return prices.findAllInOrganisation(user.organisationId());
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public CropPrice get(AuthenticatedUser user, UUID id) {
         return find(user, id);
     }
@@ -65,7 +66,7 @@ public class CropPriceService {
      * A price changed later does not change the answer for an earlier day (AC4).
      */
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public Optional<BigDecimal> priceOn(AuthenticatedUser user, UUID cropId, LocalDate day) {
         return prices.findValidOn(user.organisationId(), cropId, day).map(CropPrice::getPricePerKg);
     }

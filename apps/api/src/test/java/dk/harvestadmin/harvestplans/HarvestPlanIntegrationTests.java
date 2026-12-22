@@ -207,14 +207,25 @@ class HarvestPlanIntegrationTests {
         }
 
         @Test
-        void everyRoleCanReadPlans() throws Exception {
+        void gardenerAndAdminCanReadPlans() throws Exception {
             String plan = create(gardenerBrowser, 2030, 30);
-            for (Role role : Role.values()) {
+            for (Role role : List.of(Role.GARDENER, Role.ADMIN)) {
                 BrowserSession browser = loggedIn(colleague(role));
                 assertThat(browser.get(PLANS).statusCode()).as(role.name()).isEqualTo(200);
                 assertThat(browser.get(PLANS + "/" + plan).statusCode()).as(role.name()).isEqualTo(200);
                 assertThat(browser.get(week(2030, 30)).statusCode()).as(role.name()).isEqualTo(200);
             }
+        }
+
+        /** US-AU-04: a kitchen sees what it can order on the order page (US-BE-01). */
+        @Test
+        void kitchenCannotReadPlans() throws Exception {
+            String plan = create(gardenerBrowser, 2030, 30);
+            BrowserSession kitchen = loggedIn(colleague(Role.KITCHEN));
+
+            assertThat(kitchen.get(PLANS).statusCode()).isEqualTo(403);
+            assertThat(kitchen.get(PLANS + "/" + plan).statusCode()).isEqualTo(403);
+            assertThat(kitchen.get(week(2030, 30)).statusCode()).isEqualTo(403);
         }
 
         @Test

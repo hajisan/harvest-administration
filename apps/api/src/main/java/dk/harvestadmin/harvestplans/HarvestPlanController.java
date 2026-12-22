@@ -24,8 +24,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The week's harvest plan (US-HL-01) and its crops (US-HL-02). Every role reads plans, only
- * {@code GARDENER} creates them and adds, changes and removes their crops.
+ * The week's harvest plan (US-HL-01) and its crops (US-HL-02). {@code GARDENER} and {@code ADMIN}
+ * read plans, only {@code GARDENER} creates them and adds, changes and removes their crops.
  *
  * <p>The operations have ids of their own. springdoc numbers methods with the same name across
  * controllers ({@code list_7}), and new ones would renumber the existing operations in the contract.

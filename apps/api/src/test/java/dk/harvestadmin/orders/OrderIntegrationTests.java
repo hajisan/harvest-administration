@@ -416,6 +416,31 @@ class OrderIntegrationTests {
                     .isEqualTo(404);
         }
 
+        /**
+         * US-AU-04. A line is looked up in the kitchen's own cell and is not found. The two exceptions
+         * answer as for any other customer (403) and any container that is not the crop's (400).
+         */
+        @Test
+        void aLineCustomerOrContainerInAnotherOrganisationIsRejected() throws Exception {
+            OtherOrganisation other = otherOrganisation();
+            JsonNode theirRow = save(other.kitchen(), other.item(), THURSDAY, lineJson(null, 1, other.container(), null));
+            JsonNode theirLine = theirRow.get("lines").get(0);
+            String theirCustomer = theirLine.get("customerId").asString();
+            String forTheirCustomer = "{\"customerId\":\"" + theirCustomer + "\",\"lines\":["
+                    + lineJson(null, 1, crate, null) + "]}";
+
+            assertThat(put(kitchenA, spinachItem, THURSDAY, lineJson(theirLine.get("id").asString(), 2, crate, null))
+                            .statusCode())
+                    .isEqualTo(404);
+            assertThat(kitchenA.put(cell(spinachItem, THURSDAY), forTheirCustomer).statusCode())
+                    .isEqualTo(403);
+            assertThat(put(kitchenA, spinachItem, THURSDAY, lineJson(null, 1, other.container(), null))
+                            .statusCode())
+                    .isEqualTo(400);
+            assertThat(onlyCrop(week(kitchenA, WEEK_31)).get("lines")).isEmpty();
+            assertThat(onlyCrop(week(other.kitchen(), WEEK_31)).get("lines")).hasSize(1);
+        }
+
         /** US-AU-04: orders in another organisation are never in the week. */
         @Test
         void ordersFromAnotherOrganisationAreNeverReturned() throws Exception {

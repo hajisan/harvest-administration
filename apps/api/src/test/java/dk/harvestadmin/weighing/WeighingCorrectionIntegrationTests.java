@@ -602,7 +602,7 @@ class WeighingCorrectionIntegrationTests {
         }
 
         @Test
-        void aCropOrCustomerInAnotherOrganisationIsNotFound() throws Exception {
+        void aCropCustomerOrContainerInAnotherOrganisationIsNotFound() throws Exception {
             String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
             AppUser otherAdmin = testUsers.create("Other Admin", Role.ADMIN);
             BrowserSession other = loggedIn(otherAdmin);
@@ -611,6 +611,8 @@ class WeighingCorrectionIntegrationTests {
                     idOf(other.post("/api/v1/crops", "{\"name\":\"Carrot\",\"categoryId\":\"" + roots + "\"}"));
             String otherCustomer =
                     idOf(other.post("/api/v1/customers", "{\"name\":\"Restaurant C\",\"invoiced\":true}"));
+            String otherCrate = idOf(other.post(
+                    "/api/v1/containers", "{\"name\":\"Crate\",\"icon\":\"CRATE\",\"tareGrams\":100}"));
 
             assertThat(gardenerBrowser
                             .put(weighing(id), correctionJson(carrot, restaurantA, null, null, 1_000))
@@ -618,6 +620,10 @@ class WeighingCorrectionIntegrationTests {
                     .isEqualTo(404);
             assertThat(gardenerBrowser
                             .put(weighing(id), correctionJson(spinach, otherCustomer, null, null, 1_000))
+                            .statusCode())
+                    .isEqualTo(404);
+            assertThat(gardenerBrowser
+                            .put(weighing(id), correctionJson(spinach, restaurantA, otherCrate, 1, 1_000))
                             .statusCode())
                     .isEqualTo(404);
         }
