@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
@@ -31,11 +31,9 @@ const organisationApi: OrganisationApi = {
 }
 
 function renderAt(path: string, user: CurrentUser) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App authApi={authApiFor(user)} organisationApi={organisationApi} />
-    </MemoryRouter>,
-  )
+  const element = <App authApi={authApiFor(user)} organisationApi={organisationApi} />
+  const router = createMemoryRouter([{ path: '*', element }], { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
 }
 
 /** Makes the shell believe it runs on a phone (below 900px). */
@@ -93,7 +91,27 @@ describe('profile menu', () => {
     const menu = screen.getByRole('menu', { name: 'Profil' })
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(within(menu).getByText('Gartner, Administrator')).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: 'Log ud' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Skift adgangskode' })).toHaveFocus()
+    expect(within(menu).getByRole('menuitem', { name: 'Log ud' })).toBeInTheDocument()
+  })
+
+  it.each<[string, string, Role[]]>([
+    ['a gardener on Vejning', '/vejning', ['GARDENER']],
+    ['a kitchen on Bestilling', '/koekken', ['KITCHEN']],
+    ['an administrator on a settings page', '/admin/kunder', ['ADMIN']],
+    ['a user without a role', '/ingen-adgang', []],
+  ])('US-AU-05 AC4: %s reaches «Skift adgangskode» in two taps', async (_, path, roles) => {
+    for (const phone of [false, true]) {
+      if (phone) onPhone()
+      renderAt(path, userWith(...roles))
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Profil: Test User' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Skift adgangskode' }))
+
+      expect(await screen.findByRole('heading', { name: 'Skift adgangskode' })).toBeInTheDocument()
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      cleanup()
+    }
   })
 
   it('closes with Esc and gives focus back to the initials', async () => {

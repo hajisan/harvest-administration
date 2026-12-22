@@ -246,8 +246,9 @@ export function createWeighingQueue({
     const sent = entry
 
     let result = await post(sent)
-    if (!result.ok && result.reason === 'forbidden') {
-      // The CSRF token may have expired. Asking who is logged in gives a new one.
+    if (!result.ok && (result.reason === 'forbidden' || result.status === 401)) {
+      // The CSRF token may have expired, and asking who is logged in gives a new one. Or it was sent
+      // just before the user changed their password, which gave the session a new id (US-AU-05).
       await keepTurn()
       const user = await confirmUser()
       if (typeof user !== 'string') {
@@ -329,10 +330,20 @@ export function createWeighingQueue({
       }
       const latest = entry
       const { weighing } = saved
-      await keepTurn()
-      const result = latest.deleted
-        ? await orNoAnswer(apis.remove(weighing.id, latest.owner.id))
-        : await orNoAnswer(apis.correct(weighing.id, valuesOf(latest), latest.owner.id))
+      const sendChange = async (): Promise<SaveResult<Weighing | null, string>> => {
+        await keepTurn()
+        return latest.deleted
+          ? orNoAnswer(apis.remove(weighing.id, latest.owner.id))
+          : orNoAnswer(apis.correct(weighing.id, valuesOf(latest), latest.owner.id))
+      }
+      let result = await sendChange()
+      if (!result.ok && result.status === 401) {
+        // As for a new weighing: perhaps only the session's id is new.
+        await keepTurn()
+        const user = await confirmUser()
+        if (typeof user === 'string') return user
+        result = await sendChange()
+      }
       const gone = !result.ok && (result.reason === 'conflict' || result.reason === 'not-found')
       if (latest.deleted && (result.ok || gone)) {
         await store.update(key, () => null)

@@ -1,7 +1,10 @@
-import { LogOut } from 'lucide-react'
+import { KeyRound, LogOut } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router'
 import type { CurrentUser } from '../auth/authApi'
+import { openedFrom } from '../auth/passwordPage'
 import { allRoles, roleLabels } from '../auth/roleLabels'
+import { paths } from '../auth/startPage'
 import { Icon } from '../ui/Icon'
 import { handleMenuKeys, menuItems } from '../ui/menuKeys'
 import { initials } from './initials'
@@ -13,10 +16,11 @@ interface Props {
 }
 
 /**
- * The user's initials at the right end of the top bar, opening a menu with their name, roles and
- * "Log ud" (ProfileMenu in the design system). "Skift adgangskode" joins it with US-AU-05.
+ * The user's initials at the right end of the top bar, opening a menu with their name, roles,
+ * "Skift adgangskode" (US-AU-05) and "Log ud" (ProfileMenu in the design system).
  */
 export function ProfileMenu({ user, onLogOut }: Props) {
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const wrapper = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -75,6 +79,15 @@ export function ProfileMenu({ user, onLogOut }: Props) {
                 <span>{roles}</span>
               </div>
             </div>
+            <Link
+              role="menuitem"
+              to={paths.changePassword}
+              state={openedFrom(location)}
+              onClick={() => setOpen(false)}
+            >
+              <Icon icon={KeyRound} />
+              Skift adgangskode
+            </Link>
             <button
               type="button"
               role="menuitem"

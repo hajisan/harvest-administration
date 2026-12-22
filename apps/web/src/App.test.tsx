@@ -66,6 +66,24 @@ describe('login (US-AU-01)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Høst' })).toBeInTheDocument()
   })
 
+  it('US-AU-05 AC6: says who to ask when the password is forgotten', async () => {
+    renderAt('/login', fakeAuthApi())
+
+    expect(
+      await screen.findByText('Glemt adgangskode? Kontakt en administrator.'),
+    ).toBeInTheDocument()
+  })
+
+  it('US-AU-05 AC5: the password on the login page can be shown, and is hidden when sent', async () => {
+    renderAt('/login', fakeAuthApi())
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Vis adgangskode' }))
+    expect(screen.getByLabelText('Adgangskode')).toHaveAttribute('type', 'text')
+
+    await logInWith('test@example.com', 'wrong')
+    expect(screen.getByLabelText('Adgangskode')).toHaveAttribute('type', 'password')
+  })
+
   it('AC1: a gardener lands on the gardener start page after login', async () => {
     const authApi = fakeAuthApi({
       logIn: vi.fn(async () => ({ ok: true as const, user: userWith('GARDENER') })),

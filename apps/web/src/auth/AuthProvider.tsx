@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { authApi as defaultAuthApi, type AuthApi, type CurrentUser } from './authApi'
+import {
+  authApi as defaultAuthApi,
+  type AuthApi,
+  type CurrentUser,
+  type PasswordChangeResult,
+} from './authApi'
 import { useDeviceStore } from '../offline/DeviceStoreContext'
 import { lastUser, rememberUser } from '../offline/lastUser'
 import { AuthContext, type AuthState, type LogoutNotice } from './AuthContext'
@@ -19,6 +24,7 @@ export function AuthProvider({ children, api = defaultAuthApi }: Props) {
   const store = useDeviceStore()
   const [user, setUser] = useState<CurrentUser | null | undefined>(undefined)
   const [notice, setNotice] = useState<LogoutNotice | null>(null)
+  const [passwordUncertain, setPasswordUncertain] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -39,22 +45,7 @@ export function AuthProvider({ children, api = defaultAuthApi }: Props) {
         void rememberUser(store, result.user)
         setUser(result.user)
         setNotice(null)
-      }
-      return result
-    },
-    [api, store],
-  )
-
-  const changePassword = useCallback(
-    async (currentPassword: string, newPassword: string) => {
-      const result = await api.changePassword(currentPassword, newPassword)
-      if (result.ok) {
-        void rememberUser(store, result.user)
-        setUser(result.user)
-      } else if (result.reason === 'session-ended') {
-        void rememberUser(store, null)
-        setUser(null)
-        setNotice('session-ended')
+        setPasswordUncertain(false)
       }
       return result
     },
@@ -76,9 +67,30 @@ export function AuthProvider({ children, api = defaultAuthApi }: Props) {
     [store],
   )
 
+  const userId = user?.id
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<PasswordChangeResult> => {
+      // Another tab may have logged in as someone else, and then these are not their passwords.
+      const loggedIn = await api.currentUser()
+      if (loggedIn === 'unreachable') return { ok: false, reason: 'unavailable' }
+      const result: PasswordChangeResult =
+        loggedIn?.id === userId
+          ? await api.changePassword(currentPassword, newPassword)
+          : { ok: false, reason: 'session-ended' }
+      if (result.ok) {
+        void rememberUser(store, result.user)
+        setUser(result.user)
+        setPasswordUncertain(false)
+      } else if (result.reason === 'session-ended') sessionEnded('session-ended')
+      else if (result.reason === 'no-answer') setPasswordUncertain(true)
+      return result
+    },
+    [api, store, userId, sessionEnded],
+  )
+
   const state = useMemo<AuthState>(
-    () => ({ user, logIn, changePassword, logOut, sessionEnded, notice }),
-    [user, logIn, changePassword, logOut, sessionEnded, notice],
+    () => ({ user, logIn, changePassword, logOut, sessionEnded, notice, passwordUncertain }),
+    [user, logIn, changePassword, logOut, sessionEnded, notice, passwordUncertain],
   )
 
   return <AuthContext value={state}>{children}</AuthContext>

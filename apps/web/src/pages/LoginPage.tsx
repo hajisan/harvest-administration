@@ -1,13 +1,15 @@
-import { CircleX, Info, LockKeyhole, WifiOff } from 'lucide-react'
+import { CircleX, Info, LockKeyhole, TriangleAlert, WifiOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import type { LoginFailure } from '../auth/authApi'
 import { useAuth, type LogoutNotice } from '../auth/AuthContext'
+import { passwordUncertainText } from '../auth/passwordText'
 import { landingPageFor } from '../auth/startPage'
 import { Banner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import type { Glyph } from '../ui/Icon'
+import { PasswordField } from '../ui/PasswordField'
 import { Stalks } from '../ui/Stalks'
 
 const failureText: Record<LoginFailure, string> = {
@@ -34,7 +36,7 @@ const noticeIcon: Record<LogoutNotice, Glyph> = {
 
 /** The login card: the product's name over the stalks, because this is where one finds one's way. */
 export function LoginPage() {
-  const { user, logIn, notice } = useAuth()
+  const { user, logIn, notice, passwordUncertain } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -67,6 +69,11 @@ export function LoginPage() {
             {noticeText[notice]}
           </Banner>
         )}
+        {passwordUncertain && (
+          <Banner tone="warn" icon={TriangleAlert}>
+            {passwordUncertainText}
+          </Banner>
+        )}
         <form onSubmit={handleSubmit} className="app-form">
           <Field
             label="E-mail"
@@ -78,9 +85,8 @@ export function LoginPage() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <Field
+          <PasswordField
             label="Adgangskode"
-            type="password"
             name="password"
             autoComplete="current-password"
             required
@@ -95,6 +101,7 @@ export function LoginPage() {
           <Button type="submit" variant="primary" large block disabled={submitting}>
             {submitting ? 'Logger ind …' : 'Log ind'}
           </Button>
+          <p className="app-form-hint">Glemt adgangskode? Kontakt en administrator.</p>
         </form>
       </div>
     </main>

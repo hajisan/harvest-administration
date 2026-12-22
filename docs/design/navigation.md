@@ -1,6 +1,6 @@
 # Navigation
 
-Status: agreed 2026-12-09 from the design prototype, updated 2026-12-10: gardeners read the price list (US-PR-01 AC6), and with the head gardener's answers (Priser on the gardener's phone, Vejning, things to harvest per day), and 2026-12-15 with the list of missing prices (US-VE-03), and 2026-12-16 with customer prices on Priser (US-PR-03), correcting a weighing on Vejning (US-VE-02) and the kitchen's own prices on Bestilling (US-PR-02), and 2026-12-17 with the delivery fee on Vejning and Månedsopgørelse (US-PR-07), and 2026-12-18 with Høstopgørelse for the organic inspection (US-OV-05) and Ny prisperiode (US-PR-06), and 2026-12-22 with the toast's place on a phone and «Mangler pris» before a weighing is saved (#162), and changing several crops on Høstliste (US-HL-04), and printing Månedsopgørelse (US-MO-02). Screen names are the Danish UI texts. Roles are described in ADR-0006 and the user stories in `docs/krav/user-stories.md`.
+Status: agreed 2026-12-09 from the design prototype, updated 2026-12-10: gardeners read the price list (US-PR-01 AC6), and with the head gardener's answers (Priser on the gardener's phone, Vejning, things to harvest per day), and 2026-12-15 with the list of missing prices (US-VE-03), and 2026-12-16 with customer prices on Priser (US-PR-03), correcting a weighing on Vejning (US-VE-02) and the kitchen's own prices on Bestilling (US-PR-02), and 2026-12-17 with the delivery fee on Vejning and Månedsopgørelse (US-PR-07), and 2026-12-18 with Høstopgørelse for the organic inspection (US-OV-05) and Ny prisperiode (US-PR-06), and 2026-12-22 with the toast's place on a phone and «Mangler pris» before a weighing is saved (#162), and changing several crops on Høstliste (US-HL-04), and printing Månedsopgørelse (US-MO-02), and changing one's own password (US-AU-05). Screen names are the Danish UI texts. Roles are described in ADR-0006 and the user stories in `docs/krav/user-stories.md`.
 
 ## Tabs per role
 
@@ -42,6 +42,10 @@ Only `ADMIN` creates and changes master data. All roles in the organisation can 
 ## Profile menu
 
 All roles have a profile menu. It opens from the user's initials at the top and has "Skift adgangskode" and "Log ud" (US-AU-05).
+
+- **Skift adgangskode** is a page without a tab, `/skift-adgangskode`, for every role, two taps from any page (US-AU-05). The style guide has no board for it, so it was agreed on 2026-12-22: the page header and one card with «Nuværende adgangskode», «Ny adgangskode» and «Gentag ny adgangskode». «Annuller» and a change both lead back to the page it was opened from. The exception to two taps is Vejning with harvested lines not weighed, which asks before it is left, as for any other page (US-VE-04). A user with a temporary password sees the card «Vælg din egen adgangskode» on the same address, without the top bar, until they have chosen their own (US-AU-03).
+- **Showing a password** (US-AU-05): every password field on the login page and on `/skift-adgangskode` has an eye inside the field at its end, Lucide `eye` when the password is hidden and `eye-off` when it is shown, 48 × 48 px without a border. It is hidden from the start and again when the form is sent. The style guide does not describe it, so it was agreed on 2026-12-22.
+- **No connection or no answer** when the password is changed: without a connection the page says so, sends nothing and keeps what is typed. If it was sent and no answer came, the page and the login page say that we do not know whether it was changed, and to try the new one if the old one does not work. A password is never stored on the device.
 
 ## Phone and iPad
 
