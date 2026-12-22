@@ -8,6 +8,7 @@ import type { ContainersApi } from '../containers/containersApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
 import type { CustomersApi } from '../customers/customersApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
+import type { CustomerPrice, CustomerPricesApi } from '../prices/customerPricesApi'
 import type { CropPrice, PricesApi } from '../prices/pricesApi'
 import type { UnweighedLinesApi } from '../unweighedlines/unweighedLinesApi'
 import type {
@@ -285,10 +286,51 @@ const unweighedLinesApi: UnweighedLinesApi = {
   remove: vi.fn(),
 }
 
+/** Only reads the prices for every customer, as a gardener does. */
+function pricesApiWith(prices: CropPrice[] | 'unavailable'): PricesApi {
+  return {
+    list: vi.fn(async () =>
+      prices === 'unavailable'
+        ? { ok: false as const, reason: prices }
+        : { ok: true as const, value: prices },
+    ),
+    create: vi.fn(),
+    startPeriod: vi.fn(),
+    changePrice: vi.fn(),
+    remove: vi.fn(),
+  }
+}
+
+function customerPricesApiWith(prices: CustomerPrice[]): CustomerPricesApi {
+  return {
+    list: vi.fn(async () => ({ ok: true as const, value: prices })),
+    create: vi.fn(),
+    changePrice: vi.fn(),
+    remove: vi.fn(),
+  }
+}
+
+/** A price for every customer from week 2, 2026. */
+function priceOf(cropId: string, extra: Partial<CropPrice> = {}): CropPrice {
+  return {
+    id: `price-${cropId}`,
+    cropId,
+    validFrom: '2026-01-05',
+    fromYear: 2026,
+    fromWeek: 2,
+    pricePerKg: 40,
+    ...extra,
+  }
+}
+
 function renderWeighing(
   api: WeighingsApi,
   harvestApi: TodaysHarvestApi = fakeHarvestApi().api,
-  options: { user?: CurrentUser; pricesApi?: PricesApi } = {},
+  options: {
+    user?: CurrentUser
+    pricesApi?: PricesApi
+    customerPricesApi?: CustomerPricesApi
+  } = {},
 ) {
   // A data router as in the app, so leaving Vejning can be stopped (US-VE-04 AC3).
   const router = createMemoryRouter(
@@ -299,7 +341,8 @@ function renderWeighing(
           <App
             authApi={options.user ? authApiFor(options.user) : authApi}
             cropsApi={cropsApi}
-            pricesApi={options.pricesApi}
+            pricesApi={options.pricesApi ?? pricesApiWith([priceOf('spinach'), priceOf('kale')])}
+            customerPricesApi={options.customerPricesApi ?? customerPricesApiWith([])}
             customersApi={customersApi}
             containersApi={containersApi}
             organisationApi={organisationApi}
@@ -467,9 +510,8 @@ describe('register a weighing with container tare (US-VE-01)', () => {
     await saveTo('Gårdbutik')
 
     expect(register).toHaveBeenCalledTimes(1)
-    expect(
-      await screen.findByText('2.350 g grønkål til Gårdbutik er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    await screen.findByText('2.350 g grønkål til Gårdbutik er gemt')
+    expect(within(screen.getByRole('status')).getByText('Mangler pris')).toBeInTheDocument()
   })
 
   it('AC6: a weighing is started without a harvest plan or an order', async () => {
@@ -483,9 +525,7 @@ describe('register a weighing with container tare (US-VE-01)', () => {
     expect(register).toHaveBeenCalledWith(
       expect.not.objectContaining({ orderLineId: expect.anything() }),
     )
-    expect(
-      await screen.findByText('100 g grønkål til Gårdbutik er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('100 g grønkål til Gårdbutik er gemt')).toBeInTheDocument()
   })
 
   it('AC7: the weight is typed on the app’s own numeric keypad, which also clears and deletes', async () => {
@@ -656,9 +696,7 @@ describe('never lose an entry on a flaky connection (US-OF-01)', () => {
     await screen.findByRole('alert')
     await saveTo('Gårdbutik')
 
-    expect(
-      await screen.findByText('750 g grønkål til Gårdbutik er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('750 g grønkål til Gårdbutik er gemt')).toBeInTheDocument()
     const [first, second] = keysSent(register, 0)
     expect(first).toBe(second)
     expect(saved.size).toBe(1)
@@ -683,9 +721,7 @@ describe('never lose an entry on a flaky connection (US-OF-01)', () => {
     await screen.findByRole('alert')
     await saveTo('Restaurant A')
 
-    expect(
-      await screen.findByText('4.300 g spinat til Restaurant A er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('4.300 g spinat til Restaurant A er gemt')).toBeInTheDocument()
     const [first, second] = keysSent(weighLine, 1)
     expect(first).toBe(second)
     expect(harvest.weighLine).toHaveBeenCalledTimes(1)
@@ -699,7 +735,7 @@ describe('never lose an entry on a flaky connection (US-OF-01)', () => {
       await startDirectWeighing('Grønkål', 'Gårdbutik')
       await typeOnKeypad(grams)
       await saveTo('Gårdbutik')
-      await screen.findByText(`${grams} g grønkål til Gårdbutik er gemt, mangler pris`)
+      await screen.findByText(`${grams} g grønkål til Gårdbutik er gemt`)
     }
 
     const [first, second] = keysSent(register, 0)
@@ -718,7 +754,7 @@ describe('never lose an entry on a flaky connection (US-OF-01)', () => {
 
     await saveTo('Gårdbutik')
 
-    await screen.findByText('750 g grønkål til Gårdbutik er gemt, mangler pris')
+    await screen.findByText('750 g grønkål til Gårdbutik er gemt')
     expect(within(weighedTodayList()).getAllByRole('listitem', { name: 'Grønkål' })).toHaveLength(1)
   })
 
@@ -733,9 +769,7 @@ describe('never lose an entry on a flaky connection (US-OF-01)', () => {
     await typeOnKeypad('0')
     await saveTo('Gårdbutik')
 
-    expect(
-      await screen.findByText('750 g grønkål til Gårdbutik er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('750 g grønkål til Gårdbutik er gemt')).toBeInTheDocument()
   })
 })
 
@@ -794,9 +828,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
       containerCount: 3,
       grossGrams: 7000,
     })
-    expect(
-      await screen.findByText('4.300 g spinat til Restaurant A er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('4.300 g spinat til Restaurant A er gemt')).toBeInTheDocument()
   })
 
   it('AC1: the list is filtered on one customer', async () => {
@@ -978,9 +1010,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
       containerCount: 2,
       grossGrams: 1000,
     })
-    expect(
-      await screen.findByText('740 g grønkål til Gårdbutik er gemt, mangler pris'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('740 g grønkål til Gårdbutik er gemt')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -1548,5 +1578,105 @@ describe('saving in Vejning shows at once (#162)', () => {
 
     expect(await screen.findByText('Ændringen af grønkål til Restaurant A er gemt')).toBeVisible()
     expect(correct.mock.calls[1]).toEqual(correct.mock.calls[0])
+  })
+})
+
+/** What is said about the line being weighed, over the save button. */
+function weightColumn() {
+  return screen.getByRole('region', { name: 'Vægt' })
+}
+
+describe('a weighing without a price is seen before it is saved (#162, US-VE-01, US-VE-03)', () => {
+  const onlySpinach = () => pricesApiWith([priceOf('spinach')])
+
+  it('a harvested line whose crop has no price for the customer shows «Mangler pris», and one with a price does not', async () => {
+    renderWeighing(fakeWeighingsApi().api, fakeHarvestApi({ lines: harvestedToday() }).api, {
+      pricesApi: onlySpinach(),
+    })
+    await listsLoaded()
+    expect(within(weightColumn()).queryByText('Mangler pris')).not.toBeInTheDocument()
+
+    await userEvent.click(within(notWeighedList()).getByRole('button', { name: /Grønkål/ }))
+
+    expect(await within(weightColumn()).findByText('Mangler pris')).toBeInTheDocument()
+  })
+
+  it('a price that has ended, or starts later, is no price on the day', async () => {
+    renderWeighing(fakeWeighingsApi().api, undefined, {
+      pricesApi: pricesApiWith([
+        priceOf('kale', { validTo: '2026-12-12' }),
+        priceOf('kale', { id: 'later', validFrom: '2026-12-14' }),
+      ]),
+    })
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+
+    expect(await within(weightColumn()).findByText('Mangler pris')).toBeInTheDocument()
+  })
+
+  it("the customer's own price counts for that customer only", async () => {
+    const customerPricesApi = customerPricesApiWith([
+      { ...priceOf('kale'), customerId: 'farm-shop' },
+    ])
+    renderWeighing(fakeWeighingsApi().api, undefined, {
+      pricesApi: onlySpinach(),
+      customerPricesApi,
+    })
+
+    await startDirectWeighing('Grønkål', 'Restaurant A')
+    expect(await within(weightColumn()).findByText('Mangler pris')).toBeInTheDocument()
+
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    expect(within(weightColumn()).queryByText('Mangler pris')).not.toBeInTheDocument()
+  })
+
+  it('on a phone it stands in the sheet', async () => {
+    onPhone()
+    renderWeighing(fakeWeighingsApi().api, undefined, { pricesApi: onlySpinach() })
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+
+    const sheet = screen.getByRole('dialog', { name: /Grønkål/ })
+    expect(await within(sheet).findByText('Mangler pris')).toBeInTheDocument()
+  })
+
+  it('without the prices nothing is said, because it is not known', async () => {
+    const pricesApi = pricesApiWith('unavailable')
+    renderWeighing(fakeWeighingsApi().api, undefined, { pricesApi })
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+
+    expect(pricesApi.list).toHaveBeenCalled()
+    expect(within(weightColumn()).queryByText('Mangler pris')).not.toBeInTheDocument()
+  })
+
+  it('a weighing opened to be corrected shows its own price status, and a new crop the price of that crop', async () => {
+    // Saved with a price that has been deleted since: a correction keeps it (BR-04).
+    renderWeighing(fakeCorrectionApi().api, undefined, { pricesApi: pricesApiWith([]) })
+    await openWeighed(/^Ret grønkål/i)
+    const line = await screen.findByRole('region', { name: 'Grønkål' })
+    expect(within(weightColumn()).queryByText('Mangler pris')).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(within(line).getByLabelText('Afgrøde'), 'Spinat')
+
+    expect(within(weightColumn()).getByText('Mangler pris')).toBeInTheDocument()
+  })
+
+  it('the toast after a correction says it too', async () => {
+    const missing = savedKale({ pricePerKg: undefined, priceStatus: 'MISSING', amount: 0 })
+    renderWeighing(fakeCorrectionApi({ saved: missing }).api)
+    await openWeighed(/^Ret grønkål/i)
+    await screen.findByRole('region', { name: 'Grønkål' })
+    await userEvent.click(screen.getByRole('button', { name: 'Gem ændring' }))
+
+    await screen.findByText('Ændringen af grønkål til Restaurant A er gemt')
+    expect(within(screen.getByRole('status')).getByText('Mangler pris')).toBeInTheDocument()
+  })
+
+  it('the toast of a weighing with a price has no «Mangler pris»', async () => {
+    renderWeighing(fakeWeighingsApi({ pricePerKg: 38 }).api)
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+    await saveTo('Gårdbutik')
+
+    await screen.findByText('750 g grønkål til Gårdbutik er gemt')
+    expect(screen.getByRole('status')).not.toHaveTextContent('Mangler pris')
   })
 })

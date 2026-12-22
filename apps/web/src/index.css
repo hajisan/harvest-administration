@@ -590,6 +590,11 @@ button.hv-row {
 }
 
 .app-toast-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-2);
   padding: var(--space-2) 0;
 }
 
@@ -907,6 +912,11 @@ button.hv-row {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+/* Said over the save button, so it is seen just before the weighing is saved. */
+.app-weighpad-end .hv-badge {
+  align-self: flex-start;
 }
 
 .app-weighpad-end {

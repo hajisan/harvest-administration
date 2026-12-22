@@ -17,7 +17,10 @@ import {
 } from '../customers/customersApi'
 import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
-import type { CustomerPricesApi } from '../prices/customerPricesApi'
+import {
+  customerPricesApi as defaultCustomerPricesApi,
+  type CustomerPricesApi,
+} from '../prices/customerPricesApi'
 import { ResolvePrice } from '../prices/ResolvePrice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
@@ -54,6 +57,8 @@ import {
   type WeighingAction,
 } from '../weighing/correctionText'
 import { DeleteWeighingSheet } from '../weighing/DeleteWeighingSheet'
+import { MissingPriceBadge } from '../weighing/MissingPriceBadge'
+import { usePriceCheck } from '../weighing/usePriceCheck'
 import { WeighedRow } from '../weighing/WeighedRow'
 import { useToast } from '../ui/toastContext'
 import { NewWeighingSheet, type DirectLine } from '../weighing/NewWeighingSheet'
@@ -105,7 +110,6 @@ interface Props {
   customersApi?: CustomersApi
   containersApi?: ContainersApi
   pricesApi?: PricesApi
-  /** Replaced in tests. */
   customerPricesApi?: CustomerPricesApi
   deliveryFeesApi?: DeliveryFeesApi
   unweighedLinesApi?: UnweighedLinesApi
@@ -161,7 +165,7 @@ export function WeighingPage({
   customersApi = defaultCustomersApi,
   containersApi = defaultContainersApi,
   pricesApi = defaultPricesApi,
-  customerPricesApi,
+  customerPricesApi = defaultCustomerPricesApi,
   deliveryFeesApi = defaultDeliveryFeesApi,
   unweighedLinesApi = defaultUnweighedLinesApi,
   today,
@@ -190,6 +194,8 @@ export function WeighingPage({
   const [unweighedLoadFailed, setUnweighedLoadFailed] = useState<CommonFailure | null>(null)
   const [lineSheet, setLineSheet] = useState<LineSheet | null>(null)
   const [deletingLine, setDeletingLine] = useState<UnweighedLine | null>(null)
+
+  const { missesPrice, reload: reloadPrices } = usePriceCheck(pricesApi, customerPricesApi, day)
 
   // The day's lines without a weighing load on their own, so Vejning works without them.
   useEffect(() => {
@@ -314,9 +320,10 @@ export function WeighingPage({
 
   function confirmSaved(weighing: Weighing) {
     const crop = cropOf(weighing.cropId)
-    const missingPrice = weighing.priceStatus === 'MISSING' ? ', mangler pris' : ''
     showToast(
-      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt${missingPrice}`,
+      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt`,
+      undefined,
+      missingPriceBadge(weighing),
     )
     // A weighing saved again after a lost answer may already be listed (US-OF-01).
     setWeighed((earlier) => [
@@ -422,7 +429,11 @@ export function WeighingPage({
       (earlier ?? []).map((each) => (each.id === corrected.id ? corrected : each)),
     )
     setChosen(null)
-    showToast(correctedText(cropOf(corrected.cropId), customerName(corrected.customerId)))
+    showToast(
+      correctedText(cropOf(corrected.cropId), customerName(corrected.customerId)),
+      undefined,
+      missingPriceBadge(corrected),
+    )
     // A weighing on an order line changes how much of the line is weighed.
     void reloadLines()
     return null
@@ -756,9 +767,7 @@ export function WeighingPage({
                             Mangler pris
                           </button>
                         ) : (
-                          <StatusBadge tone="warn" icon={Tag}>
-                            Mangler pris
-                          </StatusBadge>
+                          <MissingPriceBadge />
                         ))}
                     </span>
                   }
@@ -803,6 +812,7 @@ export function WeighingPage({
               order={openLine}
               isPhone={isPhone}
               saving={saving}
+              missesPrice={missesPrice}
               onSave={(input) => whileSaving(() => saveOnLine(openLine, input))}
               onClose={() => setChosen(null)}
               onCloseLine={
@@ -827,6 +837,7 @@ export function WeighingPage({
               containers={master.containers}
               isPhone={isPhone}
               saving={saving}
+              missesPrice={missesPrice}
               onClose={() => setChosen(null)}
               correcting={{
                 weighing: correcting,
@@ -845,6 +856,7 @@ export function WeighingPage({
               containers={master.containers}
               isPhone={isPhone}
               saving={saving}
+              missesPrice={missesPrice}
               onSave={(input) => whileSaving(() => saveDirect(chosen, input))}
               onClose={() => setChosen(null)}
             />
@@ -921,7 +933,10 @@ export function WeighingPage({
           pricesApi={pricesApi}
           customerPricesApi={customerPricesApi}
           weighingsApi={api}
-          onResolved={() => void reloadWeighed()}
+          onResolved={() => {
+            void reloadWeighed()
+            reloadPrices()
+          }}
           onClose={() => setPricing(null)}
         />
       )}
@@ -946,6 +961,11 @@ export function WeighingPage({
       )}
     </main>
   )
+}
+
+/** «Mangler pris» for the toast of a saved weighing, as the server answered it (US-VE-01 AC5). */
+function missingPriceBadge(weighing: Weighing) {
+  return weighing.priceStatus === 'MISSING' ? <MissingPriceBadge /> : undefined
 }
 
 /**

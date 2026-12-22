@@ -9,6 +9,7 @@ export const TOAST_MS = 5000
 interface Shown {
   message: string
   action?: ToastAction
+  badge?: ReactNode
   /** A new toast with the same text still starts its own time. */
   key: number
 }
@@ -23,9 +24,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [held, setHeld] = useState(false)
   const counter = useRef(0)
 
-  const show = useCallback((message: string, action?: ToastAction) => {
+  const show = useCallback((message: string, action?: ToastAction, badge?: ReactNode) => {
     counter.current += 1
-    setShown({ message, action, key: counter.current })
+    setShown({ message, action, badge, key: counter.current })
     // A toast closed under the pointer never tells that the pointer left it.
     setHeld(false)
   }, [])
@@ -48,7 +49,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onPointerEnter={() => setHeld(true)}
             onPointerLeave={() => setHeld(false)}
           >
-            <span className="app-toast-text">{shown.message}</span>
+            <div className="app-toast-text">
+              <span>{shown.message}</span>
+              {shown.badge}
+            </div>
             <IconButton icon={X} aria-label="Luk besked" quiet onClick={() => setShown(null)} />
             {shown.action && (
               <button
