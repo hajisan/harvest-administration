@@ -1,4 +1,13 @@
-import { CircleCheck, CircleX, Clock, Flower2, Scale, Tag, TriangleAlert } from 'lucide-react'
+import {
+  CircleCheck,
+  CircleX,
+  Clock,
+  Flower2,
+  Scale,
+  Tag,
+  TriangleAlert,
+  WifiOff,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker } from 'react-router'
 import type { ApiResult, CommonFailure } from '../api/attempt'
@@ -21,9 +30,11 @@ import {
   type CustomerPricesApi,
 } from '../prices/customerPricesApi'
 import { ResolvePrice } from '../prices/ResolvePrice'
+import { useDeviceStore } from '../offline/DeviceStoreContext'
 import { useDrafts } from '../offline/DraftsContext'
 import { useQueueState, useWeighingQueue } from '../offline/QueueContext'
 import { queuedNetGrams, type QueuedWeighing, type Settled } from '../offline/queuedWeighing'
+import { recallVejning, rememberVejning, type VejningSnapshot } from '../offline/vejningSnapshot'
 import type { NewQueuedWeighing } from '../offline/weighingQueue'
 import { useShellNotice } from '../shell/shellNotice'
 import { useIsPhone } from '../shell/useIsPhone'
@@ -195,13 +206,15 @@ export function WeighingPage({
   today,
 }: Props) {
   const { user, sessionEnded } = useAuth()
-  const owner = { id: user?.id ?? '', name: user?.name ?? '' }
   const canSetPrices = user?.roles.includes('ADMIN') ?? false
   const showToast = useToast()
   const isPhone = useIsPhone()
   const day = useToday(today)
   const queue = useWeighingQueue()
-  const { own, ofOthers } = useQueueState()
+  const { own, ofOthers, connected } = useQueueState()
+  const store = useDeviceStore()
+  const userId = user?.id ?? ''
+  const owner = { id: userId, name: user?.name ?? '' }
   const drafts = useDrafts()
   const showShellNotice = useShellNotice()
   const current = useMemo(() => parseIsoDay(day), [day])
@@ -211,6 +224,8 @@ export function WeighingPage({
   const [loadFailure, setLoadFailure] = useState<Exclude<CommonFailure, 'session-ended'> | null>(
     null,
   )
+  /** The lists are the device's copy, because the server could not be reached (US-OF-02). */
+  const [fromDevice, setFromDevice] = useState(false)
   const [pageFailure, setPageFailure] = useState<PageFailure | null>(null)
   const [filter, setFilter] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
@@ -270,45 +285,105 @@ export function WeighingPage({
     let cancelled = false
     void unweighedLinesApi.registeredOn(day).then((result) => {
       if (cancelled) return
-      if (result.ok) setUnweighed(result.value)
-      else if (result.reason === 'session-ended') sessionEnded('session-ended')
+      if (result.ok) {
+        setUnweighed(result.value)
+        setUnweighedLoadFailed(null)
+      } else if (result.reason === 'session-ended') sessionEnded('session-ended')
       else setUnweighedLoadFailed(result.reason)
     })
     return () => {
       cancelled = true
     }
-  }, [unweighedLinesApi, day, sessionEnded])
+    // `fromDevice` ends when the connection returns, and then they are read again.
+  }, [unweighedLinesApi, day, sessionEnded, fromDevice])
+
+  // What the lists show: read from the server, or the device's copy (or nothing) until it answers.
+  const loaded = useRef<{ day: string; fromServer: boolean } | null>(null)
+  const show = useCallback((lists: VejningSnapshot) => {
+    setMaster({
+      crops: new Map(lists.crops.map((crop) => [crop.id, crop])),
+      customers: lists.customers,
+      containers: lists.containers,
+    })
+    setWeighed(lists.weighed)
+    setToWeigh(lists.toWeigh)
+    setLoadFailure(null)
+  }, [])
 
   useEffect(() => {
+    const last = loaded.current
+    // Read once per day, and again when the connection returns if it could not be read.
+    if (last?.day === day && (last.fromServer || !connected)) return
     let cancelled = false
-    Promise.all([
+    void Promise.all([
       cropsApi.listCrops(true),
       customersApi.list(true),
       containersApi.list(),
       readFresh(() => api.onDay(day)),
       readFresh(() => harvestApi.toWeigh(day)),
-    ]).then(([crops, customers, containers, weighings, lines]) => {
+    ]).then(async ([crops, customers, containers, weighings, lines]) => {
       if (cancelled) return
       if (crops.ok && customers.ok && containers.ok && weighings.ok && lines.ok) {
-        setMaster({
-          crops: new Map(crops.value.map((crop) => [crop.id, crop])),
+        loaded.current = { day, fromServer: true }
+        show({
+          crops: crops.value,
           customers: customers.value,
           containers: containers.value,
+          weighed: weighings.value,
+          toWeigh: lines.value,
         })
-        setWeighed(weighings.value)
-        setToWeigh(lines.value)
+        setFromDevice(false)
         return
       }
       const failed = [crops, customers, containers, weighings, lines].find((result) => !result.ok)
       const reason = failed && !failed.ok ? failed.reason : null
-      if (reason === 'session-ended') sessionEnded('session-ended')
+      if (reason === 'session-ended') {
+        // Opened without a connection, the gardener may be typing, so the dialog asks first.
+        return last ? queue.noteSessionEnded() : sessionEnded('session-ended')
+      }
       // The lists never answer 409, so a name conflict cannot occur here.
-      else if (reason && reason !== 'name-taken') setLoadFailure(reason)
+      if (!reason || reason === 'name-taken') return
+      if (reason !== 'unavailable') return setLoadFailure(reason)
+      const kept = await recallVejning(store, userId, day)
+      if (cancelled) return
+      loaded.current = { day, fromServer: false }
+      setFromDevice(kept !== null)
+      if (kept) show(kept)
+      else setLoadFailure(reason)
+      // Asks the server until it answers, which reads the lists again.
+      queue.noteUnreachable()
     })
     return () => {
       cancelled = true
     }
-  }, [api, harvestApi, cropsApi, customersApi, containersApi, day, sessionEnded, readFresh])
+  }, [
+    api,
+    harvestApi,
+    cropsApi,
+    customersApi,
+    containersApi,
+    day,
+    sessionEnded,
+    readFresh,
+    show,
+    connected,
+    queue,
+    store,
+    userId,
+  ])
+
+  // Kept as it is shown, so the list opens the same without a connection. The server's lists only:
+  // what waits is in the queue.
+  useEffect(() => {
+    if (!master || !weighed || !toWeigh || !loaded.current?.fromServer) return
+    void rememberVejning(store, userId, loaded.current.day, {
+      crops: [...master.crops.values()],
+      customers: master.customers,
+      containers: master.containers,
+      weighed,
+      toWeigh,
+    })
+  }, [store, userId, master, weighed, toWeigh])
 
   const customers = useMemo(
     () => new Map(master?.customers.map((customer) => [customer.id, customer])),
@@ -758,7 +833,7 @@ export function WeighingPage({
       : []),
   ]
   const onFeeSessionEnded = useCallback(() => sessionEnded('session-ended'), [sessionEnded])
-  const deliveryFees = useDeliveryFees(deliveryFeesApi, day, onFeeSessionEnded)
+  const deliveryFees = useDeliveryFees(deliveryFeesApi, day, onFeeSessionEnded, fromDevice)
   const feeCustomers = useMemo(
     () => (master ? chargeableCustomers(master.customers) : []),
     [master],
@@ -984,17 +1059,22 @@ export function WeighingPage({
         {pageFailure && (
           <FailureBanner offline={pageFailure.offline}>{pageFailure.text}</FailureBanner>
         )}
+        {!connected && owner.name && (
+          <Banner tone="info" icon={WifiOff}>
+            <b>Offline.</b> Du vejer som {owner.name}.
+          </Banner>
+        )}
         {ofOtherUsers(ofOthers).map(({ id, name, count }) => (
           <Banner key={id} tone="warn" icon={Clock}>
             {ofOthersText(name, count)}
           </Banner>
         ))}
-        {ready && unweighedLoadFailed && (
+        {ready && !fromDevice && unweighedLoadFailed && (
           <FailureBanner offline={unweighedLoadFailed === 'unavailable'}>
             {unweighedLoadFailureText}
           </FailureBanner>
         )}
-        {ready && feeCustomers.length > 0 && deliveryFees.loadFailure && (
+        {ready && !fromDevice && feeCustomers.length > 0 && deliveryFees.loadFailure && (
           <FailureBanner offline={deliveryFees.loadFailure === 'unavailable'}>
             {deliveryFeesLoadFailureText}
           </FailureBanner>

@@ -43,7 +43,10 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
   const [logoutFailed, setLogoutFailed] = useState(false)
   const [notice, setNotice] = useState<ShellNotice | null>(null)
 
+  // Opened without a connection the name could not be read, so it is read when there is one.
+  const nameKnown = organisationName !== ''
   useEffect(() => {
+    if (nameKnown || !connected) return
     let current = true
     organisationApi.own().then((result) => {
       // The name only labels the top bar. Without it every page still works, so a failed read
@@ -53,7 +56,7 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
     return () => {
       current = false
     }
-  }, [organisationApi])
+  }, [organisationApi, nameKnown, connected])
 
   if (!user) return null
 

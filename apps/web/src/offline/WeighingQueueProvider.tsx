@@ -6,7 +6,7 @@ import {
   type TodaysHarvestApi,
 } from '../todaysharvest/todaysHarvestApi'
 import { weighingsApi as defaultWeighingsApi, type WeighingsApi } from '../weighing/weighingsApi'
-import { deviceStore, type DeviceStore } from './deviceStore'
+import { useDeviceStore } from './DeviceStoreContext'
 import { QueueContext } from './QueueContext'
 import { createTabLink } from './tabLink'
 import { createWeighingQueue } from './weighingQueue'
@@ -17,7 +17,6 @@ interface Props {
   authApi?: AuthApi
   weighingsApi?: WeighingsApi
   todaysHarvestApi?: TodaysHarvestApi
-  store?: DeviceStore
 }
 
 /**
@@ -31,9 +30,9 @@ export function WeighingQueueProvider({
   authApi = defaultAuthApi,
   weighingsApi = defaultWeighingsApi,
   todaysHarvestApi = defaultTodaysHarvestApi,
-  store = deviceStore,
 }: Props) {
   const { user } = useAuth()
+  const store = useDeviceStore()
   const [{ queue, tabs }] = useState(() => {
     const link = createTabLink()
     const created = createWeighingQueue({

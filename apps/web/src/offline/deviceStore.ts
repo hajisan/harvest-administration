@@ -7,6 +7,9 @@ const WEIGHINGS = 'weighings'
 const DEVICE = 'device'
 const TURN = 'turn'
 
+/** The last gardener on the device, and what Vejning last showed. */
+export type Remembered = 'user' | 'vejning'
+
 type Stored = QueuedWeighing & { seq?: number }
 
 interface Turn {
@@ -138,6 +141,30 @@ export function createDeviceStore(factory: IDBFactory | undefined = globalThis.i
         if (after === null) await answerOf(weighings.delete(before.seq as number))
         else if (after !== before) await answerOf(weighings.put({ ...after, seq: before.seq }))
         return before
+      })
+    },
+
+    /** Keeps one value by name, e.g. the list Vejning opens with without a connection. */
+    async remember(name: Remembered, value: unknown): Promise<void> {
+      await transact('readwrite', (_, device) => answerOf(device.put(value, name)))
+    },
+
+    /** The value kept by name, or undefined when there is none or it cannot be read. */
+    async recall<T>(name: Remembered): Promise<T | undefined> {
+      try {
+        return await transact('readonly', (_, device) =>
+          answerOf(device.get(name) as IDBRequest<T | undefined>),
+        )
+      } catch {
+        return undefined
+      }
+    },
+
+    /** Removes who was logged in and what they saw. The queue stays. */
+    async forget(): Promise<void> {
+      await transact('readwrite', async (_, device) => {
+        await answerOf(device.delete('user' satisfies Remembered))
+        await answerOf(device.delete('vejning' satisfies Remembered))
       })
     },
 

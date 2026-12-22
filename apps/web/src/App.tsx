@@ -46,7 +46,8 @@ import type { HarvestRecordApi } from './overview/harvestRecordApi'
 import type { StatementsApi } from './statements/statementsApi'
 import type { DeliveryFeesApi } from './deliveryfees/deliveryFeesApi'
 import type { UnweighedLinesApi } from './unweighedlines/unweighedLinesApi'
-import type { DeviceStore } from './offline/deviceStore'
+import { deviceStore, type DeviceStore } from './offline/deviceStore'
+import { DeviceStoreContext } from './offline/DeviceStoreContext'
 import { DraftsProvider } from './offline/DraftsProvider'
 import { WeighingQueueProvider } from './offline/WeighingQueueProvider'
 import { Loading } from './ui/Loading'
@@ -118,170 +119,175 @@ export default function App({
   deliveryFeesApi,
   unweighedLinesApi,
   organisationToday,
-  store,
+  store = deviceStore,
 }: Props) {
   return (
-    <AuthProvider api={authApi}>
-      <WeighingQueueProvider
-        authApi={authApi}
-        weighingsApi={weighingsApi}
-        todaysHarvestApi={todaysHarvestApi}
-        store={store}
-      >
-        <DraftsProvider>
-          <Routes>
-            <Route path={paths.login} element={<LoginPage />} />
-            <Route element={<RequireLogin />}>
-              {page(paths.changePassword, <ChangePasswordPage />)}
-              <Route element={<RequireOwnPassword />}>
-                <Route element={<AppLayout organisationApi={organisationApi} />}>
-                  {page(
-                    paths.harvestPlan,
-                    <HarvestPlanPage
-                      api={harvestPlansApi}
-                      cropsApi={cropsApi}
-                      containersApi={containersApi}
-                      organisationApi={organisationApi}
-                      today={harvestPlanToday}
-                    />,
-                  )}
-                  {page(
-                    paths.gardener,
-                    <TodaysHarvestPage
-                      api={todaysHarvestApi}
-                      cropsApi={cropsApi}
-                      customersApi={customersApi}
-                      containersApi={containersApi}
-                      today={todaysHarvestToday}
-                    />,
-                  )}
-                  {page(
-                    paths.weighing,
-                    <WeighingPage
-                      api={weighingsApi}
-                      harvestApi={todaysHarvestApi}
-                      cropsApi={cropsApi}
-                      customersApi={customersApi}
-                      containersApi={containersApi}
-                      pricesApi={pricesApi}
-                      customerPricesApi={customerPricesApi}
-                      deliveryFeesApi={deliveryFeesApi}
-                      unweighedLinesApi={unweighedLinesApi}
-                      today={weighingToday}
-                    />,
-                  )}
-                  {page(
-                    paths.kitchen,
-                    <OrderPage
-                      api={ordersApi}
-                      cropsApi={cropsApi}
-                      containersApi={containersApi}
-                      customersApi={customersApi}
-                      today={orderToday}
-                    />,
-                  )}
-                  {page(
-                    paths.prices,
-                    <PricesPage
-                      api={pricesApi}
-                      customerPricesApi={customerPricesApi}
-                      cropsApi={cropsApi}
-                      customersApi={customersApi}
-                      weighingsApi={weighingsApi}
-                      today={pricesToday}
-                    />,
-                  )}
-                  {page(
-                    paths.newPricePeriod,
-                    <NewPricePeriodPage api={pricesApi} cropsApi={cropsApi} today={pricesToday} />,
-                  )}
-                  {page(
-                    paths.overview,
-                    <OverviewPage
-                      api={overviewApi}
-                      weighingsApi={weighingsApi}
-                      pricesApi={pricesApi}
-                      customerPricesApi={customerPricesApi}
-                      cropsApi={cropsApi}
-                      customersApi={customersApi}
-                      organisationApi={organisationApi}
-                      today={overviewToday}
-                    />,
-                  )}
-                  {page(
-                    paths.monthlyStatement,
-                    <MonthlyStatementPage
-                      api={statementsApi}
-                      deliveryFeesApi={deliveryFeesApi}
-                      unweighedLinesApi={unweighedLinesApi}
-                      overviewApi={overviewApi}
-                      weighingsApi={weighingsApi}
-                      pricesApi={pricesApi}
-                      customerPricesApi={customerPricesApi}
-                      cropsApi={cropsApi}
-                      customersApi={customersApi}
-                      today={overviewToday}
-                    />,
-                  )}
-                  {page(
-                    paths.harvestRecord,
-                    <HarvestRecordPage api={harvestRecordApi} today={overviewToday} />,
-                  )}
-                  {page(
-                    paths.admin,
-                    <AdminLayout>
-                      <UsersPage api={usersApi} customersApi={customersApi} />
-                    </AdminLayout>,
-                  )}
-                  {page(
-                    paths.crops,
-                    <AdminLayout>
-                      <CropsPage api={cropsApi} containersApi={containersApi} />
-                    </AdminLayout>,
-                  )}
-                  {page(
-                    paths.cropGroups,
-                    <AdminLayout>
-                      <CropGroupsPage api={cropsApi} />
-                    </AdminLayout>,
-                  )}
-                  {page(
-                    paths.customers,
-                    <AdminLayout>
-                      <CustomersPage api={customersApi} />
-                    </AdminLayout>,
-                  )}
-                  {page(
-                    paths.containers,
-                    <AdminLayout>
-                      <ContainersPage api={containersApi} />
-                    </AdminLayout>,
-                  )}
-                  {page(
-                    paths.seasons,
-                    <AdminLayout>
-                      <SeasonsPage api={seasonsApi} initialYear={seasonsYear} />
-                    </AdminLayout>,
-                  )}
-                  {page(
-                    paths.organisation,
-                    <AdminLayout>
-                      <OrganisationPage
-                        api={organisationApi}
+    <DeviceStoreContext value={store}>
+      <AuthProvider api={authApi}>
+        <WeighingQueueProvider
+          authApi={authApi}
+          weighingsApi={weighingsApi}
+          todaysHarvestApi={todaysHarvestApi}
+        >
+          <DraftsProvider>
+            <Routes>
+              <Route path={paths.login} element={<LoginPage />} />
+              <Route element={<RequireLogin />}>
+                {page(paths.changePassword, <ChangePasswordPage />)}
+                <Route element={<RequireOwnPassword />}>
+                  <Route element={<AppLayout organisationApi={organisationApi} />}>
+                    {page(
+                      paths.harvestPlan,
+                      <HarvestPlanPage
+                        api={harvestPlansApi}
+                        cropsApi={cropsApi}
+                        containersApi={containersApi}
+                        organisationApi={organisationApi}
+                        today={harvestPlanToday}
+                      />,
+                    )}
+                    {page(
+                      paths.gardener,
+                      <TodaysHarvestPage
+                        api={todaysHarvestApi}
+                        cropsApi={cropsApi}
+                        customersApi={customersApi}
+                        containersApi={containersApi}
+                        today={todaysHarvestToday}
+                      />,
+                    )}
+                    {page(
+                      paths.weighing,
+                      <WeighingPage
+                        api={weighingsApi}
+                        harvestApi={todaysHarvestApi}
+                        cropsApi={cropsApi}
+                        customersApi={customersApi}
+                        containersApi={containersApi}
+                        pricesApi={pricesApi}
+                        customerPricesApi={customerPricesApi}
                         deliveryFeesApi={deliveryFeesApi}
-                        today={organisationToday}
-                      />
-                    </AdminLayout>,
-                  )}
-                  {page(paths.noRole, <NoRolePage />)}
+                        unweighedLinesApi={unweighedLinesApi}
+                        today={weighingToday}
+                      />,
+                    )}
+                    {page(
+                      paths.kitchen,
+                      <OrderPage
+                        api={ordersApi}
+                        cropsApi={cropsApi}
+                        containersApi={containersApi}
+                        customersApi={customersApi}
+                        today={orderToday}
+                      />,
+                    )}
+                    {page(
+                      paths.prices,
+                      <PricesPage
+                        api={pricesApi}
+                        customerPricesApi={customerPricesApi}
+                        cropsApi={cropsApi}
+                        customersApi={customersApi}
+                        weighingsApi={weighingsApi}
+                        today={pricesToday}
+                      />,
+                    )}
+                    {page(
+                      paths.newPricePeriod,
+                      <NewPricePeriodPage
+                        api={pricesApi}
+                        cropsApi={cropsApi}
+                        today={pricesToday}
+                      />,
+                    )}
+                    {page(
+                      paths.overview,
+                      <OverviewPage
+                        api={overviewApi}
+                        weighingsApi={weighingsApi}
+                        pricesApi={pricesApi}
+                        customerPricesApi={customerPricesApi}
+                        cropsApi={cropsApi}
+                        customersApi={customersApi}
+                        organisationApi={organisationApi}
+                        today={overviewToday}
+                      />,
+                    )}
+                    {page(
+                      paths.monthlyStatement,
+                      <MonthlyStatementPage
+                        api={statementsApi}
+                        deliveryFeesApi={deliveryFeesApi}
+                        unweighedLinesApi={unweighedLinesApi}
+                        overviewApi={overviewApi}
+                        weighingsApi={weighingsApi}
+                        pricesApi={pricesApi}
+                        customerPricesApi={customerPricesApi}
+                        cropsApi={cropsApi}
+                        customersApi={customersApi}
+                        today={overviewToday}
+                      />,
+                    )}
+                    {page(
+                      paths.harvestRecord,
+                      <HarvestRecordPage api={harvestRecordApi} today={overviewToday} />,
+                    )}
+                    {page(
+                      paths.admin,
+                      <AdminLayout>
+                        <UsersPage api={usersApi} customersApi={customersApi} />
+                      </AdminLayout>,
+                    )}
+                    {page(
+                      paths.crops,
+                      <AdminLayout>
+                        <CropsPage api={cropsApi} containersApi={containersApi} />
+                      </AdminLayout>,
+                    )}
+                    {page(
+                      paths.cropGroups,
+                      <AdminLayout>
+                        <CropGroupsPage api={cropsApi} />
+                      </AdminLayout>,
+                    )}
+                    {page(
+                      paths.customers,
+                      <AdminLayout>
+                        <CustomersPage api={customersApi} />
+                      </AdminLayout>,
+                    )}
+                    {page(
+                      paths.containers,
+                      <AdminLayout>
+                        <ContainersPage api={containersApi} />
+                      </AdminLayout>,
+                    )}
+                    {page(
+                      paths.seasons,
+                      <AdminLayout>
+                        <SeasonsPage api={seasonsApi} initialYear={seasonsYear} />
+                      </AdminLayout>,
+                    )}
+                    {page(
+                      paths.organisation,
+                      <AdminLayout>
+                        <OrganisationPage
+                          api={organisationApi}
+                          deliveryFeesApi={deliveryFeesApi}
+                          today={organisationToday}
+                        />
+                      </AdminLayout>,
+                    )}
+                    {page(paths.noRole, <NoRolePage />)}
+                  </Route>
                 </Route>
               </Route>
-            </Route>
-            <Route path="*" element={<Home />} />
-          </Routes>
-        </DraftsProvider>
-      </WeighingQueueProvider>
-    </AuthProvider>
+              <Route path="*" element={<Home />} />
+            </Routes>
+          </DraftsProvider>
+        </WeighingQueueProvider>
+      </AuthProvider>
+    </DeviceStoreContext>
   )
 }
 

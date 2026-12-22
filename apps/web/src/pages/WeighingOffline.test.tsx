@@ -203,6 +203,7 @@ function farm(lines: ToWeighLine[] = []) {
     logIn: (user: CurrentUser | null) => (session = user),
     /** The device shows bars, but nothing gets through. */
     loseData: () => (connected = false),
+    restoreData: () => (connected = true),
     /** The network is gone, and the browser says so. */
     async disconnect() {
       connected = false
@@ -305,7 +306,9 @@ describe('weighing without a connection (US-OF-02)', () => {
 
     await weigh('Spinat', '1900')
     await waitFor(() => expect(waitingRows()).toHaveLength(1))
-    expect(screen.getByText('1.000 g spinat til Restaurant A er gemt, venter')).toBeInTheDocument()
+    expect(
+      await screen.findByText('1.000 g spinat til Restaurant A er gemt, venter'),
+    ).toBeInTheDocument()
     await weigh('Grønkål', '2000')
     await waitFor(() => expect(waitingRows()).toHaveLength(2))
     await weigh('Rødbede', '2100')
@@ -316,6 +319,21 @@ describe('weighing without a connection (US-OF-02)', () => {
     expect(status).toHaveTextContent('Offline, 3 venter')
     expect(status).toHaveClass('hv-sync-offline')
     expect(at.saved.size).toBe(0)
+  })
+
+  it('says in whose name it weighs while it is offline, and only then', async () => {
+    const at = farm([line('l1', 'spinach')])
+    open(at)
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+    expect(screen.queryByText(/Du vejer som/)).not.toBeInTheDocument()
+
+    await at.disconnect()
+    expect((await screen.findByText(/Du vejer som/)).closest('[role=status]')).toHaveTextContent(
+      'Offline. Du vejer som Test Gardener.',
+    )
+
+    await at.reconnect()
+    await waitFor(() => expect(screen.queryByText(/Du vejer som/)).not.toBeInTheDocument())
   })
 
   it('AC1: bars on the device but nothing gets through is offline too', async () => {
@@ -443,6 +461,8 @@ describe('a rejected weighing (US-OF-02 AC3)', () => {
     ).toBeInTheDocument()
 
     await userEvent.click(within(group).getByRole('button', { name: /^Ret spinat/i }))
+    // It does not wait to be sent: it is sent when it has been corrected.
+    expect(screen.getByText(/^Til Restaurant A, vejet \d\d\.\d\d$/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Ryd' }))
     await type('700')
     await userEvent.click(screen.getByRole('button', { name: 'Gem ændring' }))
@@ -667,5 +687,107 @@ describe('the session and the user (US-OF-02 AC4)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Vejningerne kan ikke sendes, fordi du ikke længere har rollen Gartner. De bliver på enheden.',
     )
+  })
+})
+
+describe('the app opened without a connection (US-OF-02)', () => {
+  it('Vejning opens with its latest list, and a weighing made there is sent later', async () => {
+    const at = farm([line('l1', 'spinach')])
+    const visit = open(at)
+    await weigh('Spinat', '1900')
+    await pill('Forbundet. Alt er sendt.')
+    await waitFor(() => expect(at.saved.size).toBe(1))
+    await within(weighedToday()).findByText('1.000 g')
+    // Give the device time to store the list before the app is closed.
+    await waitFor(async () =>
+      expect(JSON.stringify(await createDeviceStore(factory).recall('vejning'))).toContain(
+        'saved-1',
+      ),
+    )
+    visit.unmount()
+
+    await at.disconnect()
+    open(at)
+    expect(await screen.findByRole('list', { name: 'Vejet i dag' })).toHaveTextContent('1.000 g')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/Du vejer som Test Gardener\./)).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Tilføj' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Ny vejning uden bestilling' }))
+    await userEvent.selectOptions(screen.getByLabelText('Afgrøde'), 'Rødbede')
+    await userEvent.click(screen.getByRole('radio', { name: 'Restaurant B' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Start vejning' }))
+    await type('800')
+    await save('Restaurant B')
+    await waitFor(() => expect(waitingRows()).toHaveLength(1))
+
+    await at.reconnect()
+
+    await pill('Forbundet. Alt er sendt.')
+    expect(at.saved.size).toBe(2)
+    expect(within(weighedToday()).getAllByRole('button')).toHaveLength(2)
+  })
+
+  it("shows the farm's name when the connection returns", async () => {
+    const at = farm()
+    open(at).unmount()
+    await waitFor(async () => expect(await createDeviceStore(factory).recall('user')).toBeDefined())
+    await at.disconnect()
+    open(at)
+    await screen.findByRole('main')
+    await at.reconnect()
+
+    expect(await screen.findByText('Example Farm')).toBeInTheDocument()
+  })
+
+  it('keeps no price, e-mail or password on the device', async () => {
+    const at = farm()
+    await put({ grossGrams: 500 })
+    open(at)
+    await within(await screen.findByRole('list', { name: 'Vejet i dag' })).findByText('500 g')
+    const store = createDeviceStore(factory)
+    await waitFor(async () =>
+      expect(JSON.stringify(await store.recall('vejning'))).toContain('saved-1'),
+    )
+
+    const kept = JSON.stringify([await store.recall('vejning'), await store.recall('user')])
+    expect(kept).not.toMatch(/pricePerKg|@|password"/i)
+    expect(kept).not.toContain('"amount":10')
+  })
+
+  it('without an earlier login on the device it shows the login page', async () => {
+    const at = farm()
+    await at.disconnect()
+    open(at)
+
+    expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
+  })
+
+  it('a session the server has ended does not open offline afterwards', async () => {
+    const at = farm()
+    open(at).unmount()
+    await waitFor(async () => expect(await createDeviceStore(factory).recall('user')).toBeDefined())
+    at.logIn(null)
+    const second = open(at)
+    await screen.findByRole('button', { name: 'Log ind' })
+    second.unmount()
+
+    await at.disconnect()
+    open(at)
+    expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
+  })
+
+  it('opened offline with a session that has ended, the gardener logs in before anything is sent', async () => {
+    const at = farm()
+    open(at).unmount()
+    await waitFor(async () => expect(await createDeviceStore(factory).recall('user')).toBeDefined())
+    await put({})
+    await at.disconnect()
+    at.logIn(null)
+    open(at)
+    await screen.findByRole('main')
+    await at.reconnect()
+
+    expect(await screen.findByRole('alertdialog', { name: 'Du er logget ud' })).toBeInTheDocument()
+    expect(at.saved.size).toBe(0)
   })
 })
