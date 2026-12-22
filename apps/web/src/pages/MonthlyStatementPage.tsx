@@ -32,6 +32,8 @@ import { MissingPrices } from '../prices/MissingPrices'
 import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
 import type { CustomerPricesApi } from '../prices/customerPricesApi'
+import { useDocumentTitle } from '../print/useDocumentTitle'
+import { statementFileTitle } from '../statements/statementPrint'
 import { statementRows } from '../statements/statementRows'
 import { StatementPrintout } from '../statements/StatementPrintout'
 import {
@@ -363,6 +365,7 @@ export function MonthlyStatementPage({
       : null
   // Not while something failed: the statement on the screen may then be older than the last change.
   const printable = !failure && fetched && shown && rows ? { ...fetched, rows } : null
+  useDocumentTitle(printable && statementFileTitle(printable.statement, printable.on))
 
   return (
     <main className={printable ? 'app-page app-print-page' : 'app-page'}>

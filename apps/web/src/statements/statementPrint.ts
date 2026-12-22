@@ -40,6 +40,15 @@ export function provisionalReasons(statement: MonthlyStatement, fetchedOn: strin
   return reasons
 }
 
+/**
+ * The name the statement is saved under as PDF: "Månedsopgørelse Restaurant A 2026-12", with
+ * «foreløbig» at the end when the sheet says «Foreløbig opgørelse».
+ */
+export function statementFileTitle(statement: MonthlyStatement, fetchedOn: string): string {
+  const title = `Månedsopgørelse ${statement.customerName} ${statement.month}`
+  return provisionalReasons(statement, fetchedOn).length > 0 ? `${title} foreløbig` : title
+}
+
 /*
  * Heights on paper in mm, for the sizes in the print rules in index.css. An A4 sheet has 273 mm
  * inside the 12 mm margins. The pages are filled to 240 mm, and the text is counted as wrapping

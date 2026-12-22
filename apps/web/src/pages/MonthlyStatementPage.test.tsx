@@ -995,4 +995,41 @@ describe('Månedsopgørelse on paper (US-MO-02)', () => {
     expect(printout()).toHaveTextContent('Ingen vejninger i måneden.')
     expect(within(printout()).queryByRole('table', { hidden: true })).not.toBeInTheDocument()
   })
+
+  it('names the PDF after the customer and the month when the statement is final', async () => {
+    renderStatement({ api: changedApi(priced) })
+    await chooseRestaurantB()
+
+    expect(document.title).toBe('Månedsopgørelse Restaurant B 2026-11')
+  })
+
+  it('names the PDF «foreløbig» when the sheet says so, for a missing price and a running month', async () => {
+    renderStatement()
+    await chooseRestaurantB()
+    expect(document.title).toBe('Månedsopgørelse Restaurant B 2026-11 foreløbig')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Vis næste måned' }))
+    await waitFor(() =>
+      expect(document.title).toBe('Månedsopgørelse Restaurant B 2026-12 foreløbig'),
+    )
+  })
+
+  it('the PDF’s name follows the chosen customer', async () => {
+    renderStatement({ api: changedApi(priced) })
+    await waitFor(() => expect(document.title).toBe('Månedsopgørelse Restaurant A 2026-11'))
+
+    await chooseRestaurantB()
+
+    expect(document.title).toBe('Månedsopgørelse Restaurant B 2026-11')
+  })
+
+  it('the title is «Høst» again when the page is left', async () => {
+    renderStatement()
+    await chooseRestaurantB()
+    const tabs = screen.getByRole('navigation', { name: 'Overblik' })
+
+    await userEvent.click(within(tabs).getByRole('link', { name: 'Overblik' }))
+
+    await waitFor(() => expect(document.title).toBe('Høst'))
+  })
 })

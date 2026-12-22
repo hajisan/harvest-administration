@@ -15,6 +15,7 @@ import {
   dayGramsText,
   harvestRecordFailureText,
   hasSundayWeighing,
+  recordFileTitle,
   sectionTitle,
   type DayColumn,
 } from '../overview/harvestRecordText'
@@ -23,6 +24,7 @@ import { OverviewTabs } from '../overview/OverviewTabs'
 import { PeriodChoice } from '../overview/PeriodChoice'
 import { usePeriodChoice } from '../overview/usePeriodChoice'
 import { todayIso } from '../prices/priceText'
+import { useDocumentTitle } from '../print/useDocumentTitle'
 import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -73,6 +75,7 @@ export function HarvestRecordPage({ api = defaultHarvestRecordApi, today }: Prop
 
   // The record on screen belongs to the period that is asked for. An older one is not shown.
   const shown = record && record.from === from && record.to === to ? record : null
+  useDocumentTitle(shown && choice.period ? recordFileTitle(choice.period) : null)
   const withSunday = shown ? hasSundayWeighing(shown) : false
 
   return (

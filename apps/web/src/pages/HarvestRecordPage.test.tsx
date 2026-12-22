@@ -246,6 +246,19 @@ describe('Høstopgørelse (US-OV-05)', () => {
     expect(print).toHaveBeenCalledTimes(1)
   })
 
+  it('names the PDF after the period, and the title is «Høst» again when the page is left', async () => {
+    renderRecord()
+    await screen.findByRole('region', { name: 'Restaurant A, uge 10' })
+    expect(document.title).toBe('Høstopgørelse 2026')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Måned' }))
+    await waitFor(() => expect(document.title).toBe('Høstopgørelse 2026-12'))
+
+    const tabs = screen.getByRole('navigation', { name: 'Overblik' })
+    await userEvent.click(within(tabs).getByRole('link', { name: 'Overblik' }))
+    await waitFor(() => expect(document.title).toBe('Høst'))
+  })
+
   it('is the tab «Høstopgørelse» next to «Månedsopgørelse»', async () => {
     renderRecord({ path: '/overblik' })
 
