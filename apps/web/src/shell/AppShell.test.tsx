@@ -167,6 +167,31 @@ describe('bottom navigation on a phone', () => {
   })
 })
 
+describe('what a kitchen sees (US-AU-04)', () => {
+  it.each([
+    ['an iPad', false],
+    ['a phone', true],
+  ])('AC3: only Bestilling and the profile menu on %s', async (_, phone) => {
+    if (phone) onPhone()
+    renderAt('/koekken', userWith('KITCHEN'))
+
+    const tabs = await screen.findByRole('navigation', { name: 'Skærme' })
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Bestilling'])
+    expect(screen.queryByRole('link', { name: 'Indstillinger' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Profil: Test User' }))
+    expect(
+      within(screen.getByRole('menu', { name: 'Profil' }))
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Skift adgangskode', 'Log ud'])
+  })
+})
+
 describe('settings menu', () => {
   it('lists only the settings pages that exist, in two groups', async () => {
     renderAt('/admin/organisation', userWith('ADMIN'))

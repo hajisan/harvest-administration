@@ -1041,6 +1041,19 @@ class TodaysHarvestIntegrationTests {
             assertThat(toWeigh(WEDNESDAY).get(0).get("closed").asBoolean()).isFalse();
         }
 
+        /** US-AU-04. */
+        @Test
+        void aContainerFromAnotherOrganisationCannotBeWeighedIn() throws Exception {
+            BrowserSession otherAdmin = loggedIn(testUsers.create("Other Admin", Role.ADMIN));
+            String otherCrate = idOf(otherAdmin.post(
+                    "/api/v1/containers", "{\"name\":\"Crate\",\"icon\":\"CRATE\",\"tareGrams\":900}"));
+            String line = order(kitchenA, WEDNESDAY, 1, crate, null);
+            assertThat(markResponse(line, true).statusCode()).isEqualTo(200);
+
+            assertThat(weighResponse(line, 1, otherCrate, 2_000).statusCode()).isEqualTo(404);
+            assertThat(weighingsInDatabase()).isZero();
+        }
+
         /** US-VE-04. */
         @Test
         void linesFromAnotherOrganisationAreNeverListedToWeighAndCannotBeWeighedOrClosed() throws Exception {

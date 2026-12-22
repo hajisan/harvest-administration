@@ -349,6 +349,7 @@ const roleCases: { name: string; roles: Role[] }[] = [
   { name: 'GARDENER', roles: ['GARDENER'] },
   { name: 'KITCHEN', roles: ['KITCHEN'] },
   { name: 'ADMIN', roles: ['ADMIN'] },
+  { name: 'GARDENER and ADMIN', roles: ['GARDENER', 'ADMIN'] },
   { name: 'no role', roles: [] },
 ]
 
@@ -397,7 +398,10 @@ describe('page access per role (US-AU-04, #84)', () => {
   }
   const cases = (Object.keys(whoMayOpen) as (keyof typeof whoMayOpen)[]).flatMap((path) =>
     roleCases.map(({ name, roles }) => {
-      const allowed = whoMayOpen[path].includes(name)
+      // Several roles add up (ADR-0006).
+      const allowed = (roles.length > 0 ? roles : [name]).some((role) =>
+        whoMayOpen[path].includes(role),
+      )
       return { path, name, roles, allowed, expected: allowed ? path : startPageFor(roles) }
     }),
   )
@@ -411,6 +415,15 @@ describe('page access per role (US-AU-04, #84)', () => {
       if (!allowed) {
         expect(screen.queryByRole('heading', { name: headingOf[path] })).not.toBeInTheDocument()
       }
+    },
+  )
+
+  it.each(['/', '/admin/findes-ikke', '/priser/findes-ikke', '/overblik/findes-ikke'])(
+    'AC3: a kitchen opening the unknown address %s ends on Bestilling',
+    async (path) => {
+      renderAs(userWith('KITCHEN'), path)
+
+      await expectPage(paths.kitchen, 'Bestilling')
     },
   )
 

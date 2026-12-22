@@ -320,8 +320,11 @@ class ContainerIntegrationTests {
 
             HttpResponse<String> changed =
                     adminBrowser.put(path(halfCrate), countingJson("Half crate", "LOW_CRATE", 650, othersCrate, "1/2"));
+            HttpResponse<String> created =
+                    adminBrowser.post(CONTAINERS, countingJson("Low crate", "LOW_CRATE", 650, othersCrate, "1/2"));
 
             assertThat(changed.statusCode()).isEqualTo(404);
+            assertThat(created.statusCode()).isEqualTo(404);
         }
 
         @Test

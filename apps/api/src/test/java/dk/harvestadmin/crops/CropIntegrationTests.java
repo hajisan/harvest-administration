@@ -410,6 +410,21 @@ class CropIntegrationTests extends MasterDataApi {
         }
 
         @Test
+        void changingOwnCropToOtherOrganisationsPlantFamilyOrContainerIsRejected() throws Exception {
+            String id = createKale("[]");
+            String othersFamily = create(other, PLANT_FAMILIES, nameJson("Brassicaceae"));
+            String othersCrate =
+                    create(other, CONTAINERS, "{\"name\":\"Crate\",\"icon\":\"CRATE\",\"tareGrams\":1800}");
+            String withOthersFamily = "{\"name\":\"Kale\",\"categoryId\":\"" + cabbages + "\",\"plantFamilyId\":\""
+                    + othersFamily + "\"}";
+
+            assertThat(adminBrowser.put(path(id), withOthersFamily).statusCode()).isEqualTo(404);
+            assertThat(adminBrowser.put(path(id), kaleJson("Kale", null, "[\"" + othersCrate + "\"]")).statusCode())
+                    .isEqualTo(404);
+            assertThat(list(adminBrowser, CROPS).get(0).get("containerIds")).isEmpty();
+        }
+
+        @Test
         void unknownCropGives404() throws Exception {
             assertThat(adminBrowser.post(path(UUID.randomUUID().toString()) + "/archive", "").statusCode())
                     .isEqualTo(404);
