@@ -46,6 +46,20 @@ export const addFailureText: Record<HarvestPlansFailure, string> = {
     'Ingen afgrøder er tilføjet. Der er ingen forbindelse til serveren. De er stadig valgt, så prøv igen.',
 }
 
+/**
+ * Changing several crops failed (US-HL-04). What the gardener chose is still chosen. Crops removed
+ * from the plan are named instead (`removedText`), so a conflict here is a closed week.
+ */
+export const changeSeveralFailureText: Record<HarvestPlansFailure, string> = {
+  conflict: 'Ingen afgrøder er ændret. Ugen er afsluttet i mellemtiden. Siden er genindlæst.',
+  invalid: 'Ingen afgrøder er ændret. Genindlæs siden.',
+  'not-found': 'Ingen afgrøder er ændret. Høstlisten findes ikke længere. Genindlæs siden.',
+  forbidden: 'Ingen afgrøder er ændret. Kun gartnere kan ændre høstlisten.',
+  'session-ended': 'Du er blevet logget ud.',
+  unavailable:
+    'Ingen afgrøder er ændret. Der er ingen forbindelse til serveren. De er stadig valgt, så prøv igen.',
+}
+
 /** Removing a crop from the plan failed. */
 export const removeFailureText: Record<RemoveFailure, string> = {
   'has-orders': 'Afgrøden har bestillinger. Sæt den på Slut i stedet.',

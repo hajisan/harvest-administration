@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { CheckRow } from '../ui/CheckRow'
 import { Field } from '../ui/Field'
 import { FoldingListGroup } from '../ui/ListRow'
@@ -13,7 +13,16 @@ interface Props {
   chosen: ReadonlySet<string>
   onToggle(cropId: string): void
   /** Line 2 of a crop's row, never empty. */
-  subOf(crop: Crop): string
+  subOf(crop: Crop): ReactNode
+  /** What stands to the right on a crop's row, e.g. its quantity. */
+  endOf?(crop: Crop): ReactNode
+  /**
+   * Gives each category «Vælg alle» and «Fravælg alle» (US-HL-04). While searching they are for the
+   * crops that are shown.
+   */
+  onToggleAll?(cropIds: string[], choose: boolean): void
+  /** The one category that is open to begin with. Without it they all are. */
+  openCategoryId?: string
   /** Shown when there are no crops to choose at all. */
   emptyText: string
 }
@@ -30,10 +39,20 @@ export function CropPicker({
   chosen,
   onToggle,
   subOf,
+  endOf,
+  onToggleAll,
+  openCategoryId,
   emptyText,
 }: Props) {
   const [query, setQuery] = useState('')
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const [folded, setFolded] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        openCategoryId === undefined
+          ? []
+          : categories.map((category) => category.id).filter((id) => id !== openCategoryId),
+      ),
+  )
   const wanted = query.trim().toLocaleLowerCase('da')
   const searching = wanted !== ''
 
@@ -81,6 +100,7 @@ export function CropPicker({
         <ul className="hv-list app-crop-picker" aria-label={label}>
           {shown.map(({ category, crops: all, matches }) => {
             const open = searching || !folded.has(category.id)
+            const allChosen = matches.every((crop) => chosen.has(crop.id))
             return [
               <FoldingListGroup
                 key={category.id}
@@ -89,6 +109,18 @@ export function CropPicker({
                 chosen={all.filter((crop) => chosen.has(crop.id)).length}
                 open={open}
                 onToggle={searching ? undefined : () => toggleFold(category.id)}
+                total={all.length}
+                action={
+                  onToggleAll && {
+                    label: allChosen ? 'Fravælg alle' : 'Vælg alle',
+                    accessibleLabel: `${allChosen ? 'Fravælg alle' : 'Vælg alle'} i ${category.name}`,
+                    onSelect: () =>
+                      onToggleAll(
+                        matches.map((crop) => crop.id),
+                        !allChosen,
+                      ),
+                  }
+                }
               />,
               ...(open
                 ? matches.map((crop) => (
@@ -96,6 +128,7 @@ export function CropPicker({
                       key={crop.id}
                       title={cropLabel(crop)}
                       sub={subOf(crop)}
+                      end={endOf?.(crop)}
                       checked={chosen.has(crop.id)}
                       checkLabel={cropLabel(crop)}
                       onToggle={() => onToggle(crop.id)}

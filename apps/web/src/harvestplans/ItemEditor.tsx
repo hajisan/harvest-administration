@@ -9,12 +9,10 @@ import { StatusPicker } from '../ui/StatusPicker'
 import { Stepper } from '../ui/Stepper'
 import { weekLabel } from '../weeks/dateText'
 import type { HarvestPlanItem, HarvestPlanItemInput } from './harvestPlansApi'
-import { containerInText, quantityLabel, statusLook, statusOrder } from './planText'
+import { containerInText, quantityLabel, statusOptions } from './planText'
 
 /** At most as long as the API allows (US-HL-02). */
 const MAX_NOTE_LENGTH = 500
-
-const statusOptions = statusOrder.map((status) => ({ value: status, ...statusLook[status] }))
 
 /** How soon a change is sent: a tap on a tile at once, the stepper after a short pause. */
 export type SaveTiming = 'now' | 'soon'

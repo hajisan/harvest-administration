@@ -17,15 +17,20 @@ record PlanItemDetails(HarvestPlanItemStatus status, Integer containerCount, UUI
         if (status == null) {
             throw new InvalidValueException("A status is required");
         }
+        requireValidQuantity(containerCount, containerId);
+        note = note == null || note.isBlank() ? null : note.strip();
+        if (note != null && note.length() > MAX_NOTE_LENGTH) {
+            throw new InvalidValueException("A note has at most " + MAX_NOTE_LENGTH + " characters");
+        }
+    }
+
+    /** A quantity is optional, but its number and container come together. */
+    static void requireValidQuantity(Integer containerCount, UUID containerId) {
         if ((containerCount == null) != (containerId == null)) {
             throw new InvalidValueException("A quantity needs both a number and a container");
         }
         if (containerCount != null && (containerCount < 1 || containerCount > MAX_CONTAINER_COUNT)) {
             throw new InvalidValueException("The number of containers is from 1 to " + MAX_CONTAINER_COUNT);
-        }
-        note = note == null || note.isBlank() ? null : note.strip();
-        if (note != null && note.length() > MAX_NOTE_LENGTH) {
-            throw new InvalidValueException("A note has at most " + MAX_NOTE_LENGTH + " characters");
         }
     }
 

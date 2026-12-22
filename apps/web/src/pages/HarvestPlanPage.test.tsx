@@ -92,6 +92,8 @@ function fakeHarvestPlansApi(initial: HarvestPlan[] = []): HarvestPlansApi {
       update(planId, (items) => items.map((i) => (i.id === itemId ? changed : i)))
       return { ok: true as const, value: changed }
     }),
+    changeItems: vi.fn(),
+    orderedCrops: vi.fn(),
     removeItem: vi.fn(async (planId: string, itemId: string) => {
       update(planId, (items) => items.filter((i) => i.id !== itemId))
       return { ok: true as const, value: null }

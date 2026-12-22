@@ -83,6 +83,40 @@
         "required" : [ "active" ],
         "type" : "object"
       },
+      "ChangeHarvestPlanItemsRequest" : {
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers. Sent together with containerId and without status, which is then not changed.",
+            "example" : 3,
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "The container of the quantity. Crops that cannot use it are not changed.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cropIds" : {
+            "description" : "Crops on the plan, each once.",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "status" : {
+            "description" : "The new status. Sent alone: the quantity is then not changed.",
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "cropIds" ],
+        "type" : "object"
+      },
       "ChangePasswordRequest" : {
         "properties" : {
           "currentPassword" : {
@@ -504,6 +538,27 @@
         "required" : [ "detail", "status" ],
         "type" : "object"
       },
+      "CropsNotChangedResponse" : {
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "removedCropIds" : {
+            "description" : "The crops that are no longer on the plan. Missing when the week is closed.",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "detail", "status" ],
+        "type" : "object"
+      },
       "CurrentUserResponse" : {
         "properties" : {
           "email" : {
@@ -856,6 +911,27 @@
           }
         },
         "required" : [ "cropId", "id", "status" ],
+        "type" : "object"
+      },
+      "HarvestPlanItemsChangedResponse" : {
+        "properties" : {
+          "changed" : {
+            "description" : "As they are now, in the order they were sent.",
+            "items" : {
+              "$ref" : "#/components/schemas/HarvestPlanItemResponse"
+            },
+            "type" : "array"
+          },
+          "notChangedCropIds" : {
+            "description" : "Crops that cannot use the container and are as before.",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "changed", "notChangedCropIds" ],
         "type" : "object"
       },
       "HarvestPlanResponse" : {
@@ -1554,6 +1630,19 @@
           }
         },
         "required" : [ "closed", "crops", "customerId", "days", "deliveredSoFar", "hasPlan", "isoWeek", "isoYear" ],
+        "type" : "object"
+      },
+      "OrderedCropsResponse" : {
+        "properties" : {
+          "cropIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "cropIds" ],
         "type" : "object"
       },
       "OrganicCertNumberRequest" : {
@@ -4463,6 +4552,79 @@
       }
     },
     "/api/v1/harvest-plans/{planId}/items/batch" : {
+      "patch" : {
+        "description" : "Only what is sent is changed. Crops that cannot use the container are not changed and are listed in the answer. If a crop is no longer on the plan, none are changed.",
+        "operationId" : "changeHarvestPlanItems",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeHarvestPlanItemsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HarvestPlanItemsChangedResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid, a crop is sent twice, or both or neither of status and quantity are sent."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener, or the CSRF token is missing."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan or crop in the organisation."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CropsNotChangedResponse"
+                }
+              }
+            },
+            "description" : "Some crops are no longer on the plan, or the week is closed."
+          }
+        },
+        "summary" : "Set a status or a quantity on several crops of a week's harvest plan at once",
+        "tags" : [ "Harvest plans" ]
+      },
       "post" : {
         "description" : "All of them or none. If some are archived or already on the plan, the 409 answer lists them.",
         "operationId" : "addHarvestPlanItems",
@@ -4673,6 +4835,50 @@
           }
         },
         "summary" : "Set a crop's status, quantity and note on a week's harvest plan",
+        "tags" : [ "Harvest plans" ]
+      }
+    },
+    "/api/v1/harvest-plans/{planId}/ordered-crops" : {
+      "get" : {
+        "operationId" : "listOrderedCrops",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderedCropsResponse"
+                }
+              }
+            },
+            "description" : "OK."
+          },
+          "401" : {
+            "description" : "Not logged in."
+          },
+          "403" : {
+            "description" : "Not a gardener."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "No such harvest plan in the organisation."
+          }
+        },
+        "summary" : "The crops on a week's harvest plan that kitchens have ordered",
         "tags" : [ "Harvest plans" ]
       }
     },

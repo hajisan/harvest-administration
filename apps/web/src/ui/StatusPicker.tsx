@@ -13,7 +13,8 @@ interface Props<T extends string> {
   /** Names the group: "Status i uge 50". */
   label: string
   options: StatusOption<T>[]
-  value: T
+  /** Nothing is chosen yet when it is `undefined`, e.g. for several crops at once (US-HL-04). */
+  value: T | undefined
   onChange(value: T): void
 }
 

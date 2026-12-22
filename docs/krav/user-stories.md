@@ -756,6 +756,13 @@ so that **I save time at the start and end of a season**.
 1. *Given* five selected crops, *when* I set "pause", *then* all five get the status.
 2. *Given* several selected crops, *when* I set a container and quantity, *then* all of them get it, and a crop that cannot use the container is listed and not changed.
 
+**Notes**
+
+- Decided 2026-12-22: a status or a quantity is set at a time. Only what was chosen is changed: a status leaves the quantity and the note as they are, and a quantity leaves the status and the note. The note is not offered for several crops, because it would overwrite the notes they have.
+- A crop can use a container that is linked to it, or the one it already has on the plan, as when one crop is changed (US-HL-02). The crops that cannot are named before and after saving. If none of them can, nothing can be saved.
+- Any other error changes nothing for any crop. If one has been removed from the plan meanwhile, it is named, and the others are still chosen.
+- Orders follow the same rule as when one crop is changed: they stand and are still harvested, and the change is not blocked. Before saving, the gardener sees which of the chosen crops are ordered. If that cannot be read, the page says so, and the crops can still be saved.
+
 ### US-HL-05 Reserve a crop for one customer
 
 **Area:** Harvest plan · **Priority:** Should · **Requirements:** F-HL-06

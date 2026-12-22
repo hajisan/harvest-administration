@@ -10,11 +10,13 @@ import dk.harvestadmin.crops.CropService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,6 +38,7 @@ class HarvestPlanService {
     static final String CROP_ON_PLAN = "The crop is already on the week's harvest plan";
     static final String CROP_ARCHIVED = "The crop is archived";
     static final String CROPS_NOT_ADDED = "No crops were added, because some of them cannot be";
+    static final String CROPS_NOT_CHANGED = "No crops were changed, because some of them are no longer on the plan";
     static final String CROP_TWICE = "A crop is in the list more than once";
     /** The web app tells this conflict apart from a closed week by its text. */
     static final String CROP_HAS_ORDERS = "The crop has orders. Set it to FINISHED instead";
@@ -67,6 +70,9 @@ class HarvestPlanService {
 
     /** One of several crops to add, with its status, quantity and note. */
     record NewItem(UUID cropId, PlanItemDetails details) {}
+
+    /** The items changed together, and the crops that could not use the container (US-HL-04 AC2). */
+    record ChangedItems(List<HarvestPlanItem> changed, List<UUID> notChangedCropIds) {}
 
     /** Every plan in the organisation, the newest week first. */
     @Transactional(readOnly = true)
@@ -150,10 +156,7 @@ class HarvestPlanService {
     @PreAuthorize("hasRole('GARDENER')")
     public List<HarvestPlanItem> addItems(AuthenticatedUser gardener, UUID planId, List<NewItem> newItems) {
         HarvestPlan plan = open(plans.findInOrganisationForUpdate(planId, gardener.organisationId()));
-        Set<UUID> cropIds = newItems.stream().map(NewItem::cropId).collect(Collectors.toSet());
-        if (cropIds.size() < newItems.size()) {
-            throw new InvalidValueException(CROP_TWICE);
-        }
+        Set<UUID> cropIds = eachOnce(newItems.stream().map(NewItem::cropId).toList());
         Map<UUID, CropChoice> choices = crops.choices(gardener, cropIds);
         Set<UUID> onPlan = items.findByPlan(gardener.organisationId(), planId).stream()
                 .map(HarvestPlanItem::getCropId)
@@ -182,6 +185,57 @@ class HarvestPlanService {
     }
 
     /**
+     * Sets a status or a quantity on several crops at once (US-HL-04), and nothing else on them. A
+     * crop that cannot use the container is left as it is and named in the answer (AC2). If a crop
+     * has been removed from the plan, none are changed, and the conflict says which. Orders are not
+     * touched, as when one crop is changed.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('GARDENER')")
+    public ChangedItems changeItems(
+            AuthenticatedUser gardener, UUID planId, List<UUID> cropIds, PlanItemChange change) {
+        openPlan(gardener, planId);
+        Set<UUID> wanted = eachOnce(cropIds);
+        Map<UUID, HarvestPlanItem> planned =
+                items.findCropsInPlanForUpdate(gardener.organisationId(), planId, wanted).stream()
+                        .collect(Collectors.toMap(HarvestPlanItem::getCropId, Function.identity()));
+        Map<UUID, CropChoice> choices = crops.choices(gardener, wanted);
+        List<UUID> removed =
+                cropIds.stream().filter(cropId -> !planned.containsKey(cropId)).toList();
+        if (!removed.isEmpty()) {
+            throw new ConflictException(
+                    CROPS_NOT_CHANGED, Map.of(CropsNotChangedResponse.REMOVED_CROP_IDS, removed));
+        }
+        List<HarvestPlanItem> changed = new ArrayList<>();
+        List<UUID> notChanged = new ArrayList<>();
+        for (UUID cropId : cropIds) {
+            HarvestPlanItem item = planned.get(cropId);
+            if (item.changeIfPossible(change, choices.get(cropId).containerIds())) {
+                changed.add(item);
+            } else {
+                notChanged.add(cropId);
+            }
+        }
+        return new ChangedItems(changed, notChanged);
+    }
+
+    /**
+     * The crops on the plan that kitchens have ordered, so the gardener can see it before changing
+     * several of them (US-HL-04).
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('GARDENER')")
+    public List<UUID> orderedCrops(AuthenticatedUser gardener, UUID planId) {
+        List<HarvestPlanItem> planned = get(gardener, planId).items();
+        Set<UUID> ordered = orders.withOrders(
+                gardener.organisationId(), planned.stream().map(HarvestPlanItem::getId).toList());
+        return planned.stream()
+                .filter(item -> ordered.contains(item.getId()))
+                .map(HarvestPlanItem::getCropId)
+                .toList();
+    }
+
+    /**
      * Removes a crop from the plan. The row stays, marked deleted with who and when (AC7, BR-10). A
      * crop the kitchens have ordered stays: the gardener sets it to Slut instead (US-BE-01). The item
      * is locked first, so a kitchen cannot order it while it is removed.
@@ -194,6 +248,14 @@ class HarvestPlanService {
             throw new ConflictException(CROP_HAS_ORDERS);
         }
         item.markDeleted(gardener.id(), Instant.now(clock));
+    }
+
+    private static Set<UUID> eachOnce(List<UUID> cropIds) {
+        Set<UUID> unique = Set.copyOf(cropIds);
+        if (unique.size() < cropIds.size()) {
+            throw new InvalidValueException(CROP_TWICE);
+        }
+        return unique;
     }
 
     /** The plan, if it is in the user's organisation and its week is still open (AC8). */

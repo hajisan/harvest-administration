@@ -1,6 +1,8 @@
 package dk.harvestadmin.orders;
 
 import dk.harvestadmin.harvestplans.PlanItemOrders;
+import java.util.Collection;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -17,5 +19,10 @@ class PlanItemOrdersFromOrderLines implements PlanItemOrders {
     @Override
     public boolean hasOrders(UUID organisationId, UUID itemId) {
         return lines.existsForItem(organisationId, itemId);
+    }
+
+    @Override
+    public Set<UUID> withOrders(UUID organisationId, Collection<UUID> itemIds) {
+        return lines.findItemsWithLines(organisationId, itemIds);
     }
 }

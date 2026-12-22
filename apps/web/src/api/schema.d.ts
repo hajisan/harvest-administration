@@ -589,7 +589,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Set a status or a quantity on several crops of a week's harvest plan at once
+         * @description Only what is sent is changed. Crops that cannot use the container are not changed and are listed in the answer. If a crop is no longer on the plan, none are changed.
+         */
+        patch: operations["changeHarvestPlanItems"];
         trace?: never;
     };
     "/api/v1/harvest-plans/{planId}/items/{itemId}": {
@@ -608,6 +612,23 @@ export interface paths {
          * @description The item is kept, marked deleted with who removed it and when.
          */
         delete: operations["removeHarvestPlanItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{planId}/ordered-crops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The crops on a week's harvest plan that kitchens have ordered */
+        get: operations["listOrderedCrops"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1261,6 +1282,26 @@ export interface components {
         ChangeActiveRequest: {
             active: boolean;
         };
+        ChangeHarvestPlanItemsRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId and without status, which is then not changed.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container of the quantity. Crops that cannot use it are not changed.
+             */
+            containerId?: string;
+            /** @description Crops on the plan, each once. */
+            cropIds: string[];
+            /**
+             * @description The new status. Sent alone: the quantity is then not changed.
+             * @enum {string}
+             */
+            status?: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -1466,6 +1507,13 @@ export interface components {
             /** @description The crops that cannot be added. Missing when the week is closed. */
             crops?: components["schemas"]["RejectedCrop"][];
             detail: string;
+            /** Format: int32 */
+            status: number;
+        };
+        CropsNotChangedResponse: {
+            detail: string;
+            /** @description The crops that are no longer on the plan. Missing when the week is closed. */
+            removedCropIds?: string[];
             /** Format: int32 */
             status: number;
         };
@@ -1678,6 +1726,12 @@ export interface components {
             note?: string;
             /** @enum {string} */
             status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        HarvestPlanItemsChangedResponse: {
+            /** @description As they are now, in the order they were sent. */
+            changed: components["schemas"]["HarvestPlanItemResponse"][];
+            /** @description Crops that cannot use the container and are as before. */
+            notChangedCropIds: string[];
         };
         HarvestPlanResponse: {
             /** @description The week is over, so the plan is read-only. */
@@ -2071,6 +2125,9 @@ export interface components {
              * @description ISO 8601 year of the week.
              */
             isoYear: number;
+        };
+        OrderedCropsResponse: {
+            cropIds: string[];
         };
         OrganicCertNumberRequest: {
             /** @example DK-ØKO-000 */
@@ -4774,6 +4831,73 @@ export interface operations {
             };
         };
     };
+    changeHarvestPlanItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeHarvestPlanItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemsChangedResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, a crop is sent twice, or both or neither of status and quantity are sent. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Some crops are no longer on the plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropsNotChangedResponse"];
+                };
+            };
+        };
+    };
     changeHarvestPlanItem: {
         parameters: {
             query?: never;
@@ -4886,6 +5010,51 @@ export interface operations {
             };
             /** @description The week is closed, or kitchens have ordered the crop. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listOrderedCrops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderedCropsResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan in the organisation. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
