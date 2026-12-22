@@ -1,4 +1,4 @@
-import { CircleX, LockKeyhole, WifiOff, X } from 'lucide-react'
+import { CircleX, LockKeyhole, TriangleAlert, WifiOff, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
@@ -19,7 +19,7 @@ import { Dialog } from '../ui/Dialog'
 import { IconButton } from '../ui/IconButton'
 import { Presence } from '../ui/Presence'
 import { ToastProvider } from '../ui/Toast'
-import { haltedText, loggedOutText } from '../weighing/queuedText'
+import { haltedText, loggedOutText, notSentText, notSentTitle } from '../weighing/queuedText'
 
 interface Props {
   /** Replaced in tests. */
@@ -41,6 +41,7 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
   const isPhone = useIsPhone()
   const [organisationName, setOrganisationName] = useState('')
   const [logoutFailed, setLogoutFailed] = useState(false)
+  const [logoutAsked, setLogoutAsked] = useState(false)
   const [notice, setNotice] = useState<ShellNotice | null>(null)
 
   // Opened without a connection the name could not be read, so it is read when there is one.
@@ -60,7 +61,23 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
 
   if (!user) return null
 
+  /**
+   * Weighings on the device are sent before the session ends, because only this user can send them
+   * (US-OF-02). If some cannot be, the user decides.
+   */
+  async function askToLogOut() {
+    if (own.length > 0) {
+      await queue.sendNow()
+      if (queue.state().entries.some((entry) => entry.owner.id === user?.id)) {
+        setLogoutAsked(true)
+        return
+      }
+    }
+    await handleLogout()
+  }
+
   async function handleLogout() {
+    setLogoutAsked(false)
     setLogoutFailed(false)
     try {
       await logOut()
@@ -86,7 +103,7 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
         user={user}
         organisationName={organisationName}
         tabs={isPhone ? [] : tabsFor(user.roles)}
-        onLogOut={handleLogout}
+        onLogOut={() => void askToLogOut()}
         status={
           loaded &&
           user.roles.includes('GARDENER') && (
@@ -132,6 +149,18 @@ export function AppLayout({ organisationApi = defaultOrganisationApi }: Props) {
         </ToastProvider>
       </ShellNoticeContext>
       {isPhone && phoneTabs.length > 0 && <BottomNav tabs={phoneTabs} />}
+      <Presence>
+        {logoutAsked && own.length > 0 && halted !== 'session-ended' && (
+          <Dialog
+            title={notSentTitle(own.length)}
+            icon={TriangleAlert}
+            safe={{ label: 'Bliv logget ind', onSelect: () => setLogoutAsked(false) }}
+            other={{ label: 'Log ud', onSelect: () => void handleLogout() }}
+          >
+            {notSentText(own.length)}
+          </Dialog>
+        )}
+      </Presence>
       <Presence>
         {halted === 'session-ended' && (
           <Dialog

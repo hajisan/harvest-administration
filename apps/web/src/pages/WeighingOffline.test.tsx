@@ -791,3 +791,52 @@ describe('the app opened without a connection (US-OF-02)', () => {
     expect(at.saved.size).toBe(0)
   })
 })
+
+describe('logging out with weighings on the device (US-OF-02)', () => {
+  async function logOut() {
+    await userEvent.click(await screen.findByRole('button', { name: /^Profil/ }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Log ud' }))
+  }
+
+  it('sends them first, and then logs out without asking', async () => {
+    const at = farm()
+    open(at)
+    await screen.findByRole('list', { name: 'Vejet i dag' })
+    at.loseData()
+    await put({})
+    await userEvent.click(await pill(/^Forbundet|^Ingen/))
+    await pill('Ingen forbindelse. 1 ændring venter og sendes automatisk.')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    at.restoreData()
+
+    await logOut()
+
+    expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
+    expect(at.saved.size).toBe(1)
+  })
+
+  it('asks when something cannot be sent, and «Log ud» keeps it on the device until the next login', async () => {
+    await put({ rejection: 'too-old' })
+    const at = farm()
+    open(at)
+    await screen.findByRole('list', { name: 'Skal rettes' })
+
+    await logOut()
+    const dialog = await screen.findByRole('alertdialog', { name: '1 vejning er ikke sendt' })
+    expect(dialog).toHaveTextContent('Den bliver på enheden, til du logger ind her igen.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Bliv logget ind' }))
+    expect(at.apis.authApi.logOut).not.toHaveBeenCalled()
+
+    await logOut()
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Log ud' }),
+    )
+    expect(await screen.findByRole('button', { name: 'Log ind' })).toBeInTheDocument()
+    const store = createDeviceStore(factory)
+    expect(await store.list()).toHaveLength(1)
+    await waitFor(async () => {
+      expect(await store.recall('user')).toBeUndefined()
+      expect(await store.recall('vejning')).toBeUndefined()
+    })
+  })
+})
