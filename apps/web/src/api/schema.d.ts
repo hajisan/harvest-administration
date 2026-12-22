@@ -1820,6 +1820,11 @@ export interface components {
              * @description A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.
              */
             idempotencyKey: string;
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device, at most 14 days ago. Missing means now, and a time ahead of the server's is read as now.
+             */
+            registeredAt?: string;
         };
         LineWeighingResponse: {
             /** @description WEIGHED when the line is weighed in full. */
@@ -2537,7 +2542,10 @@ export interface components {
              * @description The container on the scale. Missing when weighed without one.
              */
             containerId?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server saved the weighing.
+             */
             createdAt: string;
             /** Format: uuid */
             id: string;
@@ -2546,6 +2554,11 @@ export interface components {
              * @example 2350
              */
             netGrams: number;
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device.
+             */
+            registeredAt: string;
         };
         WeighingRequest: {
             /**
@@ -2581,8 +2594,13 @@ export interface components {
              */
             idempotencyKey: string;
             /**
+             * Format: date-time
+             * @description When the weighing was made on the device, at most 14 days ago. Missing means now, and a time ahead of the server's is read as now.
+             */
+            registeredAt?: string;
+            /**
              * Format: date
-             * @description The day on the device, today or yesterday in Danish time. Missing means today.
+             * @description The day on the device: the Danish day of registeredAt or the day before. Missing means the day of registeredAt.
              */
             weighedOn?: string;
         };
@@ -2603,7 +2621,10 @@ export interface components {
              * @description The container on the scale. Missing when weighed without one.
              */
             containerId?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server saved the weighing.
+             */
             createdAt: string;
             /** @description True when a correction cannot change the crop or the customer: the weighing was made on an order line or imported from the spreadsheet. */
             cropAndCustomerFixed: boolean;
@@ -2631,6 +2652,11 @@ export interface components {
             pricePerKg?: number;
             /** @enum {string} */
             priceStatus: "PRICED" | "MISSING" | "FREE";
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device. Earlier than createdAt when it waited for a connection.
+             */
+            registeredAt: string;
             /**
              * Format: int32
              * @description The tare of one container when weighed. Later changes to the container do not change it.
@@ -5760,8 +5786,17 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The line is not harvested, is closed, or is not for today or yesterday, or the key belongs to a weighing on another line or without one. */
+            /** @description The line is not harvested, is closed, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing was made more than 14 days ago. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6428,7 +6463,7 @@ export interface operations {
                     "application/json": components["schemas"]["WeighingResponse"];
                 };
             };
-            /** @description A field is missing or invalid, the net weight is not above 0 g, or the day is not today or yesterday. */
+            /** @description A field is missing or invalid, the net weight is not above 0 g, or the day is not the day the weighing was made or the day before. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6462,6 +6497,15 @@ export interface operations {
             };
             /** @description The crop or the customer is archived, or the key belongs to a weighing on an order line. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing was made more than 14 days ago. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -881,7 +881,7 @@ so that **I do not have to wait for the network**.
 8. *Given* the connection returns, *then* waiting lines and switch changes are sent automatically like weighings and harvest marks, each is applied once with the date it was registered on the device, also when it is sent the next day, and AC3 and AC4 apply to them as well.
 9. *Given* no connection, *when* I weigh several lines one after another, *then* each is shown as "Venter".
 10. *Given* no connection, *then* the app shows that the device is offline and how many registrations are waiting (`SyncStatus` in the design system).
-11. *Given* a registration has waited past two midnights, *when* it is sent, *then* it is not rejected because of its date. Today the API accepts a gardener's registrations only for today and yesterday.
+11. *Given* a registration has waited past two midnights, *when* it is sent within 14 days, *then* it is not rejected because of its date. *Given* it is older than 14 days, *then* it stays on the device under «Skal rettes» with the reason (decided 2026-12-22).
 
 ### US-OF-03 Edit the harvest plan offline on a phone
 

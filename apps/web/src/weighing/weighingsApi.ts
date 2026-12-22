@@ -1,6 +1,13 @@
 import type { Client } from 'openapi-fetch'
 import { apiClient } from '../api/client'
-import { attempt, SAVE_TIMEOUT_MS, type ApiResult, type CommonFailure } from '../api/attempt'
+import {
+  attempt,
+  attemptSave,
+  SAVE_TIMEOUT_MS,
+  type ApiResult,
+  type CommonFailure,
+  type SaveResult,
+} from '../api/attempt'
 import type { components, paths } from '../api/schema'
 
 export type Weighing = components['schemas']['WeighingResponse']
@@ -19,8 +26,6 @@ export type ResolveFailure = CommonFailure | 'not-missing'
 
 /** Why a weighing request failed. A 409 means the crop or the customer has been archived. */
 export type WeighingsFailure = CommonFailure | 'archived'
-
-export type WeighingsResult<T> = ApiResult<T, WeighingsFailure>
 
 /**
  * Why correcting, deleting or restoring a weighing failed (US-VE-02). A 409 means the weighing was
@@ -47,8 +52,8 @@ export function createWeighingsApi(client: Client<paths>) {
      * Registers a weighing. Sent again with the same key after a lost answer, the server answers
      * the weighing it saved the first time (US-OF-01 AC2).
      */
-    register: (weighing: WeighingInput): Promise<WeighingsResult<Weighing>> =>
-      attempt(
+    register: (weighing: WeighingInput): Promise<SaveResult<Weighing, WeighingsFailure>> =>
+      attemptSave(
         () =>
           client.POST('/api/v1/weighings', {
             body: weighing,
@@ -84,8 +89,8 @@ export function createWeighingsApi(client: Client<paths>) {
     correct: (
       id: string,
       correction: WeighingCorrection,
-    ): Promise<ApiResult<Weighing, ChangeFailure>> =>
-      attempt(
+    ): Promise<SaveResult<Weighing, ChangeFailure>> =>
+      attemptSave(
         () =>
           client.PUT('/api/v1/weighings/{id}', {
             params: { path: { id } },
@@ -96,8 +101,8 @@ export function createWeighingsApi(client: Client<paths>) {
       ),
 
     /** Deletes a weighing, so it no longer counts. It is kept and can be restored (AC2). */
-    remove: (id: string): Promise<ApiResult<null, ChangeFailure>> =>
-      attempt(async () => {
+    remove: (id: string): Promise<SaveResult<null, ChangeFailure>> =>
+      attemptSave(async () => {
         // A 204 has no body, which `attempt` would otherwise read as a failure.
         const { response } = await client.DELETE('/api/v1/weighings/{id}', {
           params: { path: { id } },

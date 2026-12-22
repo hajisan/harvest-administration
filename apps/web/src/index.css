@@ -955,6 +955,24 @@ button.hv-row {
   font-variant-numeric: tabular-nums;
 }
 
+.app-weigh-time {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+/* A weighing on the device has «venter» under its time (SyncStatus in the design system). */
+.app-weigh-waiting {
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* Why a weighing must be corrected, on a line of its own under the badge. */
+.app-weigh-reason {
+  flex: 1 0 100%;
+  color: var(--on-surface);
+  white-space: normal;
+}
+
 /* «Vejet i dag» gathers what is done: a tick in the status colour before the label. */
 .app-list-group-done .app-list-group-label {
   display: inline-flex;

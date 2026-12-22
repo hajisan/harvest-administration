@@ -26,4 +26,9 @@ class ApiExceptionHandler {
     ProblemDetail invalidValue(InvalidValueException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
+
+    @ExceptionHandler
+    ProblemDetail registeredTooLongAgo(RegisteredTooLongAgoException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+    }
 }

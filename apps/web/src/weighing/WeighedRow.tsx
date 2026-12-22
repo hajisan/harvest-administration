@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react'
 import { Icon } from '../ui/Icon'
 
 interface Props {
-  /** The time the weighing was saved, before the text. */
+  /** The time the weighing was made, before the text, with «venter» under it until it is sent. */
   leading: ReactNode
   /** Line 1: the crop. */
   title: string

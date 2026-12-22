@@ -25,7 +25,8 @@ record WeighingChange(
     /**
      * The whole history of a weighing in order: its registration first, then its revisions. The
      * values it was registered with are the values before its first update, or its values now if it
-     * was never updated.
+     * was never updated. The registration has the server's time like the revisions, because the
+     * history is an audit trail and the time on the device is what the client says it is.
      */
     static List<WeighingChange> historyOf(Weighing weighing, List<WeighingChange> revisions) {
         WeighingValues registered = revisions.stream()

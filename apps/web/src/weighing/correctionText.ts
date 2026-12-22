@@ -75,12 +75,14 @@ export interface HistoryRow {
  * The rows of a weighing's history (US-VE-02 AC3), in order: «Vejet af Test Gartner: 2 × kasse,
  * 2.298 g», «Ændret af …: 2 × kasse, 2.298 g → 1 × kasse, 1.150 g», «Slettet af …» and «Gendannet
  * af …». An update shows only what changed. A change on another day than the weighing's has its
- * date after the name.
+ * date after the name. The times are the server's, so a weighing that waited on the device
+ * (US-OF-02) also says when it was made there: «Vejet på enheden 13. dec. kl. 10.41».
  */
 export function historyRows(
   changes: readonly WeighingChange[],
   weighedOn: string,
   names: HistoryNames,
+  registeredAt?: string,
 ): HistoryRow[] {
   return changes.map((change, index) => {
     const day = copenhagenDay(change.at)
@@ -89,9 +91,18 @@ export function historyRows(
       key: `${index}-${change.at}`,
       at: change.at,
       time: timeLabel(change.at),
-      text: changeText(change, who, names),
+      text: changeText(change, who, names) + waitedText(change, registeredAt),
     }
   })
+}
+
+/** A weighing sent at once reaches the server within seconds, also with a slow connection. */
+const SENT_AT_ONCE_MS = 60_000
+
+function waitedText(change: WeighingChange, registeredAt: string | undefined): string {
+  if (change.kind !== 'REGISTER' || !registeredAt) return ''
+  if (Date.parse(change.at) - Date.parse(registeredAt) < SENT_AT_ONCE_MS) return ''
+  return `. Vejet på enheden ${dateLabel(copenhagenDay(registeredAt))} kl. ${timeLabel(registeredAt)}`
 }
 
 function changeText(change: WeighingChange, who: string, names: HistoryNames): string {

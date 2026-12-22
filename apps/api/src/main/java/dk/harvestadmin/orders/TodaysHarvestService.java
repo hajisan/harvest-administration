@@ -3,6 +3,7 @@ package dk.harvestadmin.orders;
 import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.common.RegistrationTime;
 import dk.harvestadmin.containers.ContainerConversion;
 import dk.harvestadmin.containers.ContainerService;
 import dk.harvestadmin.harvestplans.PlannedCrop;
@@ -129,7 +130,9 @@ class TodaysHarvestService {
 
     /**
      * Weighs on a harvested line with the line's crop, customer and day (AC1). Only a harvested line
-     * for today or yesterday that is not closed can be weighed (409 otherwise).
+     * for today or yesterday that is not closed can be weighed (409 otherwise). The days are counted
+     * from {@code registeredAt}, when the weighing was made on the device, or from now without it
+     * (US-OF-02 AC11).
      *
      * <p>A weighing already made on the line with the key is answered again before the line is
      * checked, so saving again after a lost answer finds it, also when the line has been closed
@@ -143,13 +146,15 @@ class TodaysHarvestService {
             UUID idempotencyKey,
             UUID containerId,
             Integer containerCount,
-            int grossGrams) {
+            int grossGrams,
+            Instant registeredAt) {
         OrderLine line = lockedLine(gardener, lineId);
         Optional<WeighingResponse> earlier = weighings.earlierOnOrderLine(gardener, lineId, idempotencyKey);
         if (earlier.isPresent()) {
             return new WeighedLine(earlier.get(), weighLines(gardener, List.of(line)).getFirst(), true);
         }
-        requireMarkable(line);
+        RegistrationTime registered = RegistrationTime.of(registeredAt, clock);
+        requireMarkable(line, registered.day());
         if (!line.isHarvested()) {
             throw new ConflictException(NOT_HARVESTED);
         }
@@ -168,7 +173,8 @@ class TodaysHarvestService {
                         line.getDeliveryDate(),
                         containerId,
                         containerCount,
-                        grossGrams));
+                        grossGrams,
+                        registered));
         return new WeighedLine(weighing, weighLines(gardener, List.of(line)).getFirst(), false);
     }
 
@@ -191,7 +197,7 @@ class TodaysHarvestService {
     /** The line, locked, if it can be changed: it is for today or yesterday (409 otherwise). */
     private OrderLine markableLine(AuthenticatedUser gardener, UUID lineId) {
         OrderLine line = lockedLine(gardener, lineId);
-        requireMarkable(line);
+        requireMarkable(line, LocalDate.now(clock));
         return line;
     }
 
@@ -205,8 +211,8 @@ class TodaysHarvestService {
     }
 
     /** Only lines for today or yesterday can be changed (409). */
-    private void requireMarkable(OrderLine line) {
-        if (!HarvestWindow.canMark(line.getDeliveryDate(), LocalDate.now(clock))) {
+    private static void requireMarkable(OrderLine line, LocalDate today) {
+        if (!HarvestWindow.canMark(line.getDeliveryDate(), today)) {
             throw new ConflictException(HarvestWindow.DAY_NOT_ALLOWED);
         }
     }

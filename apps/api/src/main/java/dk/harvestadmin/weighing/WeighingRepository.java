@@ -15,7 +15,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId and w.weighedOn = :day and w.deletedAt is null
-            order by w.createdAt desc
+            order by w.registeredAt desc
             """)
     List<Weighing> findOnDay(UUID organisationId, LocalDate day);
 
@@ -147,7 +147,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId and w.orderLineId in :orderLineIds and w.deletedAt is null
-            order by w.createdAt, w.id
+            order by w.registeredAt, w.id
             """)
     List<Weighing> findOnOrderLines(UUID organisationId, Collection<UUID> orderLineIds);
 
@@ -185,7 +185,7 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             select w from Weighing w
             where w.organisationId = :organisationId
               and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING and w.deletedAt is null
-            order by w.weighedOn, w.createdAt, w.id
+            order by w.weighedOn, w.registeredAt, w.id
             """)
     List<Weighing> findMissingPrice(UUID organisationId);
 

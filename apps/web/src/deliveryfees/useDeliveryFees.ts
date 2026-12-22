@@ -13,12 +13,14 @@ type Outcome = { ok: true } | { ok: false; reason: DeliveryFeeFailure }
 
 /**
  * The customers with the delivery fee set on the day, and a change that shows at once and goes back
- * if the API refuses it. `null` until they are loaded, or when they could not be.
+ * if the API refuses it. `null` until they are loaded, or when they could not be. They are read again
+ * when `offline` changes, i.e. when the connection returns (US-OF-02).
  */
 export function useDeliveryFees(
   api: DeliveryFeesApi,
   day: string,
   onSessionEnded: () => void,
+  offline: boolean,
 ): {
   setFor: ReadonlySet<string> | null
   loadFailure: DeliveryFeeFailure | null
@@ -31,14 +33,16 @@ export function useDeliveryFees(
     let cancelled = false
     void api.setOn(day).then((result) => {
       if (cancelled) return
-      if (result.ok) setSetFor(new Set(result.value.map((fee) => fee.customerId)))
-      else if (result.reason === 'session-ended') onSessionEnded()
+      if (result.ok) {
+        setSetFor(new Set(result.value.map((fee) => fee.customerId)))
+        setLoadFailure(null)
+      } else if (result.reason === 'session-ended') onSessionEnded()
       else setLoadFailure(result.reason)
     })
     return () => {
       cancelled = true
     }
-  }, [api, day, onSessionEnded])
+  }, [api, day, onSessionEnded, offline])
 
   const change = useCallback(
     async (customerId: string, set: boolean): Promise<Outcome> => {

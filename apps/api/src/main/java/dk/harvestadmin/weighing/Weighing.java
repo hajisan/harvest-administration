@@ -83,6 +83,10 @@ public class Weighing extends OrganisationOwnedEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** When it was made on the device, which can be before the server received it (US-OF-02). */
+    @Column(name = "registered_at", nullable = false, updatable = false)
+    private Instant registeredAt;
+
     @Column(nullable = false, updatable = false)
     @Enumerated(EnumType.STRING)
     private WeighingSource source;
@@ -131,13 +135,15 @@ public class Weighing extends OrganisationOwnedEntity {
                 grossGrams,
                 pricePerKg,
                 createdBy,
+                createdAt,
                 createdAt);
     }
 
     /**
      * A new weighing at the scale against the kitchen's order line it weighs (US-VE-04), or a direct
      * registration when {@code orderLineId} is {@code null}. The crop and the customer are the
-     * line's. {@code idempotencyKey} is the device's key for the entry (US-OF-01).
+     * line's. {@code idempotencyKey} is the device's key for the entry (US-OF-01), and
+     * {@code registeredAt} is when it was made on the device (US-OF-02).
      */
     Weighing(
             UUID organisationId,
@@ -150,7 +156,8 @@ public class Weighing extends OrganisationOwnedEntity {
             int grossGrams,
             BigDecimal pricePerKg,
             UUID createdBy,
-            Instant createdAt) {
+            Instant createdAt,
+            Instant registeredAt) {
         this(
                 organisationId,
                 cropId,
@@ -165,6 +172,7 @@ public class Weighing extends OrganisationOwnedEntity {
                 WeighingSource.SCALE);
         this.idempotencyKey = idempotencyKey;
         this.orderLineId = orderLineId;
+        this.registeredAt = Objects.requireNonNull(registeredAt);
     }
 
     private Weighing(
@@ -192,6 +200,7 @@ public class Weighing extends OrganisationOwnedEntity {
         this.priceStatus = pricePerKg == null ? PriceStatus.MISSING : PriceStatus.PRICED;
         this.createdBy = Objects.requireNonNull(createdBy);
         this.createdAt = Objects.requireNonNull(createdAt);
+        this.registeredAt = createdAt;
         this.source = source;
     }
 
@@ -416,6 +425,10 @@ public class Weighing extends OrganisationOwnedEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getRegisteredAt() {
+        return registeredAt;
     }
 
     public WeighingSource getSource() {

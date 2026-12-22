@@ -119,8 +119,12 @@ class TodaysHarvestController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The line is not harvested, is closed, or is not for today or yesterday, or the key"
-                    + " belongs to a weighing on another line or without one.",
+            description = "The line is not harvested, is closed, or was not for that day or the day before when the"
+                    + " weighing was made, or the key belongs to a weighing on another line or without one.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The weighing was made more than 14 days ago.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<LineWeighingResponse> weigh(
             @AuthenticationPrincipal AuthenticatedUser gardener,
@@ -132,7 +136,8 @@ class TodaysHarvestController {
                 request.idempotencyKey(),
                 request.containerId(),
                 request.containerCount(),
-                request.grossGrams());
+                request.grossGrams(),
+                request.registeredAt());
         return ResponseEntity.status(weighed.repeated() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(LineWeighingResponse.from(weighed));
     }

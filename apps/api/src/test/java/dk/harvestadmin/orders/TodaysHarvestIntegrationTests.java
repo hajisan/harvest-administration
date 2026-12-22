@@ -686,6 +686,63 @@ class TodaysHarvestIntegrationTests {
         }
     }
 
+    /**
+     * US-OF-02 AC11: a weighing on a line that waited on the device counts its days from when it was
+     * made there. Today is Wednesday, so Monday's line is past two midnights ago.
+     */
+    @Nested
+    class WaitedOnTheDevice {
+
+        @Test
+        void aWeighingThatWaitedPastTwoMidnightsIsSavedOnTheLinesDay() throws Exception {
+            String line = harvestedLineOn(MONDAY);
+
+            HttpResponse<String> response = gardenerBrowser.post(weighings(line), waitedBody(MONDAY + "T09:15:00Z"));
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+            JsonNode saved = json.readTree(response.body());
+            assertThat(saved.get("weighing").get("weighedOn").asString()).isEqualTo(MONDAY);
+            assertThat(saved.get("weighing").get("registeredAt").asString()).isEqualTo(MONDAY + "T09:15:00Z");
+            assertThat(saved.get("line").get("weighings").get(0).get("registeredAt").asString())
+                    .isEqualTo(MONDAY + "T09:15:00Z");
+        }
+
+        @Test
+        void withoutTheTimeOnTheDeviceTheRuleIsStillTodayAndYesterday() throws Exception {
+            assertThat(weighResponse(harvestedLineOn(MONDAY), 1, crate, 2_000).statusCode())
+                    .isEqualTo(409);
+        }
+
+        @Test
+        void aLineThatWasNotForThatDayOrTheDayBeforeWhenItWasMadeIsAConflict() throws Exception {
+            assertThat(gardenerBrowser
+                            .post(weighings(harvestedLineOn(WEDNESDAY)), waitedBody(MONDAY + "T09:15:00Z"))
+                            .statusCode())
+                    .isEqualTo(409);
+        }
+
+        @Test
+        void olderThanFourteenDaysIsRejectedWithItsOwnStatus() throws Exception {
+            assertThat(gardenerBrowser
+                            .post(weighings(harvestedLineOn("2030-07-16")), waitedBody("2030-07-16T09:00:00Z"))
+                            .statusCode())
+                    .isEqualTo(422);
+            assertThat(weighingsInDatabase()).isZero();
+        }
+
+        private String harvestedLineOn(String day) throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            moveTo(line, day);
+            return line;
+        }
+
+        private String waitedBody(String registeredAt) {
+            String body = weighingBody(1, crate, 2_000);
+            return body.substring(0, body.length() - 1) + ",\"registeredAt\":\"" + registeredAt + "\"}";
+        }
+    }
+
     /** US-AU-04: only gardeners, and only their own organisation. */
     @Nested
     class Access {

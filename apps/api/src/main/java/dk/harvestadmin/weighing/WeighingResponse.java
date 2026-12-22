@@ -40,7 +40,15 @@ public record WeighingResponse(
                                 + " missing or the weighing is free.",
                         example = "38.00")
                 BigDecimal amount,
-        @Schema(requiredMode = REQUIRED) Instant createdAt,
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "When the server saved the weighing.")
+                Instant createdAt,
+        @Schema(
+                        requiredMode = REQUIRED,
+                        description = "When the weighing was made on the device. Earlier than createdAt when it"
+                                + " waited for a connection.")
+                Instant registeredAt,
         @Schema(
                         requiredMode = REQUIRED,
                         description = "True when a correction cannot change the crop or the customer: the weighing"
@@ -62,6 +70,7 @@ public record WeighingResponse(
                 weighing.getPriceStatus(),
                 weighing.amount(),
                 weighing.getCreatedAt(),
+                weighing.getRegisteredAt(),
                 weighing.cropAndCustomerFixed());
     }
 }

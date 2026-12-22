@@ -5,6 +5,7 @@ import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.common.ConflictException;
 import dk.harvestadmin.common.InvalidValueException;
 import dk.harvestadmin.common.NotFoundException;
+import dk.harvestadmin.common.RegistrationTime;
 import dk.harvestadmin.containers.ContainerService;
 import dk.harvestadmin.crops.CropService;
 import dk.harvestadmin.customers.CustomerService;
@@ -98,7 +99,8 @@ public class WeighingService {
         if (earlier.isPresent()) {
             return new RegisteredWeighing(earlier.get(), true);
         }
-        LocalDate day = allowedDay(request.weighedOn());
+        RegistrationTime registered = RegistrationTime.of(request.registeredAt(), clock);
+        LocalDate day = allowedDay(request.weighedOn(), registered);
         if (crops.choice(gardener, request.cropId()).archived()) {
             throw new ConflictException(CROP_ARCHIVED);
         }
@@ -112,7 +114,8 @@ public class WeighingService {
                 request.customerId(),
                 day,
                 tare,
-                request.grossGrams());
+                request.grossGrams(),
+                registered.at());
         return new RegisteredWeighing(WeighingResponse.from(saved), false);
     }
 
@@ -151,7 +154,7 @@ public class WeighingService {
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
     public WeighingResponse registerForOrderLine(AuthenticatedUser gardener, OrderLineWeighing request) {
-        LocalDate day = allowedDay(Objects.requireNonNull(request.weighedOn()));
+        LocalDate day = allowedDay(Objects.requireNonNull(request.weighedOn()), request.registered());
         Tare tare = tareOf(gardener, request.containerId(), request.containerCount());
         return WeighingResponse.from(save(
                 gardener,
@@ -161,7 +164,8 @@ public class WeighingService {
                 request.customerId(),
                 day,
                 tare,
-                request.grossGrams()));
+                request.grossGrams(),
+                request.registered().at()));
     }
 
     /** The weighings made against the order lines, the oldest first (US-VE-04). */
@@ -184,7 +188,8 @@ public class WeighingService {
             UUID customerId,
             LocalDate day,
             Tare tare,
-            int grossGrams) {
+            int grossGrams,
+            Instant registeredAt) {
         return weighings.save(new Weighing(
                 gardener.organisationId(),
                 idempotencyKey,
@@ -198,7 +203,8 @@ public class WeighingService {
                         .map(ValidPrice::pricePerKg)
                         .orElse(null),
                 gardener.id(),
-                Instant.now(clock)));
+                Instant.now(clock),
+                registeredAt));
     }
 
     /** The organisation's weighings on the day, the newest first. */
@@ -532,15 +538,15 @@ public class WeighingService {
     }
 
     /**
-     * The day on the device, which is today or yesterday in Danish time, so a weighing queued
-     * offline before midnight keeps its day (as decided in #111). Without one, today.
+     * The day on the device, which was today or yesterday in Danish time when the weighing was made
+     * there, so one that waited for a connection keeps its day (US-OF-02 AC11). Without one, the day
+     * it was made.
      */
-    private LocalDate allowedDay(LocalDate weighedOn) {
-        LocalDate today = LocalDate.now(clock);
+    private static LocalDate allowedDay(LocalDate weighedOn, RegistrationTime registered) {
         if (weighedOn == null) {
-            return today;
+            return registered.day();
         }
-        if (!weighedOn.equals(today) && !weighedOn.equals(today.minusDays(1))) {
+        if (!registered.allows(weighedOn)) {
             throw new InvalidValueException(DAY_NOT_ALLOWED);
         }
         return weighedOn;

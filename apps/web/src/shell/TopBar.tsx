@@ -1,4 +1,5 @@
 import { Settings } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import type { CurrentUser } from '../auth/authApi'
 import { Icon } from '../ui/Icon'
@@ -13,13 +14,15 @@ interface Props {
   /** Empty on a phone, where the tabs are in the bottom navigation. */
   tabs: readonly Tab[]
   onLogOut(): void
+  /** Whether everything is sent (SyncStatus), for users who can register weighings. */
+  status?: ReactNode
 }
 
 /**
  * The top bar (TopBar in the design system): the farm's name, the screens of the user's roles, the
- * gear for administrators and the profile menu.
+ * pill that tells whether everything is sent, the gear for administrators and the profile menu.
  */
-export function TopBar({ user, organisationName, tabs, onLogOut }: Props) {
+export function TopBar({ user, organisationName, tabs, onLogOut, status }: Props) {
   const { pathname } = useLocation()
   const isAdmin = user.roles.includes('ADMIN')
 
@@ -38,6 +41,7 @@ export function TopBar({ user, organisationName, tabs, onLogOut }: Props) {
         </nav>
       )}
       <div className="hv-topbar-end">
+        {status}
         {isAdmin && (
           <Link
             to={settingsHome}

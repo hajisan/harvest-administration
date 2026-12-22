@@ -1,3 +1,4 @@
+import { SAVE_TIMEOUT_MS } from '../api/attempt'
 import { apiClient } from '../api/client'
 import type { components, paths } from '../api/schema'
 import type { Client } from 'openapi-fetch'
@@ -34,13 +35,20 @@ function passwordChangeFailure(status: number): PasswordChangeFailure {
  */
 export function createAuthApi(client: Client<paths>) {
   return {
-    /** The logged-in user, or null if there is no session (or the API cannot be reached). */
-    async currentUser(): Promise<CurrentUser | null> {
+    /**
+     * The logged-in user, null if there is no session, or `unreachable` if the API did not answer.
+     * No connection is not the same as logged out: weighings can still be registered (US-OF-02).
+     * The answer also sets a new CSRF cookie.
+     */
+    async currentUser(): Promise<CurrentUser | null | 'unreachable'> {
       try {
-        const { data } = await client.GET('/api/v1/auth/me')
-        return data ?? null
+        const { data, response } = await client.GET('/api/v1/auth/me', {
+          signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+        })
+        if (data) return data
+        return response.status === 401 ? null : 'unreachable'
       } catch {
-        return null
+        return 'unreachable'
       }
     },
 

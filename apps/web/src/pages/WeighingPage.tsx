@@ -1,7 +1,16 @@
-import { CircleCheck, Flower2, Scale, Tag, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  CircleCheck,
+  CircleX,
+  Clock,
+  Flower2,
+  Scale,
+  Tag,
+  TriangleAlert,
+  WifiOff,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker } from 'react-router'
-import type { CommonFailure } from '../api/attempt'
+import type { ApiResult, CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
 import {
   containersApi as defaultContainersApi,
@@ -9,19 +18,25 @@ import {
   type ContainersApi,
 } from '../containers/containersApi'
 import { cropsApi as defaultCropsApi, type Crop, type CropsApi } from '../crops/cropsApi'
-import { byCropLabel, cropInSentence, cropLabel } from '../crops/cropText'
+import { byCropLabel, cropLabel } from '../crops/cropText'
 import {
   customersApi as defaultCustomersApi,
   type Customer,
   type CustomersApi,
 } from '../customers/customersApi'
-import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
 import {
   customerPricesApi as defaultCustomerPricesApi,
   type CustomerPricesApi,
 } from '../prices/customerPricesApi'
 import { ResolvePrice } from '../prices/ResolvePrice'
+import { useDeviceStore } from '../offline/DeviceStoreContext'
+import { useDrafts } from '../offline/DraftsContext'
+import { useQueueState, useWeighingQueue } from '../offline/QueueContext'
+import { queuedNetGrams, type QueuedWeighing, type Settled } from '../offline/queuedWeighing'
+import { recallVejning, rememberVejning, type VejningSnapshot } from '../offline/vejningSnapshot'
+import type { NewQueuedWeighing } from '../offline/weighingQueue'
+import { useShellNotice } from '../shell/shellNotice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
   todaysHarvestApi as defaultTodaysHarvestApi,
@@ -39,7 +54,7 @@ import {
 import { deliveryToast } from '../deliveryfees/feeText'
 import { amountLabel } from '../orders/orderText'
 import { AddMenu } from '../ui/AddMenu'
-import { FailureBanner } from '../ui/Banner'
+import { Banner, FailureBanner } from '../ui/Banner'
 import { CustomerFilter } from '../ui/CustomerFilter'
 import { CustomerLetter, CustomerTag } from '../ui/CustomerTag'
 import { Dialog } from '../ui/Dialog'
@@ -59,14 +74,24 @@ import {
 import { DeleteWeighingSheet } from '../weighing/DeleteWeighingSheet'
 import { MissingPriceBadge } from '../weighing/MissingPriceBadge'
 import { usePriceCheck } from '../weighing/usePriceCheck'
+import { asWeighing, newestFirst, withQueued } from '../weighing/queuedWeighings'
+import {
+  canWeighWithoutOrder,
+  notStoredText,
+  ofOthersText,
+  rejectionText,
+} from '../weighing/queuedText'
 import { WeighedRow } from '../weighing/WeighedRow'
+import { WeighingTime } from '../weighing/WeighingTime'
 import { useToast } from '../ui/toastContext'
 import { NewWeighingSheet, type DirectLine } from '../weighing/NewWeighingSheet'
 import {
   WeighingLine,
   type CorrectionInput,
   type SaveFailure,
+  type ScaleInput,
   type NewWeighingInput,
+  type Waiting,
 } from '../weighing/WeighingLine'
 import {
   closeFailureText,
@@ -100,6 +125,7 @@ import {
 import { quantityAndPrice, unweighedLineFailureText } from '../unweighedlines/unweighedLineText'
 import { newEntryKey } from '../weighing/entryKey'
 import { dayLabel, timeLabel, weekLabel } from '../weeks/dateText'
+import { useToday } from '../weeks/useToday'
 import { isoWeekOf, parseIsoDay } from '../weeks/weeks'
 import { Presence } from '../ui/Presence'
 
@@ -127,7 +153,11 @@ interface MasterData {
 
 /** What is open in the middle column, or in the sheet on a phone. */
 type Chosen =
-  { kind: 'line'; id: string } | ({ kind: 'direct' } & DirectLine) | { kind: 'weighed'; id: string }
+  | { kind: 'line'; id: string }
+  | ({ kind: 'direct' } & DirectLine)
+  | { kind: 'weighed'; id: string }
+  /** A weighing that is only on the device (US-OF-02). */
+  | { kind: 'queued'; key: string }
 
 /**
  * The sheet for a line without a weighing: a new one with the key that saves it once (US-OF-01), or
@@ -158,6 +188,10 @@ interface PageFailure {
  * shop. «Linje uden vejning» notes something that is not weighed, e.g. flowers, for the monthly
  * statement, and the day's lines are under «Uden vejning», where they open to be changed or removed
  * (US-MO-04).
+ *
+ * A new weighing is stored on the device and sent from there, with and without a connection
+ * (US-OF-02). Until the server has it, it is listed with «venter», and one the server rejects is on
+ * top under «Skal rettes». A device that cannot store sends it directly instead.
  */
 export function WeighingPage({
   api = defaultWeighingsApi,
@@ -175,7 +209,14 @@ export function WeighingPage({
   const canSetPrices = user?.roles.includes('ADMIN') ?? false
   const showToast = useToast()
   const isPhone = useIsPhone()
-  const day = useMemo(() => today ?? todayIso(), [today])
+  const day = useToday(today)
+  const queue = useWeighingQueue()
+  const { own, ofOthers, connected } = useQueueState()
+  const store = useDeviceStore()
+  const userId = user?.id ?? ''
+  const owner = { id: userId, name: user?.name ?? '' }
+  const drafts = useDrafts()
+  const showShellNotice = useShellNotice()
   const current = useMemo(() => parseIsoDay(day), [day])
   const [master, setMaster] = useState<MasterData | null>(null)
   const [toWeigh, setToWeigh] = useState<ToWeighLine[] | null>(null)
@@ -183,6 +224,8 @@ export function WeighingPage({
   const [loadFailure, setLoadFailure] = useState<Exclude<CommonFailure, 'session-ended'> | null>(
     null,
   )
+  /** The lists are the device's copy, because the server could not be reached (US-OF-02). */
+  const [fromDevice, setFromDevice] = useState(false)
   const [pageFailure, setPageFailure] = useState<PageFailure | null>(null)
   const [filter, setFilter] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
@@ -196,6 +239,45 @@ export function WeighingPage({
   const [lineSheet, setLineSheet] = useState<LineSheet | null>(null)
   const [deletingLine, setDeletingLine] = useState<UnweighedLine | null>(null)
 
+  const onDevice = useMemo(() => {
+    const waiting = own.filter((entry) => !entry.rejection && !entry.deleted)
+    return {
+      rejected: own.filter((entry) => entry.rejection),
+      waiting,
+      today: waiting.filter((entry) => entry.weighedOn === day),
+      earlier: waiting.filter((entry) => entry.weighedOn !== day),
+      keys: new Set(own.map((entry) => entry.key)),
+    }
+  }, [own, day])
+
+  // Whether the page is still shown when an answer comes, or the user has left it meanwhile.
+  const shown = useRef(false)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
+
+  /** A failure is told on the page, or under the top bar when the user has left the page. */
+  function report(failure: PageFailure) {
+    if (shown.current) setPageFailure(failure)
+    else showShellNotice(failure)
+  }
+
+  // How many weighings have left the queue. A list read meanwhile may miss one, so it is read again.
+  const settledCount = useRef(0)
+  const readFresh = useCallback(
+    async <T, F extends string>(read: () => Promise<ApiResult<T, F>>): Promise<ApiResult<T, F>> => {
+      for (;;) {
+        const before = settledCount.current
+        const result = await read()
+        if (!result.ok || before === settledCount.current) return result
+      }
+    },
+    [],
+  )
+
   const { missesPrice, reload: reloadPrices } = usePriceCheck(pricesApi, customerPricesApi, day)
 
   // The day's lines without a weighing load on their own, so Vejning works without them.
@@ -203,45 +285,105 @@ export function WeighingPage({
     let cancelled = false
     void unweighedLinesApi.registeredOn(day).then((result) => {
       if (cancelled) return
-      if (result.ok) setUnweighed(result.value)
-      else if (result.reason === 'session-ended') sessionEnded('session-ended')
+      if (result.ok) {
+        setUnweighed(result.value)
+        setUnweighedLoadFailed(null)
+      } else if (result.reason === 'session-ended') sessionEnded('session-ended')
       else setUnweighedLoadFailed(result.reason)
     })
     return () => {
       cancelled = true
     }
-  }, [unweighedLinesApi, day, sessionEnded])
+    // `fromDevice` ends when the connection returns, and then they are read again.
+  }, [unweighedLinesApi, day, sessionEnded, fromDevice])
+
+  // What the lists show: read from the server, or the device's copy (or nothing) until it answers.
+  const loaded = useRef<{ day: string; fromServer: boolean } | null>(null)
+  const show = useCallback((lists: VejningSnapshot) => {
+    setMaster({
+      crops: new Map(lists.crops.map((crop) => [crop.id, crop])),
+      customers: lists.customers,
+      containers: lists.containers,
+    })
+    setWeighed(lists.weighed)
+    setToWeigh(lists.toWeigh)
+    setLoadFailure(null)
+  }, [])
 
   useEffect(() => {
+    const last = loaded.current
+    // Read once per day, and again when the connection returns if it could not be read.
+    if (last?.day === day && (last.fromServer || !connected)) return
     let cancelled = false
-    Promise.all([
+    void Promise.all([
       cropsApi.listCrops(true),
       customersApi.list(true),
       containersApi.list(),
-      api.onDay(day),
-      harvestApi.toWeigh(day),
-    ]).then(([crops, customers, containers, weighings, lines]) => {
+      readFresh(() => api.onDay(day)),
+      readFresh(() => harvestApi.toWeigh(day)),
+    ]).then(async ([crops, customers, containers, weighings, lines]) => {
       if (cancelled) return
       if (crops.ok && customers.ok && containers.ok && weighings.ok && lines.ok) {
-        setMaster({
-          crops: new Map(crops.value.map((crop) => [crop.id, crop])),
+        loaded.current = { day, fromServer: true }
+        show({
+          crops: crops.value,
           customers: customers.value,
           containers: containers.value,
+          weighed: weighings.value,
+          toWeigh: lines.value,
         })
-        setWeighed(weighings.value)
-        setToWeigh(lines.value)
+        setFromDevice(false)
         return
       }
       const failed = [crops, customers, containers, weighings, lines].find((result) => !result.ok)
       const reason = failed && !failed.ok ? failed.reason : null
-      if (reason === 'session-ended') sessionEnded('session-ended')
+      if (reason === 'session-ended') {
+        // Opened without a connection, the gardener may be typing, so the dialog asks first.
+        return last ? queue.noteSessionEnded() : sessionEnded('session-ended')
+      }
       // The lists never answer 409, so a name conflict cannot occur here.
-      else if (reason && reason !== 'name-taken') setLoadFailure(reason)
+      if (!reason || reason === 'name-taken') return
+      if (reason !== 'unavailable') return setLoadFailure(reason)
+      const kept = await recallVejning(store, userId, day)
+      if (cancelled) return
+      loaded.current = { day, fromServer: false }
+      setFromDevice(kept !== null)
+      if (kept) show(kept)
+      else setLoadFailure(reason)
+      // Asks the server until it answers, which reads the lists again.
+      queue.noteUnreachable()
     })
     return () => {
       cancelled = true
     }
-  }, [api, harvestApi, cropsApi, customersApi, containersApi, day, sessionEnded])
+  }, [
+    api,
+    harvestApi,
+    cropsApi,
+    customersApi,
+    containersApi,
+    day,
+    sessionEnded,
+    readFresh,
+    show,
+    connected,
+    queue,
+    store,
+    userId,
+  ])
+
+  // Kept as it is shown, so the list opens the same without a connection. The server's lists only:
+  // what waits is in the queue.
+  useEffect(() => {
+    if (!master || !weighed || !toWeigh || !loaded.current?.fromServer) return
+    void rememberVejning(store, userId, loaded.current.day, {
+      crops: [...master.crops.values()],
+      customers: master.customers,
+      containers: master.containers,
+      weighed,
+      toWeigh,
+    })
+  }, [store, userId, master, weighed, toWeigh])
 
   const customers = useMemo(
     () => new Map(master?.customers.map((customer) => [customer.id, customer])),
@@ -252,8 +394,16 @@ export function WeighingPage({
     [master],
   )
   const lines = useMemo(
-    () => (master && toWeigh ? byCustomerAndCrop(toWeigh, master) : []),
-    [master, toWeigh],
+    () =>
+      master && toWeigh
+        ? byCustomerAndCrop(
+            toWeigh
+              .map((line) => withQueued(line, onDevice.waiting))
+              .filter((line) => line.state !== 'WEIGHED'),
+            master,
+          )
+        : [],
+    [master, toWeigh, onDevice],
   )
 
   // AC3: a link, a tab or the browser's back button away from Vejning asks first while harvested
@@ -282,14 +432,14 @@ export function WeighingPage({
   const openLine = chosenLine ?? (!isPhone && chosen === null ? shownLines[0] : undefined)
 
   const reloadWeighed = useCallback(async () => {
-    const reloaded = await api.onDay(day)
+    const reloaded = await readFresh(() => api.onDay(day))
     if (reloaded.ok) setWeighed(reloaded.value)
-  }, [api, day])
+  }, [api, day, readFresh])
 
   const reloadLines = useCallback(async () => {
-    const reloaded = await harvestApi.toWeigh(day)
+    const reloaded = await readFresh(() => harvestApi.toWeigh(day))
     if (reloaded.ok) setToWeigh(reloaded.value)
-  }, [harvestApi, day])
+  }, [harvestApi, day, readFresh])
 
   // A weighing opened to be corrected shows its history (US-VE-02 AC3).
   const correctingId = chosen?.kind === 'weighed' ? chosen.id : null
@@ -319,19 +469,85 @@ export function WeighingPage({
     return customers.get(id)?.name ?? '–'
   }
 
-  function confirmSaved(weighing: Weighing) {
-    const crop = cropOf(weighing.cropId)
-    showToast(
-      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt`,
-      undefined,
-      missingPriceBadge(weighing),
-    )
+  /** «2.350 g pastinak til Restaurant B er gemt», with «venter» until there is a connection. */
+  function savedText(
+    { netGrams, cropId, customerId }: { netGrams: number; cropId: string; customerId: string },
+    waits: boolean,
+  ) {
+    return `${weighingInSentence(netGrams, cropOf(cropId), customerName(customerId))} er gemt${waits ? ', venter' : ''}`
+  }
+
+  function addWeighed(weighing: Weighing) {
     // A weighing saved again after a lost answer may already be listed (US-OF-01).
     setWeighed((earlier) => [
       weighing,
       ...(earlier ?? []).filter((each) => each.id !== weighing.id),
     ])
   }
+
+  function confirmSaved(weighing: Weighing) {
+    showToast(savedText(weighing, false), undefined, missingPriceBadge(weighing))
+    addWeighed(weighing)
+  }
+
+  // The weighings made here since the page was opened, and whether «Mangler pris» was said.
+  const madeHere = useRef(new Map<string, boolean>())
+
+  /**
+   * Stores a new weighing on the device, which sends it (US-OF-02). Answers whether it could: if
+   * not, it must be sent directly.
+   */
+  async function keep(weighing: NewQueuedWeighing & { key: string }): Promise<boolean> {
+    const priceMissing = missesPrice(weighing.cropId, weighing.customerId)
+    madeHere.current.set(weighing.key, priceMissing)
+    try {
+      await queue.add(weighing)
+    } catch {
+      madeHere.current.delete(weighing.key)
+      return false
+    }
+    const netGrams = weighing.grossGrams - (weighing.containerCount ?? 0) * weighing.tareGramsEach
+    showToast(
+      savedText({ ...weighing, netGrams }, !queue.state().connected),
+      undefined,
+      priceMissing ? <MissingPriceBadge /> : undefined,
+    )
+    return true
+  }
+
+  /** What the scale showed, as the device keeps it. The tare is only for showing the net weight. */
+  function scaleValues(input: ScaleInput) {
+    const container = input.containerId ? containers.get(input.containerId) : undefined
+    return {
+      containerId: input.containerId,
+      containerCount: input.containerCount,
+      grossGrams: input.grossGrams,
+      tareGramsEach: container?.tareGrams ?? 0,
+    }
+  }
+
+  // The server has a weighing from the queue. It becomes an ordinary one on the lists, also while it
+  // is open to be corrected.
+  const onSettled = useRef<(settled: Settled) => void>(() => {})
+  useEffect(() => {
+    onSettled.current = ({ key, weighing, line }) => {
+      settledCount.current += 1
+      if (weighing?.weighedOn === day) addWeighed(weighing)
+      else if (!weighing) void reloadWeighed()
+      if (line?.deliveryDate === day) replaceLine(line)
+      else void reloadLines()
+      if (weighing) drafts.move(`queued:${key}`, `weighed:${weighing.id}`)
+      setChosen((open) => {
+        if (open?.kind !== 'queued' || open.key !== key) return open
+        return weighing?.weighedOn === day ? { kind: 'weighed', id: weighing.id } : null
+      })
+      // The server decides whether the price is missing (US-VE-01 AC5).
+      if (weighing?.priceStatus === 'MISSING' && madeHere.current.get(key) === false) {
+        showToast(savedText(weighing, false), undefined, missingPriceBadge(weighing))
+      }
+    }
+  })
+  useEffect(() => queue.onSettled((settled) => onSettled.current(settled)), [queue])
 
   function replaceLine(line: ToWeighLine) {
     setToWeigh((earlier) => {
@@ -341,13 +557,23 @@ export function WeighingPage({
   }
 
   /**
-   * Locks the page while a weighing or a correction is sent. Without it another line could be
-   * opened meanwhile: the answer would close that line, or a failure would have no line to show on.
+   * Locks the page while a weighing is stored or a correction is sent. Without it another line could
+   * be opened meanwhile: the answer would close that line, or a failure would have no line to show
+   * on. What was typed is forgotten when it is saved, and kept when it is not. If the user has left
+   * the page meanwhile, the failure is told where they are (US-OF-02).
    */
-  async function whileSaving(send: () => Promise<SaveFailure | null>): Promise<SaveFailure | null> {
+  async function whileSaving(
+    typedOn: string,
+    send: () => Promise<SaveFailure | null>,
+  ): Promise<SaveFailure | null> {
+    const draft = drafts.get(typedOn)
+    drafts.set(typedOn, null)
     setSaving(true)
     try {
-      return await send()
+      const failure = await send()
+      if (failure && draft) drafts.set(typedOn, draft)
+      if (failure && !shown.current) showShellNotice(failure)
+      return failure
     } finally {
       setSaving(false)
     }
@@ -357,6 +583,18 @@ export function WeighingPage({
     direct: DirectLine,
     input: NewWeighingInput,
   ): Promise<SaveFailure | null> {
+    const kept = await keep({
+      ...scaleValues(input),
+      key: input.idempotencyKey,
+      owner,
+      weighedOn: day,
+      cropId: direct.cropId,
+      customerId: direct.customerId,
+    })
+    if (kept) {
+      setChosen(null)
+      return null
+    }
     const result = await api.register({
       cropId: direct.cropId,
       customerId: direct.customerId,
@@ -379,6 +617,24 @@ export function WeighingPage({
     line: ToWeighLine,
     input: NewWeighingInput,
   ): Promise<SaveFailure | null> {
+    const kept = await keep({
+      ...scaleValues(input),
+      key: input.idempotencyKey,
+      owner,
+      orderLineId: line.id,
+      weighedOn: line.deliveryDate,
+      cropId: line.cropId,
+      customerId: line.customerId,
+    })
+    if (kept) {
+      // As when the server answers below, with what the device knows of the line.
+      const full =
+        input.containerId === line.containerId &&
+        line.weighed.numerator + (input.containerCount ?? 0) * line.weighed.denominator >=
+          line.containerCount * line.weighed.denominator
+      if (isPhone || full) setChosen(null)
+      return null
+    }
     const result = await harvestApi.weighLine(line.id, input)
     if (result.ok) {
       confirmSaved(result.value.weighing)
@@ -405,7 +661,7 @@ export function WeighingPage({
     }
     const failure = { text: text(reason), offline: reason === 'unavailable' }
     if (reason === 'not-found' || reason === 'line-changed') {
-      setPageFailure(failure)
+      report(failure)
       setChosen(null)
       void reloadLines()
       return null
@@ -440,6 +696,52 @@ export function WeighingPage({
     return null
   }
 
+  /** «Gem ændring» on a weighing on the device, which also lets a rejected one be sent again. */
+  async function saveQueued(entry: QueuedWeighing, input: CorrectionInput) {
+    const values = scaleValues(input)
+    try {
+      await queue.change(entry.key, {
+        ...values,
+        cropId: input.cropId,
+        customerId: input.customerId,
+        // Keeping the container keeps its tare (US-VE-01 AC10).
+        tareGramsEach:
+          input.containerId === entry.containerId ? entry.tareGramsEach : values.tareGramsEach,
+      })
+    } catch {
+      return { text: notStoredText, offline: false }
+    }
+    setChosen(null)
+    const saved = correctedText(cropOf(input.cropId), customerName(input.customerId))
+    showToast(queue.state().connected ? saved : `${saved}, venter`)
+    return null
+  }
+
+  /** The buttons that change a weighing on the device without the figures being typed again. */
+  async function changeQueued(change: () => Promise<void>) {
+    setPageFailure(null)
+    try {
+      await change()
+      setChosen(null)
+    } catch {
+      report({ text: notStoredText, offline: false })
+    }
+  }
+
+  async function deleteQueued(entry: QueuedWeighing, named: string) {
+    try {
+      const undo = await queue.remove(entry.key)
+      drafts.set(`queued:${entry.key}`, null)
+      if (chosen?.kind === 'queued' && chosen.key === entry.key) setChosen(null)
+      showToast(
+        `${named} er slettet`,
+        undo ? { label: 'Fortryd', onSelect: () => void changeQueued(undo) } : undefined,
+      )
+    } catch {
+      report({ text: `Vejningen er ikke slettet. Prøv igen.`, offline: false })
+    }
+  }
+
   async function deleteWeighing(weighing: ToDelete) {
     setDeleting(null)
     setPageFailure(null)
@@ -448,10 +750,12 @@ export function WeighingPage({
       cropOf(weighing.cropId),
       customerName(weighing.customerId),
     )
+    const queued = own.find((entry) => entry.key === weighing.id)
+    if (queued) return deleteQueued(queued, named)
     const result = await api.remove(weighing.id)
     if (!result.ok) {
       const failure = changeFailure('delete', result.reason)
-      if (failure) setPageFailure(failure)
+      if (failure) report(failure)
       return
     }
     setWeighed((earlier) => (earlier ?? []).filter((each) => each.id !== weighing.id))
@@ -469,7 +773,7 @@ export function WeighingPage({
     const result = await api.restore(id)
     if (!result.ok) {
       const failure = changeFailure('restore', result.reason)
-      if (failure) setPageFailure(failure)
+      if (failure) report(failure)
       return
     }
     showToast(`${named} er gendannet`)
@@ -495,7 +799,7 @@ export function WeighingPage({
       return
     }
     const failure = lineFailure(result.reason, (reason) => closeFailureText(named, closed, reason))
-    if (failure) setPageFailure(failure)
+    if (failure) report(failure)
   }
 
   const ready = master && weighed && toWeigh
@@ -529,7 +833,7 @@ export function WeighingPage({
       : []),
   ]
   const onFeeSessionEnded = useCallback(() => sessionEnded('session-ended'), [sessionEnded])
-  const deliveryFees = useDeliveryFees(deliveryFeesApi, day, onFeeSessionEnded)
+  const deliveryFees = useDeliveryFees(deliveryFeesApi, day, onFeeSessionEnded, fromDevice)
   const feeCustomers = useMemo(
     () => (master ? chargeableCustomers(master.customers) : []),
     [master],
@@ -614,7 +918,8 @@ export function WeighingPage({
     }
   }
 
-  const nothingAtAll = ready && !canWeighDirect && lines.length === 0 && weighed.length === 0
+  const nothingAtAll =
+    ready && !canWeighDirect && lines.length === 0 && weighed.length === 0 && own.length === 0
 
   const directCrop = chosen?.kind === 'direct' ? cropOf(chosen.cropId) : undefined
   const directCustomer = chosen?.kind === 'direct' ? customers.get(chosen.customerId) : undefined
@@ -624,14 +929,111 @@ export function WeighingPage({
     chosen?.kind === 'weighed' ? weighed?.find((each) => each.id === chosen.id) : undefined
   const correctingCrop = correcting && cropOf(correcting.cropId)
   const correctingCustomer = correcting && customers.get(correcting.customerId)
+  const queued =
+    chosen?.kind === 'queued' ? own.find((entry) => entry.key === chosen.key) : undefined
+  const queuedCrop = queued && cropOf(queued.cropId)
+  const queuedCustomer = queued && customers.get(queued.customerId)
   const correctingHistory =
     correcting && master && history?.id === correcting.id
-      ? historyRows(history.changes, correcting.weighedOn, {
-          crops: master.crops,
-          customers,
-          containers,
-        })
+      ? historyRows(
+          history.changes,
+          correcting.weighedOn,
+          { crops: master.crops, customers, containers },
+          correcting.registeredAt,
+        )
       : null
+
+  const weighedToday: readonly (Weighing | QueuedWeighing)[] = [
+    ...onDevice.today,
+    ...(weighed ?? []),
+  ].sort(newestFirst)
+
+  function weighedRow(weighing: Weighing) {
+    return (
+      <WeighedRow
+        key={weighing.id}
+        leading={<WeighingTime at={weighing.registeredAt} />}
+        title={nameOf(weighing.cropId)}
+        openLabel={`Ret ${nameOf(weighing.cropId)} til ${customerName(weighing.customerId)}, vejet ${timeLabel(weighing.registeredAt)}`}
+        selected={!isPhone && correcting?.id === weighing.id}
+        onOpen={() => {
+          setPageFailure(null)
+          setChosen({ kind: 'weighed', id: weighing.id })
+        }}
+        sub={
+          <span className="hv-row-sub app-weigh-row-sub">
+            <CustomerLetter customer={customers.get(weighing.customerId)} />
+            {containersText(weighing.containerCount, weighing.containerId, containers)}
+            {weighing.priceStatus === 'MISSING' &&
+              (canSetPrices ? (
+                <button
+                  type="button"
+                  className="hv-badge hv-badge-warn hv-badge-btn"
+                  aria-haspopup="dialog"
+                  onClick={(event) => setPricing({ weighing, anchor: event.currentTarget })}
+                >
+                  <Icon icon={Tag} />
+                  Mangler pris
+                </button>
+              ) : (
+                <MissingPriceBadge />
+              ))}
+          </span>
+        }
+        end={gramsLabel(weighing.netGrams)}
+      />
+    )
+  }
+
+  /** A weighing on the device, which opens to be corrected like a saved one. */
+  function queuedRow(entry: QueuedWeighing) {
+    const container = containersText(entry.containerCount ?? 0, entry.containerId, containers)
+    return (
+      <WeighedRow
+        key={entry.key}
+        leading={<WeighingTime at={entry.registeredAt} waiting={!entry.rejection} />}
+        title={nameOf(entry.cropId)}
+        openLabel={`Ret ${nameOf(entry.cropId)} til ${customerName(entry.customerId)}, vejet ${timeLabel(entry.registeredAt)}, ${entry.rejection ? 'skal rettes' : 'venter'}`}
+        selected={!isPhone && queued?.key === entry.key}
+        onOpen={() => {
+          setPageFailure(null)
+          setChosen({ kind: 'queued', key: entry.key })
+        }}
+        sub={
+          <span className="hv-row-sub app-weigh-row-sub">
+            <CustomerLetter customer={customers.get(entry.customerId)} />
+            {container}
+            {entry.weighedOn !== day && <span>{dayLabel(entry.weighedOn)}</span>}
+            {entry.rejection && (
+              <>
+                <StatusBadge tone="danger" icon={CircleX}>
+                  {entry.rejection === 'change-refused' ? 'Ikke rettet' : 'Ikke sendt'}
+                </StatusBadge>
+                <span className="app-weigh-reason">{rejectionText(entry)}</span>
+              </>
+            )}
+          </span>
+        }
+        end={gramsLabel(queuedNetGrams(entry))}
+      />
+    )
+  }
+
+  /** What is different when a weighing on the device is opened. */
+  function waitingFor(entry: QueuedWeighing): Waiting {
+    if (!entry.rejection) return {}
+    return {
+      problem: rejectionText(entry),
+      saveText: entry.rejection === 'server-error' ? 'Send igen' : undefined,
+      onWithoutOrder: canWeighWithoutOrder(entry)
+        ? () => void changeQueued(() => queue.weighWithoutOrder(entry.key))
+        : undefined,
+      onDiscard:
+        entry.rejection === 'change-refused'
+          ? () => void changeQueued(() => queue.discard(entry.key))
+          : undefined,
+    }
+  }
 
   return (
     <main className="app-page">
@@ -657,12 +1059,22 @@ export function WeighingPage({
         {pageFailure && (
           <FailureBanner offline={pageFailure.offline}>{pageFailure.text}</FailureBanner>
         )}
-        {ready && unweighedLoadFailed && (
+        {!connected && owner.name && (
+          <Banner tone="info" icon={WifiOff}>
+            <b>Offline.</b> Du vejer som {owner.name}.
+          </Banner>
+        )}
+        {ofOtherUsers(ofOthers).map(({ id, name, count }) => (
+          <Banner key={id} tone="warn" icon={Clock}>
+            {ofOthersText(name, count)}
+          </Banner>
+        ))}
+        {ready && !fromDevice && unweighedLoadFailed && (
           <FailureBanner offline={unweighedLoadFailed === 'unavailable'}>
             {unweighedLoadFailureText}
           </FailureBanner>
         )}
-        {ready && feeCustomers.length > 0 && deliveryFees.loadFailure && (
+        {ready && !fromDevice && feeCustomers.length > 0 && deliveryFees.loadFailure && (
           <FailureBanner offline={deliveryFees.loadFailure === 'unavailable'}>
             {deliveryFeesLoadFailureText}
           </FailureBanner>
@@ -679,7 +1091,9 @@ export function WeighingPage({
         <div
           className="app-weigh"
           data-line={
-            (openLine || chosen?.kind === 'direct' || correcting) && !isPhone ? 'true' : 'false'
+            (openLine || chosen?.kind === 'direct' || correcting || queued) && !isPhone
+              ? 'true'
+              : 'false'
           }
         >
           <section className="app-split-list" aria-label="Vejninger" inert={saving}>
@@ -695,6 +1109,18 @@ export function WeighingPage({
                   countLabel={(customer) => `${customer.name}, ${customer.count} ikke vejet`}
                 />
               </div>
+            )}
+            {onDevice.rejected.length > 0 && (
+              <ul className="hv-list" aria-label="Skal rettes">
+                <ListGroup label="Skal rettes" count={onDevice.rejected.length} />
+                {onDevice.rejected.map(queuedRow)}
+              </ul>
+            )}
+            {onDevice.earlier.length > 0 && (
+              <ul className="hv-list" aria-label="Venter fra tidligere dage">
+                <ListGroup label="Venter fra tidligere dage" count={onDevice.earlier.length} />
+                {onDevice.earlier.map(queuedRow)}
+              </ul>
             )}
             <ul className="hv-list" aria-label="Ikke vejet">
               <ListGroup label="Ikke vejet" count={shownLines.length} />
@@ -731,50 +1157,11 @@ export function WeighingPage({
               ))}
             </ul>
             <ul className="hv-list" aria-label="Vejet i dag">
-              <ListGroup label="Vejet i dag" count={weighed.length} done={CircleCheck} />
-              {weighed.length === 0 && (
+              <ListGroup label="Vejet i dag" count={weighedToday.length} done={CircleCheck} />
+              {weighedToday.length === 0 && (
                 <li className="app-list-empty">Ingen vejninger i dag endnu.</li>
               )}
-              {weighed.map((weighing) => (
-                <WeighedRow
-                  key={weighing.id}
-                  leading={
-                    <time className="app-weigh-time" dateTime={weighing.createdAt}>
-                      {timeLabel(weighing.createdAt)}
-                    </time>
-                  }
-                  title={nameOf(weighing.cropId)}
-                  openLabel={`Ret ${nameOf(weighing.cropId)} til ${customerName(weighing.customerId)}, vejet ${timeLabel(weighing.createdAt)}`}
-                  selected={!isPhone && correcting?.id === weighing.id}
-                  onOpen={() => {
-                    setPageFailure(null)
-                    setChosen({ kind: 'weighed', id: weighing.id })
-                  }}
-                  sub={
-                    <span className="hv-row-sub app-weigh-row-sub">
-                      <CustomerLetter customer={customers.get(weighing.customerId)} />
-                      {containersText(weighing.containerCount, weighing.containerId, containers)}
-                      {weighing.priceStatus === 'MISSING' &&
-                        (canSetPrices ? (
-                          <button
-                            type="button"
-                            className="hv-badge hv-badge-warn hv-badge-btn"
-                            aria-haspopup="dialog"
-                            onClick={(event) =>
-                              setPricing({ weighing, anchor: event.currentTarget })
-                            }
-                          >
-                            <Icon icon={Tag} />
-                            Mangler pris
-                          </button>
-                        ) : (
-                          <MissingPriceBadge />
-                        ))}
-                    </span>
-                  }
-                  end={gramsLabel(weighing.netGrams)}
-                />
-              ))}
+              {weighedToday.map((each) => ('key' in each ? queuedRow(each) : weighedRow(each)))}
             </ul>
             {unweighed && unweighed.length > 0 && (
               <ul className="hv-list" aria-label="Uden vejning">
@@ -815,10 +1202,17 @@ export function WeighingPage({
                 isPhone={isPhone}
                 saving={saving}
                 missesPrice={missesPrice}
-                onSave={(input) => whileSaving(() => saveOnLine(openLine, input))}
+                draft={drafts.get(`line:${openLine.id}`)}
+                onDraft={(draft) => drafts.set(`line:${openLine.id}`, draft)}
+                waitingIds={onDevice.keys}
+                onSave={(input) =>
+                  whileSaving(`line:${openLine.id}`, () => saveOnLine(openLine, input))
+                }
                 onClose={() => setChosen(null)}
                 onCloseLine={
-                  openLine.state === 'PARTLY_WEIGHED'
+                  // The server only closes a line whose weighings it has.
+                  openLine.state === 'PARTLY_WEIGHED' &&
+                  !openLine.weighings.some((weighing) => onDevice.keys.has(weighing.id))
                     ? () => void setClosed(openLine, true)
                     : undefined
                 }
@@ -840,14 +1234,42 @@ export function WeighingPage({
                 isPhone={isPhone}
                 saving={saving}
                 missesPrice={missesPrice}
+                draft={drafts.get(`weighed:${correcting.id}`)}
+                onDraft={(draft) => drafts.set(`weighed:${correcting.id}`, draft)}
                 onClose={() => setChosen(null)}
                 correcting={{
                   weighing: correcting,
                   crops: choosable.crops,
                   customers: choosable.customers,
                   history: correctingHistory,
-                  onSave: (input) => whileSaving(() => saveCorrection(correcting, input)),
+                  onSave: (input) =>
+                    whileSaving(`weighed:${correcting.id}`, () =>
+                      saveCorrection(correcting, input),
+                    ),
                   onDelete: () => setDeleting(correcting),
+                }}
+              />
+            ) : queued && queuedCrop && queuedCustomer ? (
+              <WeighingLine
+                key={queued.key}
+                crop={queuedCrop}
+                customer={queuedCustomer}
+                containers={master.containers}
+                isPhone={isPhone}
+                saving={saving}
+                missesPrice={missesPrice}
+                draft={drafts.get(`queued:${queued.key}`)}
+                onDraft={(draft) => drafts.set(`queued:${queued.key}`, draft)}
+                onClose={() => setChosen(null)}
+                correcting={{
+                  weighing: asWeighing(queued),
+                  crops: choosable.crops,
+                  customers: choosable.customers,
+                  history: null,
+                  onSave: (input) =>
+                    whileSaving(`queued:${queued.key}`, () => saveQueued(queued, input)),
+                  onDelete: () => setDeleting(asWeighing(queued)),
+                  waiting: waitingFor(queued),
                 }}
               />
             ) : chosen?.kind === 'direct' && directCrop && directCustomer ? (
@@ -859,7 +1281,9 @@ export function WeighingPage({
                 isPhone={isPhone}
                 saving={saving}
                 missesPrice={missesPrice}
-                onSave={(input) => whileSaving(() => saveDirect(chosen, input))}
+                draft={drafts.get(directKey(chosen))}
+                onDraft={(draft) => drafts.set(directKey(chosen), draft)}
+                onSave={(input) => whileSaving(directKey(chosen), () => saveDirect(chosen, input))}
                 onClose={() => setChosen(null)}
               />
             ) : (
@@ -976,6 +1400,21 @@ export function WeighingPage({
       </Presence>
     </main>
   )
+}
+
+/** What a weighing without an order is typed on, until it is saved. */
+function directKey({ cropId, customerId }: DirectLine): string {
+  return `direct:${cropId}:${customerId}`
+}
+
+/** The other users with weighings on the device, and how many each has. */
+function ofOtherUsers(entries: readonly QueuedWeighing[]) {
+  const users = new Map<string, { id: string; name: string; count: number }>()
+  entries.forEach(({ owner }) => {
+    const count = (users.get(owner.id)?.count ?? 0) + 1
+    users.set(owner.id, { ...owner, count })
+  })
+  return [...users.values()]
 }
 
 /** «Mangler pris» for the toast of a saved weighing, as the server answered it (US-VE-01 AC5). */

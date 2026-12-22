@@ -40,3 +40,25 @@ export async function attempt<T, C extends string = never>(
     return { ok: false, reason: 'unavailable' }
   }
 }
+
+/**
+ * A save the offline queue may send again (US-OF-02). `status` is what the server answered, so the
+ * queue can tell a server that failed (500) from one that cannot be reached. It is missing when
+ * there was no answer.
+ */
+export type SaveResult<T, F extends string> =
+  { ok: true; value: T } | { ok: false; reason: F; status?: number }
+
+/** As `attempt`, for a save the offline queue may send again. */
+export async function attemptSave<T, C extends string = never>(
+  request: () => Promise<{ data?: T; response: Response }>,
+  conflict?: C,
+): Promise<SaveResult<T, CommonFailure | C>> {
+  let status: number | undefined
+  const result = await attempt(async () => {
+    const answer = await request()
+    status = answer.response.status
+    return answer
+  }, conflict)
+  return result.ok ? result : { ...result, status }
+}

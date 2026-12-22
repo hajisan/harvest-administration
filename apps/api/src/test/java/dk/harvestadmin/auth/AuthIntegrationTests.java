@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
+import jakarta.servlet.ServletContext;
 import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +31,9 @@ class AuthIntegrationTests {
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private ServletContext servletContext;
 
     private BrowserSession browser;
 
@@ -69,6 +73,12 @@ class AuthIntegrationTests {
                     .findFirst()
                     .orElseThrow();
             assertThat(sessionCookie).contains("HttpOnly").contains("Secure").contains("SameSite=Lax");
+        }
+
+        /** US-OF-02: a session lasts a working day without requests, e.g. weighing without a connection. */
+        @Test
+        void aSessionLastsTwelveHoursWithoutRequests() {
+            assertThat(servletContext.getSessionTimeout()).as("minutes").isEqualTo(12 * 60);
         }
 
         @Test

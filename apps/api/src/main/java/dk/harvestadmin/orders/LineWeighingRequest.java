@@ -3,10 +3,12 @@ package dk.harvestadmin.orders;
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
 import dk.harvestadmin.weighing.IdempotencyKey;
+import dk.harvestadmin.weighing.WeighingRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -25,4 +27,5 @@ public record LineWeighingRequest(
                 @NotNull
                 @Min(1)
                 @Max(100_000)
-                Integer grossGrams) {}
+                Integer grossGrams,
+        @Schema(description = WeighingRequest.REGISTERED_AT) Instant registeredAt) {}

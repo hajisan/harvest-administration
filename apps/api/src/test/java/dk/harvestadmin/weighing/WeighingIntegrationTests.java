@@ -472,6 +472,116 @@ class WeighingIntegrationTests {
         }
     }
 
+    /**
+     * US-OF-02 AC11: a weighing that waited on the device is dated by when it was made there. Today is
+     * Monday 29 July, so Thursday 25 July is past two midnights ago.
+     */
+    @Nested
+    class WaitedOnTheDevice {
+
+        private static final String THURSDAY = "2030-07-25";
+        private static final String MADE_ON_THURSDAY = "2030-07-25T09:15:00Z";
+
+        @Test
+        void aWeighingThatWaitedPastTwoMidnightsIsSavedOnItsOwnDay() throws Exception {
+            price(spinach, 30, "20.00");
+            price(spinach, 31, "30.00");
+
+            JsonNode saved = register(waitedJson(UUID.randomUUID(), THURSDAY, MADE_ON_THURSDAY));
+
+            assertThat(saved.get("weighedOn").asString()).isEqualTo(THURSDAY);
+            assertThat(saved.get("registeredAt").asString()).isEqualTo(MADE_ON_THURSDAY);
+            assertThat(saved.get("createdAt").asString()).isEqualTo(TODAY + "T08:00:00Z");
+            assertThat(saved.get("pricePerKg").decimalValue()).isEqualByComparingTo("20.00");
+            assertThat(onlyWeighingOn(THURSDAY).get("registeredAt").asString()).isEqualTo(MADE_ON_THURSDAY);
+        }
+
+        @Test
+        void sentTwiceItIsSavedOnce() throws Exception {
+            String body = waitedJson(UUID.randomUUID(), THURSDAY, MADE_ON_THURSDAY);
+            register(body);
+
+            assertThat(gardenerBrowser.post(WEIGHINGS, body).statusCode()).isEqualTo(200);
+            assertThat(weighingsOn(THURSDAY)).hasSize(1);
+        }
+
+        @Test
+        void withoutTheTimeOnTheDeviceTheRuleIsStillTodayAndYesterday() throws Exception {
+            assertThat(gardenerBrowser
+                            .post(WEIGHINGS, weighingJson(spinach, restaurantA, null, null, 500, THURSDAY))
+                            .statusCode())
+                    .isEqualTo(400);
+        }
+
+        @Test
+        void aDayThatWasNotTodayOrYesterdayWhenItWasMadeIsRejected() throws Exception {
+            for (String day : List.of("2030-07-23", "2030-07-26", TODAY)) {
+                assertThat(gardenerBrowser
+                                .post(WEIGHINGS, waitedJson(UUID.randomUUID(), day, MADE_ON_THURSDAY))
+                                .statusCode())
+                        .as(day)
+                        .isEqualTo(400);
+            }
+        }
+
+        /** 422, so the device can tell the gardener that it is too old and not that a figure is wrong. */
+        @Test
+        void olderThanFourteenDaysIsRejectedWithItsOwnStatus() throws Exception {
+            HttpResponse<String> response = gardenerBrowser.post(
+                    WEIGHINGS, waitedJson(UUID.randomUUID(), "2030-07-14", "2030-07-14T09:00:00Z"));
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(422);
+            assertThat(weighingsOn("2030-07-14")).isEmpty();
+        }
+
+        /** The day's list is in the order the weighings were made, not the order they arrived. */
+        @Test
+        void theDaysListIsInTheOrderTheyWereMade() throws Exception {
+            register(waitedJson(UUID.randomUUID(), TODAY, TODAY + "T07:30:00Z"));
+            register(waitedJson(UUID.randomUUID(), TODAY, TODAY + "T06:30:00Z"));
+
+            JsonNode listed = weighingsOn(TODAY);
+
+            assertThat(listed.get(0).get("registeredAt").asString()).isEqualTo(TODAY + "T07:30:00Z");
+            assertThat(listed.get(1).get("registeredAt").asString()).isEqualTo(TODAY + "T06:30:00Z");
+        }
+
+        /** The history is an audit trail, so its times are the server's and never the device's. */
+        @Test
+        void itsHistoryStartsWhenTheServerSavedIt() throws Exception {
+            String id = register(waitedJson(UUID.randomUUID(), THURSDAY, MADE_ON_THURSDAY))
+                    .get("id")
+                    .asString();
+
+            JsonNode history =
+                    json.readTree(adminBrowser.get(WEIGHINGS + "/" + id + "/history").body());
+
+            assertThat(history.get(0).get("kind").asString()).isEqualTo("REGISTER");
+            assertThat(history.get(0).get("at").asString()).isEqualTo(TODAY + "T08:00:00Z");
+        }
+
+        /** US-AU-04. */
+        @Test
+        void kitchenIsForbiddenAndACropInAnotherOrganisationIsNotFound() throws Exception {
+            BrowserSession kitchen = loggedIn(colleague(Role.KITCHEN));
+            assertThat(kitchen.post(WEIGHINGS, waitedJson(UUID.randomUUID(), THURSDAY, MADE_ON_THURSDAY))
+                            .statusCode())
+                    .isEqualTo(403);
+
+            Other other = otherOrganisation();
+            assertThat(other.gardener
+                            .post(WEIGHINGS, waitedJson(UUID.randomUUID(), THURSDAY, MADE_ON_THURSDAY))
+                            .statusCode())
+                    .isEqualTo(404);
+            assertThat(weighingsOn(THURSDAY)).isEmpty();
+        }
+
+        private String waitedJson(UUID key, String day, String registeredAt) {
+            String body = weighingJson(key, spinach, restaurantA, null, null, 500, day);
+            return body.substring(0, body.length() - 1) + ",\"registeredAt\":\"" + registeredAt + "\"}";
+        }
+    }
+
     /** A second organisation with its own crop, customer, container and gardener. */
     private record Other(BrowserSession gardener, String crop, String customer, String container) {}
 

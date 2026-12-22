@@ -17,8 +17,8 @@ interface Props {
   children: ReactNode
   /** The safe action. It is the primary button, has the focus and is chosen with Esc. */
   safe: DialogButton
-  /** The other way out, with its own clear text. */
-  other: DialogButton
+  /** The other way out, with its own clear text. Missing when there is only one, as after a logout. */
+  other?: DialogButton
 }
 
 const BUTTONS = 'button'
@@ -85,9 +85,11 @@ export function Dialog({ title, icon, children, safe, other }: Props) {
           </div>
         </div>
         <div className="hv-sheet-actions">
-          <button type="button" className="hv-btn" onClick={other.onSelect}>
-            {other.label}
-          </button>
+          {other && (
+            <button type="button" className="hv-btn" onClick={other.onSelect}>
+              {other.label}
+            </button>
+          )}
           <button
             ref={safeButton}
             type="button"

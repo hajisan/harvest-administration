@@ -136,6 +136,7 @@ class WeighingCorrectionTests {
                     1_000,
                     PRICE,
                     GARDENER,
+                    REGISTERED_AT,
                     REGISTERED_AT);
 
             assertThat(onLine.cropAndCustomerFixed()).isTrue();
