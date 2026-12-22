@@ -643,7 +643,6 @@ so that **I can send it to the bookkeeper**.
 **Notes**
 
 - The print and PDF criterion does not depend on the bookkeeper's format and can be built first.
-3. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I export a monthly statement through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-MO-03 Send an invoice from the system
 
