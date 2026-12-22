@@ -17,7 +17,9 @@ import org.springframework.stereotype.Component;
  * price has it written to its history with the administrator who created the price (US-VE-02).
  *
  * <p>Runs in the transaction that creates the price, so the price and the weighings that get it are
- * saved together or not at all. The administrator was checked when the price was created.
+ * saved together or not at all. The administrator was checked when the price was created. The
+ * weighings are locked while they are read, so a correction at the same time is not overwritten, and
+ * one corrected to another crop or customer does not get the old one's price (#166).
  */
 @Component
 class PriceCreatedListener {
@@ -44,7 +46,7 @@ class PriceCreatedListener {
     @EventListener
     void giveTheDefaultPriceToWeighingsMissingOne(CropPriceCreated price) {
         weighings
-                .findMissingPriceOfCropBetween(
+                .lockMissingPriceOfCropBetween(
                         price.admin().organisationId(), price.cropId(), price.firstDay(), orNoEnd(price.lastDay()))
                 .forEach(weighing -> prices.priceFor(
                                 price.admin(), weighing.getCropId(), weighing.getCustomerId(), weighing.getWeighedOn())
@@ -56,7 +58,7 @@ class PriceCreatedListener {
     @EventListener
     void giveTheCustomerPriceToWeighingsMissingOne(CustomerPriceCreated price) {
         weighings
-                .findMissingPriceOfCropAndCustomerBetween(
+                .lockMissingPriceOfCropAndCustomerBetween(
                         price.admin().organisationId(),
                         price.cropId(),
                         price.customerId(),

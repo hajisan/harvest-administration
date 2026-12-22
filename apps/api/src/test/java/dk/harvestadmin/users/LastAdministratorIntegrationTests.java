@@ -1,17 +1,16 @@
 package dk.harvestadmin.users;
 
+import static dk.harvestadmin.OverlappingChanges.signedIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.OverlappingChanges;
 import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
-import dk.harvestadmin.auth.AuthenticatedUser;
 import dk.harvestadmin.auth.BrowserSession;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
 import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -29,8 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -183,8 +180,8 @@ class LastAdministratorIntegrationTests {
         AppUser second = testUsers.createIn(first.getOrganisationId(), "Second Admin", Role.ADMIN);
 
         Outcome secondOutcome = whileFirstChangeIsOpen(
-                () -> administration.changeActive(authenticated(first), second.getId(), false),
-                () -> administration.changeActive(authenticated(second), first.getId(), false));
+                () -> administration.changeActive(signedIn(first), second.getId(), false),
+                () -> administration.changeActive(signedIn(second), first.getId(), false));
 
         assertThat(secondOutcome.refusal()).isInstanceOf(LastActiveAdminException.class);
         assertThat(activeInDatabase(first)).isTrue();
@@ -198,8 +195,8 @@ class LastAdministratorIntegrationTests {
         AppUser second = testUsers.createIn(first.getOrganisationId(), "Second Admin", Role.ADMIN);
 
         Outcome secondOutcome = whileFirstChangeIsOpen(
-                () -> administration.changeActive(authenticated(first), second.getId(), false),
-                () -> administration.changeRoles(authenticated(second), first.getId(), Set.of(Role.GARDENER)));
+                () -> administration.changeActive(signedIn(first), second.getId(), false),
+                () -> administration.changeRoles(signedIn(second), first.getId(), Set.of(Role.GARDENER)));
 
         assertThat(secondOutcome.refusal()).isInstanceOf(LastActiveAdminException.class);
         assertThat(rolesInDatabase(first)).containsExactly("ADMIN");
@@ -239,22 +236,9 @@ class LastAdministratorIntegrationTests {
         };
     }
 
-    /**
-     * Runs the first change in a transaction that stays open until the second change has either
-     * finished or is waiting for a lock in PostgreSQL. Then the first commits, and the second's
-     * outcome is returned. The first change must succeed.
-     */
+    /** Makes the first change and keeps it open while the second is made, and returns how the second went. */
     private Outcome whileFirstChangeIsOpen(Runnable firstChange, Runnable secondChange) throws Exception {
-        CountDownLatch firstChanged = new CountDownLatch(1);
-        CountDownLatch commitFirst = new CountDownLatch(1);
-        Future<?> first = threads.submit(() -> transaction.executeWithoutResult(status -> {
-            firstChange.run();
-            firstChanged.countDown();
-            await(commitFirst);
-        }));
-        assertThat(firstChanged.await(30, TimeUnit.SECONDS)).as("first change made").isTrue();
-
-        Future<Outcome> second = threads.submit(() -> {
+        return new OverlappingChanges(transaction, jdbc).whileOpen(firstChange, () -> {
             try {
                 secondChange.run();
                 return new Outcome(null);
@@ -262,49 +246,10 @@ class LastAdministratorIntegrationTests {
                 return new Outcome(e);
             }
         });
-        waitUntilDoneOrWaitingForALock(second);
-        commitFirst.countDown();
-
-        first.get(30, TimeUnit.SECONDS);
-        return second.get(30, TimeUnit.SECONDS);
-    }
-
-    private void waitUntilDoneOrWaitingForALock(Future<?> change) throws InterruptedException {
-        Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
-        while (!change.isDone() && !aSessionIsWaitingForALock()) {
-            assertThat(Instant.now()).as("second change finished or waited for a lock").isBefore(deadline);
-            Thread.sleep(10);
-        }
-    }
-
-    private boolean aSessionIsWaitingForALock() {
-        return jdbc.sql("SELECT count(*) > 0 FROM pg_stat_activity"
-                        + " WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                .query(Boolean.class)
-                .single();
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            latch.await(30, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     /** What happened to a change: {@code refusal} is null if it succeeded. */
     private record Outcome(RuntimeException refusal) {}
-
-    /**
-     * Signs the administrator in on the current thread for {@code @PreAuthorize}, as a request
-     * would, and returns them. Each thread of the step-by-step tests runs one change only.
-     */
-    private static AuthenticatedUser authenticated(AppUser user) {
-        AuthenticatedUser admin = TestUsers.authenticated(user);
-        SecurityContextHolder.getContext()
-                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(admin, null, admin.getAuthorities()));
-        return admin;
-    }
 
     /**
      * The session of an administrator who has just been deactivated in the database, while their

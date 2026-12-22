@@ -1,20 +1,27 @@
 package dk.harvestadmin.unweighedlines;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 interface UnweighedLineRepository extends JpaRepository<UnweighedLine, UUID> {
 
-    /** The line with the id in the organisation, if it is not deleted (ADR-0005). */
+    /**
+     * The line with the id in the organisation, if it is not deleted (ADR-0005), locked until the
+     * transaction ends. Two changes to it are then made one after the other, and one that waited for
+     * a removal finds no line (#166). It must be the transaction's first read of the line.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select l from UnweighedLine l
             where l.id = :id and l.organisationId = :organisationId and l.deletedAt is null
             """)
-    Optional<UnweighedLine> findCounting(UUID organisationId, UUID id);
+    Optional<UnweighedLine> lockCounting(UUID organisationId, UUID id);
 
     /** The lines registered in Vejning on the day that are not deleted, in the order they were registered. */
     @Query("""

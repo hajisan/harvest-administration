@@ -40,7 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>A weighing is corrected, deleted and restored by {@code GARDENER} on the days it can be
  * registered, today and yesterday, and by {@code ADMIN} on any day. Both read its history (US-VE-02).
- * Every change is written to the history in the same transaction (BR-10).
+ * Every change is written to the history in the same transaction (BR-10). Changes to the same
+ * weighing are made one after the other (#166).
  *
  * <p>Public, because the order page asks it what has been delivered so far (ADR-0009).
  */
@@ -326,7 +327,7 @@ public class WeighingService {
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Weighing setFree(AuthenticatedUser admin, UUID weighingId, boolean free) {
-        Weighing weighing = find(admin, weighingId);
+        Weighing weighing = lock(admin, weighingId);
         WeighingValues before = weighing.values();
         weighing.markFree(free);
         revisions.updated(weighing, before, admin.id());
@@ -343,7 +344,7 @@ public class WeighingService {
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Weighing useValidPrice(AuthenticatedUser admin, UUID weighingId) {
-        Weighing weighing = find(admin, weighingId);
+        Weighing weighing = lock(admin, weighingId);
         BigDecimal price = prices.priceFor(
                         admin, weighing.getCropId(), weighing.getCustomerId(), weighing.getWeighedOn())
                 .map(ValidPrice::pricePerKg)
@@ -364,7 +365,7 @@ public class WeighingService {
     @Transactional
     @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public Weighing correct(AuthenticatedUser user, UUID weighingId, WeighingCorrection correction) {
-        Weighing weighing = find(user, weighingId);
+        Weighing weighing = lock(user, weighingId);
         requireMayChange(user, weighing);
         if (!weighing.getCropId().equals(correction.cropId())
                 && crops.choice(user, correction.cropId()).archived()) {
@@ -398,7 +399,7 @@ public class WeighingService {
     @Transactional
     @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public void delete(AuthenticatedUser user, UUID weighingId) {
-        Weighing weighing = find(user, weighingId);
+        Weighing weighing = lock(user, weighingId);
         requireMayChange(user, weighing);
         weighing.markDeleted(user.id(), Instant.now(clock));
         revisions.deleted(weighing);
@@ -417,7 +418,7 @@ public class WeighingService {
     @Transactional
     @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public Weighing restore(AuthenticatedUser user, UUID weighingId) {
-        Weighing weighing = find(user, weighingId);
+        Weighing weighing = lock(user, weighingId);
         requireMayChange(user, weighing);
         if (weighing.getOrderLineId() != null && weighing.isDeleted()) {
             events.publishEvent(new WeighingRestoringOnOrderLine(user.organisationId(), weighing.getOrderLineId()));
@@ -458,6 +459,12 @@ public class WeighingService {
 
     private Weighing find(AuthenticatedUser user, UUID weighingId) {
         return weighings.findByIdAndOrganisationId(weighingId, user.organisationId())
+                .orElseThrow(() -> new NotFoundException("Weighing"));
+    }
+
+    /** The weighing, locked, for a method that changes it. Always the first thing the method reads. */
+    private Weighing lock(AuthenticatedUser user, UUID weighingId) {
+        return weighings.lockInOrganisation(user.organisationId(), weighingId)
                 .orElseThrow(() -> new NotFoundException("Weighing"));
     }
 

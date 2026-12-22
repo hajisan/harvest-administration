@@ -87,7 +87,7 @@ public class UnweighedLineService {
     @Transactional
     @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public UnweighedLineResponse change(AuthenticatedUser user, UUID id, UnweighedLineValues values) {
-        UnweighedLine line = find(user, id);
+        UnweighedLine line = lock(user, id);
         requireMayChange(user, line);
         if (!line.getCustomerId().equals(values.customerId())) {
             requireChoosable(user, customers.get(user, values.customerId()));
@@ -100,7 +100,7 @@ public class UnweighedLineService {
     @Transactional
     @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public void remove(AuthenticatedUser user, UUID id) {
-        UnweighedLine line = find(user, id);
+        UnweighedLine line = lock(user, id);
         requireMayChange(user, line);
         line.delete(user.id(), Instant.now(clock));
     }
@@ -127,8 +127,9 @@ public class UnweighedLineService {
                 });
     }
 
-    private UnweighedLine find(AuthenticatedUser user, UUID id) {
-        return lines.findCounting(user.organisationId(), id)
+    /** The line, locked, so a change and a removal at the same time cannot pass each other (#166). */
+    private UnweighedLine lock(AuthenticatedUser user, UUID id) {
+        return lines.lockCounting(user.organisationId(), id)
                 .orElseThrow(() -> new NotFoundException("Line without a weighing"));
     }
 

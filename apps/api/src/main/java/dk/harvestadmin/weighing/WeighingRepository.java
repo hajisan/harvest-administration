@@ -1,5 +1,6 @@
 package dk.harvestadmin.weighing;
 
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 interface WeighingRepository extends JpaRepository<Weighing, UUID> {
@@ -158,6 +160,16 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
     Optional<Weighing> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
     /**
+     * The weighing like {@link #findByIdAndOrganisationId}, locked until the transaction ends, so two
+     * changes to it are made one after the other and the second sees the first (#166). It must be the
+     * transaction's first read of the weighing: one already read keeps its old values. A weighing is
+     * locked before its order line, never after.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select w from Weighing w where w.id = :id and w.organisationId = :organisationId")
+    Optional<Weighing> lockInOrganisation(UUID organisationId, UUID id);
+
+    /**
      * The weighing registered with the device's key in the organisation, if any, also when it is
      * deleted (US-OF-01).
      */
@@ -189,22 +201,34 @@ interface WeighingRepository extends JpaRepository<Weighing, UUID> {
             """)
     List<Weighing> findMissingPrice(UUID organisationId);
 
-    /** The crop's weighings missing a price from one day to another, both included (BR-04). */
+    /**
+     * The crop's weighings missing a price from one day to another, both included (BR-04), locked like
+     * {@link #lockInOrganisation}. One that is being changed is waited for, and left out if it is no
+     * longer missing a price for the crop. They are locked in the order of their ids, so two new
+     * prices wait for each other instead of locking each other out.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId and w.cropId = :cropId
               and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
               and w.weighedOn between :from and :to and w.deletedAt is null
+            order by w.id
             """)
-    List<Weighing> findMissingPriceOfCropBetween(UUID organisationId, UUID cropId, LocalDate from, LocalDate to);
+    List<Weighing> lockMissingPriceOfCropBetween(UUID organisationId, UUID cropId, LocalDate from, LocalDate to);
 
-    /** The customer's weighings of the crop missing a price from one day to another, both included (BR-04). */
+    /**
+     * The customer's weighings of the crop missing a price from one day to another, both included
+     * (BR-04), locked like {@link #lockMissingPriceOfCropBetween}.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select w from Weighing w
             where w.organisationId = :organisationId and w.cropId = :cropId and w.customerId = :customerId
               and w.priceStatus = dk.harvestadmin.weighing.PriceStatus.MISSING
               and w.weighedOn between :from and :to and w.deletedAt is null
+            order by w.id
             """)
-    List<Weighing> findMissingPriceOfCropAndCustomerBetween(
+    List<Weighing> lockMissingPriceOfCropAndCustomerBetween(
             UUID organisationId, UUID cropId, UUID customerId, LocalDate from, LocalDate to);
 }
