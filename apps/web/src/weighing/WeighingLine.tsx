@@ -6,6 +6,7 @@ import type { Crop } from '../crops/cropsApi'
 import { cropLabel } from '../crops/cropText'
 import type { Customer } from '../customers/customersApi'
 import { customerLetter } from '../customers/customerText'
+import type { WeighingDraft } from '../offline/DraftsContext'
 import type { ToWeighLine } from '../todaysharvest/todaysHarvestApi'
 import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
@@ -36,6 +37,7 @@ import type { HistoryRow } from './correctionText'
 import { CustomerChoice } from './CustomerChoice'
 import { newEntryKey } from './entryKey'
 import { MissingPriceBadge } from './MissingPriceBadge'
+import { WeighingTime } from './WeighingTime'
 import type { Weighing } from './weighingsApi'
 
 /** What the gardener puts on the scale: the containers, if any, and the gross weight. */
@@ -72,6 +74,20 @@ export interface Correcting {
   history: HistoryRow[] | null
   onSave(input: CorrectionInput): Promise<SaveFailure | null>
   onDelete(): void
+  /** The weighing is still on the device (US-OF-02). */
+  waiting?: Waiting
+}
+
+/** What is different about a weighing that is not on the server yet, or whose change is not. */
+export interface Waiting {
+  /** Why it was rejected, as «Skal rettes» says it. */
+  problem?: string
+  /** Replaces «Gem ændring», e.g. «Send igen» when nothing is wrong with the figures. */
+  saveText?: string
+  /** «Gem som vejning uden bestilling», when the order line is gone or closed. */
+  onWithoutOrder?(): void
+  /** Takes a refused change off the device, in place of «Slet vejning». */
+  onDiscard?(): void
 }
 
 /** Why the server did not save the weighing, as the line shows it over the save button. */
@@ -106,6 +122,12 @@ interface Props {
   onDeleteEarlier?(weighing: EarlierWeighing): void
   /** A saved weighing to correct instead of a new one to weigh (US-VE-02). */
   correcting?: Correcting
+  /** What was typed here before and not saved (US-OF-02). */
+  draft?: WeighingDraft
+  /** Keeps what is typed when the line is closed. The page forgets it once it is saved. */
+  onDraft(draft: WeighingDraft): void
+  /** The weighings on the order line that are only on the device. */
+  waitingIds?: ReadonlySet<string>
 }
 
 /** The choice in the container picker that subtracts no tare (US-VE-01 AC2). */
@@ -142,24 +164,30 @@ export function WeighingLine({
   onCloseLine,
   onDeleteEarlier,
   correcting,
+  draft,
+  onDraft,
+  waitingIds,
 }: Props) {
   const saved = correcting?.weighing
-  const [containerId, setContainerId] = useState(() =>
-    saved
-      ? (saved.containerId ?? NO_CONTAINER)
-      : order
-        ? order.containerId
-        : firstContainer(crop, containers),
+  // The draft has one key per entry: kept while the entry is saved again, new once it is saved
+  // (US-OF-01 AC2).
+  const [values, setValues] = useState<WeighingDraft>(
+    () =>
+      draft ?? {
+        containerId: saved
+          ? (saved.containerId ?? NO_CONTAINER)
+          : order
+            ? order.containerId
+            : firstContainer(crop, containers),
+        count: saved ? Math.max(saved.containerCount, 1) : order ? containersLeft(order) : 1,
+        digits: saved ? String(saved.grossGrams) : '',
+        cropId: crop.id,
+        customerId: customer.id,
+        idempotencyKey: newEntryKey(),
+      },
   )
-  const [count, setCount] = useState(() =>
-    saved ? Math.max(saved.containerCount, 1) : order ? containersLeft(order) : 1,
-  )
-  const [digits, setDigits] = useState(() => (saved ? String(saved.grossGrams) : ''))
-  const [cropId, setCropId] = useState(crop.id)
-  const [customerId, setCustomerId] = useState(customer.id)
+  const { containerId, count, digits, cropId, customerId, idempotencyKey } = values
   const [problem, setProblem] = useState<Problem | null>(null)
-  // One key per entry: kept while the entry is saved again, new once it is saved (US-OF-01 AC2).
-  const [idempotencyKey, setIdempotencyKey] = useState(() => newEntryKey())
 
   const cropChoices = withCurrent(correcting?.crops ?? [], crop)
   const customerChoices = withCurrent(correcting?.customers ?? [], customer)
@@ -181,12 +209,12 @@ export function WeighingLine({
     ? saved.priceStatus === 'MISSING'
     : missesPrice(cropId, customerId)
 
-  function changed<T>(set: (value: T) => void) {
-    return (value: T) => {
-      if (saving) return
-      set(value)
-      setProblem(null)
-    }
+  function change(part: Partial<WeighingDraft>) {
+    if (saving) return
+    const next = { ...values, ...part }
+    setValues(next)
+    setProblem(null)
+    onDraft(next)
   }
 
   async function save() {
@@ -201,7 +229,7 @@ export function WeighingLine({
       ? await correcting.onSave({ ...input, cropId, customerId })
       : await onSave?.({ ...input, idempotencyKey })
     if (!failure) {
-      setIdempotencyKey(newEntryKey())
+      setValues((entry) => ({ ...entry, idempotencyKey: newEntryKey() }))
       return
     }
     setProblem((previous) => ({
@@ -212,7 +240,7 @@ export function WeighingLine({
   }
 
   const context = saved
-    ? `Til ${shownCustomer.name}, vejet ${timeLabel(saved.registeredAt)}`
+    ? `Til ${shownCustomer.name}, vejet ${timeLabel(saved.registeredAt)}${correcting?.waiting && !correcting.waiting.problem ? ', venter' : ''}`
     : order
       ? `Til ${customer.name}, bestilt ${containersText(order.containerCount, order.containerId, byId)}`
       : `Til ${customer.name}, uden bestilling`
@@ -230,14 +258,25 @@ export function WeighingLine({
         label="Afgrøde"
         value={cropId}
         options={cropChoices.map((each) => ({ value: each.id, label: cropLabel(each) }))}
-        onChange={changed(setCropId)}
+        onChange={(value) => change({ cropId: value })}
       />
       <CustomerChoice
         customers={customerChoices}
         value={customerId}
-        onChange={changed(setCustomerId)}
+        onChange={(value) => change({ customerId: value })}
       />
     </div>
+  )
+  const waiting = correcting?.waiting
+  const rejected = waiting?.problem && (
+    <>
+      <Banner tone="danger" icon={CircleX}>
+        {waiting.problem}
+      </Banner>
+      {waiting.onWithoutOrder && (
+        <Button onClick={waiting.onWithoutOrder}>Gem som vejning uden bestilling</Button>
+      )}
+    </>
   )
   const picker = (
     <ContainerPicker
@@ -245,7 +284,7 @@ export function WeighingLine({
       layout={isPhone ? 'row' : 'cards'}
       choices={containerChoices(containers, order?.containerId)}
       value={containerId}
-      onChange={changed(setContainerId)}
+      onChange={(value) => change({ containerId: value })}
     />
   )
   const stepper = container && (
@@ -254,7 +293,7 @@ export function WeighingLine({
       last={order ? orderedCountText(order) : undefined}
       value={count}
       max={MAX_CONTAINER_COUNT}
-      onChange={changed(setCount)}
+      onChange={(value) => change({ count: value })}
     />
   )
   const earlier = order && order.weighings.length > 0 && (
@@ -263,7 +302,7 @@ export function WeighingLine({
         <span className="hv-history-title">Vejet tidligere i dag</span>
         {order.weighings.map((weighing) => (
           <div key={weighing.id} className="hv-history-row">
-            <time dateTime={weighing.registeredAt}>{timeLabel(weighing.registeredAt)}</time>
+            <WeighingTime at={weighing.registeredAt} waiting={waitingIds?.has(weighing.id)} />
             <span>{containersText(weighing.containerCount, weighing.containerId, byId)}</span>
             <b className="hv-num">{gramsLabel(weighing.netGrams)}</b>
             {onDeleteEarlier && (
@@ -298,20 +337,26 @@ export function WeighingLine({
           ))}
         </div>
       )}
-      <Button
-        variant="danger"
-        icon={Trash2}
-        className="app-weigh-delete"
-        onClick={correcting.onDelete}
-      >
-        Slet vejning
-      </Button>
+      {waiting?.onDiscard ? (
+        <Button className="app-weigh-delete" onClick={waiting.onDiscard}>
+          Behold vejningen, som den er gemt
+        </Button>
+      ) : (
+        <Button
+          variant="danger"
+          icon={Trash2}
+          className="app-weigh-delete"
+          onClick={correcting.onDelete}
+        >
+          Slet vejning
+        </Button>
+      )}
     </>
   )
   const pad = (
     <WeighingPad
       digits={digits}
-      onDigitsChange={changed(setDigits)}
+      onDigitsChange={(value) => change({ digits: value })}
       typeDigit={typeDigit}
       grossText={digits === '' ? '' : gramsNumber(Number(digits))}
       tareLabel={tareLabel(tare)}
@@ -324,7 +369,7 @@ export function WeighingLine({
         </>
       }
       customer={<CustomerTag customer={customer} />}
-      saveText={correcting ? 'Gem ændring' : undefined}
+      saveText={correcting ? (waiting?.saveText ?? 'Gem ændring') : undefined}
       saving={saving}
       onSave={save}
     />
@@ -340,6 +385,7 @@ export function WeighingLine({
         onClose={onClose}
       >
         <div className="app-weighing-sheet-part" inert={saving}>
+          {rejected}
           {earlier}
           {choices}
           {picker}
@@ -358,6 +404,7 @@ export function WeighingLine({
     <>
       <section className="app-weigh-line" aria-label={cropLabel(shownCrop)} inert={saving}>
         {header}
+        {rejected}
         {earlier}
         {choices}
         <div className="app-weigh-choices">{picker}</div>
