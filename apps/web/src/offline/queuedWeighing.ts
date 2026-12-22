@@ -67,7 +67,9 @@ export interface Settled {
   line?: LineWeighed['line']
 }
 
-export function queuedNetGrams(entry: QueuedWeighing): number {
+export function queuedNetGrams(
+  entry: Pick<QueuedWeighing, 'grossGrams' | 'containerCount' | 'tareGramsEach'>,
+): number {
   return entry.grossGrams - (entry.containerCount ?? 0) * entry.tareGramsEach
 }
 

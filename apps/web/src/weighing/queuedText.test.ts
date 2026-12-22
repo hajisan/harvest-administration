@@ -5,7 +5,9 @@ import {
   loggedOutText,
   notSentText,
   notSentTitle,
-  ofOthersText,
+  ofOthersLine,
+  ofOthersSentWhen,
+  ofOthersTitle,
   rejectionText,
   syncLabel,
   syncText,
@@ -113,11 +115,29 @@ describe('one weighing and several (US-OF-02)', () => {
   })
 
   it('from another user of the device', () => {
-    expect(ofOthersText('Test Gartner', 1)).toBe(
+    const text = (count: number) =>
+      `${ofOthersTitle('Test Gartner', count)}. ${ofOthersSentWhen('Test Gartner', count)}`
+    expect(text(1)).toBe(
       '1 vejning fra Test Gartner venter på enheden. Den sendes, når Test Gartner logger ind her.',
     )
-    expect(ofOthersText('Test Gartner', 2)).toBe(
+    expect(text(2)).toBe(
       '2 vejninger fra Test Gartner venter på enheden. De sendes, når Test Gartner logger ind her.',
+    )
+  })
+
+  it('from another user, what each weighing is, with the date when it is not from today', () => {
+    const waiting = {
+      grossGrams: 1_900,
+      containerCount: 1,
+      tareGramsEach: 900,
+      weighedOn: '2026-12-11',
+      registeredAt: '2026-12-11T09:41:00Z',
+    }
+    expect(ofOthersLine('Spinat', 'Restaurant A', waiting, '2026-12-11')).toBe(
+      'Spinat til Restaurant A, 1.000 g, kl. 10.41',
+    )
+    expect(ofOthersLine('Spinat', 'Restaurant A', waiting, '2026-12-13')).toBe(
+      'Spinat til Restaurant A, 1.000 g, fre. 11. dec. kl. 10.41',
     )
   })
 })

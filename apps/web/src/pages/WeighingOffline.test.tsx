@@ -760,22 +760,74 @@ describe('the session and the user (US-OF-02 AC4)', () => {
     expect(weight()).toHaveTextContent('77')
   })
 
-  it("another user's weighings are not sent, and Vejning says whose they are", async () => {
+  /** A colleague's weighings, the first at 10.00 and one minute between them. */
+  async function putColleagues(count: number, change: Partial<QueuedWeighing> = {}) {
     await put(
-      { owner: { id: colleague.id, name: colleague.name } },
-      { owner: { id: colleague.id, name: colleague.name } },
+      ...Array.from({ length: count }, (_, i) => ({
+        owner: { id: colleague.id, name: colleague.name },
+        registeredAt: `${TODAY}T09:0${i}:00Z`,
+        grossGrams: (i + 1) * 100,
+        ...change,
+      })),
     )
+  }
+
+  const colleaguesBanner = async () =>
+    (await screen.findByText(/fra Other Gardener venter/)).closest<HTMLElement>('[role=status]')!
+
+  it("another user's weighing is not sent, and Vejning says whose it is and what it is", async () => {
+    await putColleagues(1)
     const at = farm()
     open(at)
 
-    expect(
-      await screen.findByText(
-        '2 vejninger fra Other Gardener venter på enheden. De sendes, når Other Gardener logger ind her.',
+    await waitFor(async () =>
+      expect(await colleaguesBanner()).toHaveTextContent(
+        /^1 vejning fra Other Gardener venter på enheden: Spinat til Restaurant A, 100 g, kl\. 10\.00\. Den sendes, når Other Gardener logger ind her\.$/,
       ),
-    ).toBeInTheDocument()
+    )
     expect(at.register).not.toHaveBeenCalled()
     expect(waitingRows()).toHaveLength(0)
     await pill('Forbundet. Alt er sendt.')
+  })
+
+  it("several of another user's weighings: at most three, the newest first, and how many more", async () => {
+    await putColleagues(5)
+    open(farm())
+
+    const lines = await screen.findAllByText(/^Spinat til Restaurant A, \d+ g, kl\. /)
+    expect(lines.map((each) => each.textContent)).toEqual([
+      'Spinat til Restaurant A, 500 g, kl. 10.04',
+      'Spinat til Restaurant A, 400 g, kl. 10.03',
+      'Spinat til Restaurant A, 300 g, kl. 10.02',
+    ])
+    const banner = await colleaguesBanner()
+    expect(
+      within(banner).getByText('5 vejninger fra Other Gardener venter på enheden.').tagName,
+    ).toBe('B')
+    expect(banner).toHaveTextContent('De sendes, når Other Gardener logger ind her.')
+    expect(within(banner).getByText('og 2 mere')).toBeInTheDocument()
+  })
+
+  it('three of them are all shown, and nothing about more', async () => {
+    await putColleagues(3)
+    open(farm())
+
+    expect(await screen.findAllByText(/^Spinat til Restaurant A, \d+ g, kl\. /)).toHaveLength(3)
+    expect(screen.queryByText(/^og \d+ mere$/)).not.toBeInTheDocument()
+  })
+
+  it('only the number is shown when a crop is not known here, and one deleted meanwhile is left out', async () => {
+    await put(
+      { owner: { id: colleague.id, name: colleague.name }, cropId: 'another-farm' },
+      { owner: { id: colleague.id, name: colleague.name }, attempted: true, deleted: true },
+    )
+    open(farm([line('l1', 'spinach')]))
+    // The crops are known when the line is shown.
+    await screen.findByRole('list', { name: 'Ikke vejet' })
+
+    expect(await colleaguesBanner()).toHaveTextContent(
+      /^1 vejning fra Other Gardener venter på enheden\. Den sendes, når Other Gardener logger ind her\.$/,
+    )
   })
 
   it('a role taken away stops the queue, and the gardener sees why', async () => {

@@ -1,6 +1,6 @@
-import type { QueuedWeighing } from '../offline/queuedWeighing'
+import { queuedNetGrams, type QueuedWeighing } from '../offline/queuedWeighing'
 import type { Halted } from '../offline/weighingQueue'
-import { timeLabel } from '../weeks/dateText'
+import { dayInSentence, timeLabel } from '../weeks/dateText'
 import type { Weighing } from './weighingsApi'
 import { gramsLabel } from './weighingText'
 
@@ -96,10 +96,25 @@ export function notSentText(count: number): string {
   return `${count === 1 ? 'Den' : 'De'} bliver på enheden, til du logger ind her igen.`
 }
 
-/** «2 vejninger fra Test Gartner venter på enheden. ...», shown to another user of the device. */
-export function ofOthersText(name: string, count: number): string {
-  const they = count === 1 ? 'Den' : 'De'
-  return `${weighings(count)} fra ${name} venter på enheden. ${they} sendes, når ${name} logger ind her.`
+/** «2 vejninger fra Test Gartner venter på enheden», shown to another user of the device. */
+export function ofOthersTitle(name: string, count: number): string {
+  return `${weighings(count)} fra ${name} venter på enheden`
+}
+
+/** «De sendes, når Test Gartner logger ind her.» */
+export function ofOthersSentWhen(name: string, count: number): string {
+  return `${count === 1 ? 'Den' : 'De'} sendes, når ${name} logger ind her.`
+}
+
+/** «Spinat til Restaurant A, 1.000 g, kl. 10.41», with the date when it is not from today. */
+export function ofOthersLine(
+  crop: string,
+  customer: string,
+  entry: Parameters<typeof queuedNetGrams>[0] & Pick<QueuedWeighing, 'weighedOn' | 'registeredAt'>,
+  today: string,
+): string {
+  const day = entry.weighedOn === today ? '' : `${dayInSentence(entry.weighedOn)} `
+  return `${crop} til ${customer}, ${gramsLabel(queuedNetGrams(entry))}, ${day}kl. ${timeLabel(entry.registeredAt)}`
 }
 
 /** Why nothing is sent although there is a connection. */

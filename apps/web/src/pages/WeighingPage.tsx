@@ -1,13 +1,4 @@
-import {
-  CircleCheck,
-  CircleX,
-  Clock,
-  Flower2,
-  Scale,
-  Tag,
-  TriangleAlert,
-  WifiOff,
-} from 'lucide-react'
+import { CircleCheck, CircleX, Flower2, Scale, Tag, TriangleAlert, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker } from 'react-router'
 import type { ApiResult, CommonFailure } from '../api/attempt'
@@ -78,10 +69,11 @@ import { asWeighing, newestFirst, withQueued } from '../weighing/queuedWeighings
 import {
   canWeighWithoutOrder,
   notStoredText,
-  ofOthersText,
+  ofOthersLine,
   rejectionText,
   weighedTodayText,
 } from '../weighing/queuedText'
+import { OthersWaitingBanner } from '../weighing/OthersWaitingBanner'
 import { WeighedRow } from '../weighing/WeighedRow'
 import { WeighingTime } from '../weighing/WeighingTime'
 import { useToast } from '../ui/toastContext'
@@ -1047,6 +1039,16 @@ export function WeighingPage({
     )
   }
 
+  /** Another gardener's weighings in words, or null if one is of a crop or customer not known here. */
+  function linesOf(entries: readonly QueuedWeighing[]): string[] | null {
+    const lines = entries.flatMap((entry) => {
+      const crop = cropOf(entry.cropId)
+      const customer = customers.get(entry.customerId)
+      return crop && customer ? [ofOthersLine(crop.name, customer.name, entry, day)] : []
+    })
+    return lines.length === entries.length ? lines : null
+  }
+
   /** Why it was rejected, and for a line already weighed also what is weighed today. */
   function problemOf(entry: QueuedWeighing): string {
     const reason = rejectionText(entry)
@@ -1103,10 +1105,13 @@ export function WeighingPage({
             <b>Offline.</b> Du vejer som {owner.name}.
           </Banner>
         )}
-        {ofOtherUsers(ofOthers).map(({ id, name, count }) => (
-          <Banner key={id} tone="warn" icon={Clock}>
-            {ofOthersText(name, count)}
-          </Banner>
+        {ofOtherUsers(ofOthers).map(({ id, name, entries }) => (
+          <OthersWaitingBanner
+            key={id}
+            name={name}
+            count={entries.length}
+            lines={linesOf(entries)}
+          />
         ))}
         {ready && !fromDevice && unweighedLoadFailed && (
           <FailureBanner offline={unweighedLoadFailed === 'unavailable'}>
@@ -1446,12 +1451,14 @@ function directKey({ cropId, customerId }: DirectLine): string {
   return `direct:${cropId}:${customerId}`
 }
 
-/** The other users with weighings on the device, and how many each has. */
+/** The other users with weighings on the device, and the weighings of each, the newest first. */
 function ofOtherUsers(entries: readonly QueuedWeighing[]) {
-  const users = new Map<string, { id: string; name: string; count: number }>()
-  entries.forEach(({ owner }) => {
-    const count = (users.get(owner.id)?.count ?? 0) + 1
-    users.set(owner.id, { ...owner, count })
+  const users = new Map<string, { id: string; name: string; entries: QueuedWeighing[] }>()
+  entries.forEach((entry) => {
+    // A deleted one only waits to be deleted on the server too.
+    if (entry.deleted) return
+    const newer = users.get(entry.owner.id)?.entries ?? []
+    users.set(entry.owner.id, { ...entry.owner, entries: [entry, ...newer] })
   })
   return [...users.values()]
 }
