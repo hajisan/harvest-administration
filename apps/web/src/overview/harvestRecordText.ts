@@ -1,7 +1,8 @@
 import type { CommonFailure } from '../api/attempt'
 import { gramsLabel } from '../weighing/weighingText'
-import { addDays, isoDay, parseIsoDay, weekdayIndex } from '../weeks/weeks'
+import { addDays, isoDay, isoWeekOf, parseIsoDay, weekdayIndex } from '../weeks/weeks'
 import type { HarvestRecord, HarvestRecordCrop } from './harvestRecordApi'
+import type { Period } from './periods'
 
 /** One day column of a week section. */
 export interface DayColumn {
@@ -49,6 +50,20 @@ export function dayGramsText(crop: HarvestRecordCrop, day: string): string {
 /** "Restaurant A, uge 10": a section's title, like the statement's «Restaurant A, november 2026». */
 export function sectionTitle(customerName: string, week: number): string {
   return `${customerName}, uge ${week}`
+}
+
+/**
+ * The name the record is saved under as PDF: "Høstopgørelse 2026", "Høstopgørelse 2026-12",
+ * "Høstopgørelse 2026 uge 50" and "Høstopgørelse 2026-03-01 til 2026-06-15".
+ */
+export function recordFileTitle({ kind, from, to }: Period): string {
+  if (kind === 'year') return `Høstopgørelse ${from.year}`
+  if (kind === 'month') return `Høstopgørelse ${isoDay(from).slice(0, 7)}`
+  if (kind === 'week') {
+    const { weekYear, week } = isoWeekOf(from)
+    return `Høstopgørelse ${weekYear} uge ${week}`
+  }
+  return `Høstopgørelse ${isoDay(from)} til ${isoDay(to)}`
 }
 
 /** When the record cannot be fetched. `session-ended` never shows here: the app goes to login. */

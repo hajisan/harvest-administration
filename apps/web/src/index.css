@@ -2711,40 +2711,176 @@ button.hv-row.app-check-row {
 }
 
 /*
- * The record on paper (AC2): A4 portrait, only the document, and each week and customer on a page
- * of its own, as each weekly tab in the spreadsheet is printed. A long week runs onto the next
- * page with the table head repeated. Only the record page prints this way.
+ * Printing Høstopgørelse (US-OV-05 AC2) and Månedsopgørelse (US-MO-02 AC3): A4 portrait and only the
+ * document, without the navigation, buttons and messages. A page that prints has app-print-page.
  */
+.app-printout {
+  display: none;
+}
+
 @media print {
   @page {
     size: A4 portrait;
     margin: 12mm;
   }
-  body:has(.app-record) {
+  body:has(.app-print-page) {
     background: var(--surface);
   }
-  body:has(.app-record) .hv-topbar,
-  body:has(.app-record) .app-bottomnav,
-  body:has(.app-record) .app-shell-banner,
-  .app-record .hv-pagehead,
-  .app-record .app-subtabs,
-  .app-record .app-statement-side,
-  .app-record .app-record-screen-only {
+  body:has(.app-print-page) .hv-topbar,
+  body:has(.app-print-page) .app-bottomnav,
+  body:has(.app-print-page) .app-shell-banner,
+  body:has(.app-print-page) .app-toast-dock,
+  .app-print-page .app-scrim,
+  .app-print-page .hv-pagehead,
+  .app-print-page .app-subtabs,
+  .app-print-page .app-statement-side {
     display: none;
   }
-  body:has(.app-record) .app-shell-with-bottomnav {
+  body:has(.app-print-page) .app-shell-with-bottomnav {
     padding-bottom: 0;
+  }
+}
+
+/*
+ * Månedsopgørelse on paper: StatementPrintout takes the place of the page. The heights that
+ * statementPrint.ts counts with follow the sizes here.
+ */
+@media print {
+  .app-print-page:has(.app-printout) .app-page-body {
+    display: none;
+  }
+  .app-printout {
+    display: block;
+    font-size: 10pt;
+    line-height: 1.35;
+    color: var(--on-surface);
+  }
+  .app-printout p {
+    margin: 0;
+  }
+  .app-printout-page + .app-printout-page {
+    break-before: page;
+  }
+  .app-printout-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8mm;
+    margin-bottom: 5mm;
+  }
+  .app-printout-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20pt;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .app-printout-farm {
+    text-align: right;
+  }
+  .app-printout-farm-name {
+    font-weight: 700;
+  }
+  /* A border and not a colour, because browsers leave backgrounds out when they print. */
+  .app-printout-notice {
+    margin-bottom: 5mm;
+    padding: 2mm 3mm;
+    border: 1.5pt solid var(--on-surface);
+  }
+  .app-printout-notice-title {
+    font-weight: 700;
+  }
+  .app-printout-page-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 8mm;
+    padding: 1mm 0;
+    font-size: 9pt;
+  }
+  .app-printout-page-number {
+    white-space: nowrap;
+  }
+  .app-printout-table + .app-printout-page-line {
+    break-before: avoid;
+  }
+  .app-printout-table {
+    table-layout: fixed;
+    font-size: 9pt;
+    line-height: 1.3;
+  }
+  .app-printout-table th {
+    padding: 1mm 1.5mm;
+    font-size: 8pt;
+  }
+  .app-printout-table th.num {
+    text-align: right;
+  }
+  .app-printout-table th:nth-child(2) {
+    width: 14%;
+  }
+  .app-printout-table th:nth-child(3) {
+    width: 22%;
+  }
+  .app-printout-table th:nth-child(4) {
+    width: 20%;
+  }
+  .app-printout-table td {
+    padding: 1mm 1.5mm;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .app-printout-table tr {
+    break-inside: avoid;
+  }
+  .app-printout-table .app-printout-group th {
+    padding-top: 3mm;
+    font-size: 9pt;
+    font-weight: 700;
+    color: var(--on-surface);
+    background: transparent;
+    break-after: avoid;
+  }
+  .app-printout-source {
+    display: block;
+    font-size: 8pt;
+    color: var(--on-surface-variant);
+  }
+  /* The total is the last row. As a table's foot, Chromium repeats it if the page runs over. */
+  .app-printout-table tfoot {
+    display: table-row-group;
+  }
+  .app-printout-table tfoot tr {
+    break-before: avoid;
+  }
+  .app-printout-table tfoot .num {
+    padding-left: 0;
+    font-size: 10pt;
+  }
+}
+
+/*
+ * The record on paper: each week and customer on a page of its own, as each weekly tab in the
+ * spreadsheet is printed.
+ */
+@media print {
+  .app-record .app-record-screen-only {
+    display: none;
   }
   .app-record .app-page-body.app-statement {
     display: block;
     margin: 0;
     padding: 0;
   }
+  /* A block, because Safari does not break pages inside a flex container. */
   .app-record .app-statement-doc {
+    display: block;
     border: 0;
     border-radius: 0;
     padding: 0;
-    gap: var(--space-2);
+  }
+  .app-record .app-statement-head,
+  .app-record .app-record-summary {
+    margin-bottom: var(--space-2);
   }
   .app-record .app-statement-scroll {
     overflow: visible;
