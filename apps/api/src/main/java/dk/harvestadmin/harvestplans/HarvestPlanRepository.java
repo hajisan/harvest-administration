@@ -15,6 +15,20 @@ interface HarvestPlanRepository extends JpaRepository<HarvestPlan, UUID> {
             """)
     Optional<HarvestPlan> findInOrganisation(UUID id, UUID organisationId);
 
+    /**
+     * The plan, locked until the transaction ends. Adding an item locks its plan for sharing through
+     * the foreign key, so while the plan is locked nobody else adds a crop to it. Native, because
+     * Hibernate's pessimistic lock is {@code FOR NO KEY UPDATE}, which the foreign key does not wait for.
+     */
+    @Query(
+            value = """
+                    select * from harvest_plan
+                    where id = :id and organisation_id = :organisationId and deleted_at is null
+                    for update
+                    """,
+            nativeQuery = true)
+    Optional<HarvestPlan> findInOrganisationForUpdate(UUID id, UUID organisationId);
+
     /** The newest week first. */
     @Query("""
             select p from HarvestPlan p

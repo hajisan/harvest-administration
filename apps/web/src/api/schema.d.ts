@@ -572,6 +572,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/harvest-plans/{planId}/items/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add several crops to a week's harvest plan at once
+         * @description All of them or none. If some are archived or already on the plan, the 409 answer lists them.
+         */
+        post: operations["addHarvestPlanItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/harvest-plans/{planId}/items/{itemId}": {
         parameters: {
             query?: never;
@@ -1226,6 +1246,10 @@ export interface components {
             /** @enum {string} */
             status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
         };
+        AddHarvestPlanItemsRequest: {
+            /** @description Each crop once. */
+            items: components["schemas"]["AddHarvestPlanItemRequest"][];
+        };
         CategoryRequest: {
             name: string;
         };
@@ -1437,6 +1461,13 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
+        };
+        CropsNotAddedResponse: {
+            /** @description The crops that cannot be added. Missing when the week is closed. */
+            crops?: components["schemas"]["RejectedCrop"][];
+            detail: string;
+            /** Format: int32 */
+            status: number;
         };
         CurrentUserResponse: {
             email: string;
@@ -2104,6 +2135,12 @@ export interface components {
              * @example 3
              */
             numerator: number;
+        };
+        RejectedCrop: {
+            /** Format: uuid */
+            cropId: string;
+            /** @enum {string} */
+            reason: "ON_PLAN" | "ARCHIVED";
         };
         ResetPasswordRequest: {
             temporaryPassword: string;
@@ -4666,6 +4703,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    addHarvestPlanItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddHarvestPlanItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Created, in the order they were sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"][];
+                };
+            };
+            /** @description A field is missing or invalid, a crop is sent twice, or a container is not one of its crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Some crops are archived or already on the plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropsNotAddedResponse"];
                 };
             };
         };

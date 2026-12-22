@@ -1,5 +1,6 @@
 package dk.harvestadmin.crops;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,6 +12,10 @@ interface CropRepository extends JpaRepository<Crop, UUID> {
     /** A crop with its containers, only if it belongs to the given organisation (ADR-0005). */
     @Query("select c from Crop c left join fetch c.containerIds where c.id = :id and c.organisationId = :organisationId")
     Optional<Crop> findInOrganisation(UUID id, UUID organisationId);
+
+    /** The crops with their containers, only those that belong to the given organisation (ADR-0005). */
+    @Query("select c from Crop c left join fetch c.containerIds where c.id in :ids and c.organisationId = :organisationId")
+    List<Crop> findAllInOrganisationById(Collection<UUID> ids, UUID organisationId);
 
     /** Sorted by name and variety. The containers are fetched in the same query. */
     @Query("""

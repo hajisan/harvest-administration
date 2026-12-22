@@ -38,3 +38,30 @@ describe('removing a crop from the harvest plan', () => {
     expect(await api.removeItem('plan', 'item')).toEqual({ ok: true, value: null })
   })
 })
+
+describe('adding crops to the harvest plan', () => {
+  const kale = { cropId: 'kale', status: 'NEW' as const }
+
+  it('US-HL-07 AC4: says which crops could not be added', async () => {
+    const crops = [{ cropId: 'kale', reason: 'ON_PLAN' }]
+    const api = harvestPlansApiAnswering(
+      Response.json({ status: 409, detail: 'No crops were added', crops }, { status: 409 }),
+    )
+
+    expect(await api.addItems('plan', [kale])).toEqual({
+      ok: false,
+      reason: 'conflict',
+      rejected: crops,
+    })
+  })
+
+  it('US-HL-07 AC4: a closed week is a conflict without crops', async () => {
+    const api = harvestPlansApiAnswering(problem(409, 'The week is closed'))
+
+    expect(await api.addItems('plan', [kale])).toEqual({
+      ok: false,
+      reason: 'conflict',
+      rejected: [],
+    })
+  })
+})

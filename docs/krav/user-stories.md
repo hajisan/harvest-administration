@@ -799,6 +799,7 @@ so that **I can make the week's plan faster**.
 **Notes**
 
 - US-HL-04 uses the same selection to set status, container and quantity for several crops.
+- Decided 2026-12-22: an added crop gets status "New" and no quantity, also when it is added alone or has only one container. Kitchens can order it as soon as it is saved, so they never see a quantity the gardener has not set. The gardener sets it on the plan afterwards (US-HL-02 AC7).
 
 ### US-BE-01 Kitchen orders from the harvest plan
 

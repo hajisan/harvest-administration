@@ -12,6 +12,7 @@ import type {
   HarvestPlanItemInput,
   HarvestPlansApi,
   HarvestPlanWeek,
+  NewHarvestPlanItem,
 } from '../harvestplans/harvestPlansApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
 
@@ -76,9 +77,13 @@ function fakeHarvestPlansApi(initial: HarvestPlan[] = []): HarvestPlansApi {
       plans.set(isoWeek, created)
       return { ok: true as const, value: created }
     }),
-    addItem: vi.fn(async (planId: string, cropId: string, input: HarvestPlanItemInput) => {
-      const added = { id: `${cropId}-added`, cropId, ...withoutEmpty(input) }
-      update(planId, (items) => [...items, added])
+    addItems: vi.fn(async (planId: string, newItems: NewHarvestPlanItem[]) => {
+      const added = newItems.map((input) => ({
+        id: `${input.cropId}-added`,
+        cropId: input.cropId,
+        ...withoutEmpty(input),
+      }))
+      update(planId, (items) => [...items, ...added])
       return { ok: true as const, value: added }
     }),
     changeItem: vi.fn(async (planId: string, itemId: string, input: HarvestPlanItemInput) => {
@@ -523,36 +528,47 @@ describe('status and quantity per crop (US-HL-02)', () => {
     expect(api.removeItem).toHaveBeenCalledTimes(1)
   })
 
-  it('AC7: adding a crop that is not archived and not on the plan, with status and quantity', async () => {
+  it('AC7: adding a crop that is not archived and not on the plan, then its status and quantity', async () => {
     const api = fakeHarvestPlansApi([plan(50, [item('a', spinach.id, 'IN_SEASON', 3)])])
     renderPlan(api)
     await cropList()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Tilføj afgrøde' }))
-    const chooser = await screen.findByRole('region', { name: 'Tilføj afgrøde' })
+    await userEvent.click(screen.getByRole('button', { name: 'Tilføj afgrøder' }))
+    const chooser = await screen.findByRole('region', { name: 'Tilføj afgrøder' })
     const candidates = within(chooser).getByRole('list', { name: 'Afgrøder, der kan tilføjes' })
     expect(
       within(candidates)
         .getAllByRole('listitem')
         .map((candidate) => candidate.getAttribute('aria-labelledby') && candidate.textContent),
     ).toEqual(['Dild–', 'Grønkål–'])
-    await userEvent.click(within(candidates).getByRole('button', { name: /Grønkål/ }))
+    await userEvent.click(within(candidates).getByRole('checkbox', { name: 'Grønkål' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Tilføj 1 afgrøde' }))
 
-    const detail = await screen.findByRole('region', { name: 'Tilføj Grønkål' })
-    await userEvent.click(within(detail).getByRole('radio', { name: 'I sæson' }))
-    await userEvent.click(within(detail).getByRole('button', { name: 'Flere' }))
-    await userEvent.click(within(detail).getByRole('button', { name: 'Tilføj grønkål' }))
-
-    expect(api.addItem).toHaveBeenCalledWith('plan-50', 'kale', {
-      status: 'IN_SEASON',
-      containerId: 'crate',
-      containerCount: 2,
-    })
+    // Three taps, and the kitchens see no quantity the gardener has not set (US-HL-07).
+    expect(api.addItems).toHaveBeenCalledWith('plan-50', [{ cropId: 'kale', status: 'NEW' }])
     expect(
       await screen.findByText('Grønkål er tilføjet til høstlisten for uge 50'),
     ).toBeInTheDocument()
-    expect(row('Grønkål')).toHaveTextContent('2 × kasse')
-    expect(await screen.findByRole('region', { name: 'Grønkål' })).toBeInTheDocument()
+    const detail = await screen.findByRole('region', { name: 'Grønkål' })
+    expect(row('Grønkål')).toHaveTextContent('–')
+    expect(row('Grønkål')).not.toHaveTextContent('×')
+
+    // Its only container is ready to choose, but nothing is saved until it is tapped.
+    expect(within(detail).getByRole('radio', { name: /^Kasse/ })).not.toBeChecked()
+    expect(within(detail).queryByRole('button', { name: 'Flere' })).not.toBeInTheDocument()
+    expect(api.changeItem).not.toHaveBeenCalled()
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'I sæson' }))
+    await userEvent.click(within(detail).getByRole('radio', { name: /^Kasse/ }))
+
+    await waitFor(() =>
+      expect(api.changeItem).toHaveBeenLastCalledWith('plan-50', 'kale-added', {
+        status: 'IN_SEASON',
+        containerId: 'crate',
+        containerCount: 1,
+      }),
+    )
+    await waitFor(() => expect(row('Grønkål')).toHaveTextContent('1 × kasse'))
   })
 
   it('AC7: removing a crop takes it off the list after a confirmation', async () => {
@@ -597,7 +613,7 @@ describe('status and quantity per crop (US-HL-02)', () => {
     expect(await screen.findByText(/Uge 49 er afsluttet og kan ikke ændres/)).toBeInTheDocument()
     const detail = await openCrop('Spinat')
 
-    expect(screen.queryByRole('button', { name: 'Tilføj afgrøde' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tilføj afgrøder' })).not.toBeInTheDocument()
     expect(within(detail).queryByRole('radio')).not.toBeInTheDocument()
     expect(within(detail).queryByRole('button')).not.toBeInTheDocument()
     expect(api.changeItem).not.toHaveBeenCalled()
@@ -621,7 +637,7 @@ describe('the week on a phone', () => {
     expect(back.closest('.hv-pagehead-row')).not.toBeNull()
     expect(forward.closest('.hv-pagehead-row-end')).not.toBeNull()
     expect(
-      screen.getByRole('button', { name: 'Tilføj afgrøde' }).closest('.hv-pagehead'),
+      screen.getByRole('button', { name: 'Tilføj afgrøder' }).closest('.hv-pagehead'),
     ).not.toBeNull()
 
     await userEvent.click(forward)
