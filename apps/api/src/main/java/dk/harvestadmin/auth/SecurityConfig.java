@@ -59,8 +59,11 @@ import org.springframework.security.web.session.SessionInformationExpiredStrateg
  *       its next request.
  *   <li>What the offline queue sends says who made it, and is refused when another user is logged in
  *       (see {@link RegisteredByFilter}).
- *   <li>Roles are checked twice: by URL here, and with {@code @PreAuthorize} on the service
- *       methods, so a new endpoint that forgets the URL rule is still protected.
+ *   <li>By URL, everything that is not public requires a login and at least one role, except
+ *       reading who one is and choosing a password, which only require a login. Only user
+ *       administration also has its role checked by URL. Every other role check is
+ *       {@code @PreAuthorize} on the service methods. A new endpoint that forgets it is open to
+ *       every role, and the access table in the tests ({@code AccessTable}) catches that.
  * </ul>
  */
 @Configuration

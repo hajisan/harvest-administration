@@ -150,6 +150,14 @@ so that **prices and harvest records cannot be changed by mistake**.
 4. *Given* two organisations in the database, *when* a user from one requests data, *then* data from the other organisation is never returned.
 5. Integration tests cover each rule above.
 
+**Rules decided for the whole API (2026-12-22)**
+
+- **What a kitchen reads.** `KITCHEN` reads the order page's data (US-BE-01), its own farm's name and master data. It cannot read the price list or the harvest plans (403). The order page shows the kitchen its own prices (US-PR-02) and the crops it can order. With the price list, a kitchen with its own price could see what the other kitchen pays.
+- **Another organisation's id.** A record in another organisation is not found (404), both by its own id and when a request names it. There are two exceptions, which answer the same whether the id is in another organisation, in one's own or does not exist, so they reveal nothing:
+  - A container on a harvest plan item or an order line must be one of the crop's own, and any other is rejected (400). When several crops are changed at once, the crops that cannot use the container are listed as not changed (US-HL-04).
+  - A kitchen orders only for its own customer, and any other is rejected (403, US-BE-01).
+- **Who may call each endpoint** is the table in `apps/api/src/test/java/dk/harvestadmin/AccessTable.java`, which is tested against the running API. A new endpoint needs a line there.
+
 **How this story is delivered**
 
 This story is both a rule and a closing PR.
@@ -822,7 +830,7 @@ so that **ordering works as today, but simpler**.
 3. *Given* I order more than the plan says, *when* I save, *then* it is allowed, marked as above the plan, and I can add a note about the agreement.
 4. Only the containers linked to the crop can be chosen, e.g. "Crate" and "Half crate".
 5. *Given* a `KITCHEN` user linked to a customer, *when* they order, *then* their orders are made for that customer.
-6. *Given* I am `KITCHEN` linked to a customer, *when* I try to create or change an order for another customer through the API, *then* the request is rejected (403). *Given* a harvest plan or customer in another organisation, *when* I order against it, *then* the request answers 404, and orders from another organisation are never returned (US-AU-04).
+6. *Given* I am `KITCHEN` linked to a customer, *when* I try to create or change an order for another customer through the API, *then* the request is rejected (403), also when the customer is in another organisation. *Given* a harvest plan in another organisation, *when* I order against it, *then* the request answers 404, and orders from another organisation are never returned (US-AU-04).
 7. *Given* a `KITCHEN` user who is not linked to a customer, *when* they log in, *then* they see "Du er ikke knyttet til et køkken. Kontakt en administrator." and cannot order, and the API rejects their order requests (403).
 8. *Given* an order line, *when* I write a note, *then* it is saved, and the gardener sees it in today's harvest (US-DH-01).
 9. The page shows no total price for the order, because prices are per kg and the weighing is what is invoiced (US-DH-01 AC4). At the bottom it shows "Leveret indtil nu" in kr. excluding VAT, calculated from the week's weighings for my customer.
