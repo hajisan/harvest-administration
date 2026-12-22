@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -362,6 +362,34 @@ describe('Vejning: lines without a weighing (US-MO-04)', () => {
       'Spand med blomster til Restaurant B er slettet',
     )
     expect(screen.queryByRole('list', { name: 'Uden vejning' })).not.toBeInTheDocument()
+  })
+
+  it('#162: the button says it is saving, the fields are locked, and another tap sends nothing', async () => {
+    let answer: (value: Awaited<ReturnType<UnweighedLinesApi['register']>>) => void = () => {}
+    const register = vi.fn<UnweighedLinesApi['register']>(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    renderWeighing({ ...fakeUnweighedLinesApi(), register })
+    const sheet = await openNewLine()
+    await fillIn(sheet, 'Spand med blomster', '3', '200')
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'Restaurant B' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Gem linje' }))
+
+    const button = within(sheet).getByRole('button', { name: 'Gemmer …' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(within(sheet).getByLabelText('Tekst').closest('[inert]')).not.toBeNull()
+    await userEvent.click(button)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Luk' }))
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(sheet).toBeInTheDocument()
+
+    await act(async () => answer({ ok: false, reason: 'unavailable' }))
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Linjen er ikke gemt.')
+    expect(within(sheet).getByLabelText('Tekst')).toHaveValue('Spand med blomster')
+    expect(within(sheet).getByLabelText('Tekst').closest('[inert]')).toBeNull()
   })
 
   it('reads the lines of today, the day on the device', async () => {

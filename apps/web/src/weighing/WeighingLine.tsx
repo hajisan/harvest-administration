@@ -87,6 +87,11 @@ interface Props {
   order?: ToWeighLine
   isPhone: boolean
   /**
+   * The weighing is on its way to the server. Until there is an answer the save button says so, and
+   * nothing on the line can be changed, sent again or closed.
+   */
+  saving: boolean
+  /**
    * Sends the weighing. Resolves to why it was not saved, or null when it was saved or the page
    * handled the answer itself. Not used while correcting.
    */
@@ -127,6 +132,7 @@ export function WeighingLine({
   containers,
   order,
   isPhone,
+  saving,
   onSave,
   onClose,
   onCloseLine,
@@ -148,7 +154,6 @@ export function WeighingLine({
   const [cropId, setCropId] = useState(crop.id)
   const [customerId, setCustomerId] = useState(customer.id)
   const [problem, setProblem] = useState<Problem | null>(null)
-  const [saving, setSaving] = useState(false)
   // One key per entry: kept while the entry is saved again, new once it is saved (US-OF-01 AC2).
   const [idempotencyKey, setIdempotencyKey] = useState(() => newEntryKey())
 
@@ -168,6 +173,7 @@ export function WeighingLine({
 
   function changed<T>(set: (value: T) => void) {
     return (value: T) => {
+      if (saving) return
       set(value)
       setProblem(null)
     }
@@ -177,7 +183,6 @@ export function WeighingLine({
     if (saving) return
     if (net === null) return setProblem('no-weight')
     if (net <= 0) return setProblem('net-not-above-zero')
-    setSaving(true)
     const input: ScaleInput = {
       ...(container ? { containerId: container.id, containerCount: count } : {}),
       grossGrams: Number(digits),
@@ -185,7 +190,6 @@ export function WeighingLine({
     const failure = correcting
       ? await correcting.onSave({ ...input, cropId, customerId })
       : await onSave?.({ ...input, idempotencyKey })
-    setSaving(false)
     if (!failure) {
       setIdempotencyKey(newEntryKey())
       return
@@ -306,6 +310,7 @@ export function WeighingLine({
       message={<Message problem={problem} netNotAboveZero={net !== null && net <= 0} />}
       customer={<CustomerTag customer={customer} />}
       saveText={correcting ? 'Gem ændring' : undefined}
+      saving={saving}
       onSave={save}
     />
   )
@@ -316,20 +321,27 @@ export function WeighingLine({
         title={cropLabel(shownCrop)}
         head={header}
         className="app-weighing-sheet"
+        locked={saving}
         onClose={onClose}
       >
-        {earlier}
-        {choices}
-        {picker}
-        {stepper}
+        <div className="app-weighing-sheet-part" inert={saving}>
+          {earlier}
+          {choices}
+          {picker}
+          {stepper}
+        </div>
         {pad}
-        {history}
+        {history && (
+          <div className="app-weighing-sheet-part" inert={saving}>
+            {history}
+          </div>
+        )}
       </Sheet>
     )
   }
   return (
     <>
-      <section className="app-weigh-line" aria-label={cropLabel(shownCrop)}>
+      <section className="app-weigh-line" aria-label={cropLabel(shownCrop)} inert={saving}>
         {header}
         {earlier}
         {choices}

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -1425,5 +1425,128 @@ describe('correct or delete a weighing with history (US-VE-02)', () => {
     const sheet = await screen.findByRole('dialog', { name: /Grønkål/ })
     expect(within(sheet).getByRole('button', { name: 'Gem ændring' })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Slet vejning' })).toBeInTheDocument()
+  })
+})
+
+/** Holds an answer back until the test lets it go, like a slow server. */
+function slowAnswer<T>() {
+  let answer: (value: T) => void = () => {}
+  const waiting = new Promise<T>((resolve) => {
+    answer = resolve
+  })
+  return { waiting, answer: (value: T) => act(async () => answer(value)) }
+}
+
+type Registered = Awaited<ReturnType<WeighingsApi['register']>>
+type Corrected = Awaited<ReturnType<WeighingsApi['correct']>>
+
+const offline = { ok: false as const, reason: 'unavailable' as const }
+
+describe('saving in Vejning shows at once (#162)', () => {
+  it('the button says it is saving, and another tap or Enter sends nothing', async () => {
+    const slow = slowAnswer<Registered>()
+    const register = vi.fn(() => slow.waiting)
+    renderWeighing({ ...fakeWeighingsApi().api, register })
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+    await saveTo('Gårdbutik')
+
+    const button = screen.getByRole('button', { name: 'Gemmer …' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(button)
+    await userEvent.keyboard('{Enter}')
+    expect(register).toHaveBeenCalledTimes(1)
+
+    await slow.answer(offline)
+    expect(screen.getByRole('button', { name: 'Gem vejning til Gårdbutik' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Vejningen er ikke gemt.')
+  })
+
+  it('what was typed cannot be changed while it is saved, on the keypad or a keyboard', async () => {
+    const slow = slowAnswer<Registered>()
+    renderWeighing({ ...fakeWeighingsApi().api, register: vi.fn(() => slow.waiting) })
+    await startDirectWeighing('Spinat', 'Gårdbutik')
+    await typeOnKeypad('750')
+    await saveTo('Gårdbutik')
+
+    await typeOnKeypad('9')
+    await userEvent.keyboard('9{Backspace}{Backspace}')
+    await userEvent.click(screen.getByRole('button', { name: 'Flere' }))
+    await userEvent.click(screen.getByRole('radio', { name: /Ingen beholder/ }))
+
+    expect(weightField()).toHaveTextContent('750')
+    expect(net()).toHaveTextContent('620 g')
+    expect(screen.getByRole('group', { name: 'Taltastatur' }).closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('radio', { name: /Ingen beholder/ }).closest('[inert]')).not.toBeNull()
+
+    await slow.answer(offline)
+    await typeOnKeypad('9')
+    expect(weightField()).toHaveTextContent('7.509')
+  })
+
+  it('another line cannot be opened while one is saved, so the answer never closes it', async () => {
+    const slow = slowAnswer<Registered>()
+    renderWeighing(
+      { ...fakeWeighingsApi().api, register: vi.fn(() => slow.waiting) },
+      fakeHarvestApi({ lines: harvestedToday() }).api,
+    )
+    await listsLoaded()
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+    expect(notWeighedList().closest('[inert]')).toBeNull()
+
+    await saveTo('Gårdbutik')
+    expect(notWeighedList().closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Tilføj' }).closest('[inert]')).not.toBeNull()
+
+    await slow.answer(offline)
+    expect(notWeighedList().closest('[inert]')).toBeNull()
+  })
+
+  it('on a phone the sheet stays open while it is saved, so a failure is always seen', async () => {
+    onPhone()
+    const slow = slowAnswer<Registered>()
+    renderWeighing({ ...fakeWeighingsApi().api, register: vi.fn(() => slow.waiting) })
+    await startDirectWeighing('Grønkål', 'Gårdbutik')
+    await typeOnKeypad('750')
+    await saveTo('Gårdbutik')
+
+    const sheet = screen.getByRole('dialog', { name: /Grønkål/ })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Luk' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(sheet.parentElement as HTMLElement)
+    expect(sheet).toBeInTheDocument()
+
+    await slow.answer(offline)
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Vejningen er ikke gemt.')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Luk' }))
+    expect(sheet).not.toBeInTheDocument()
+  })
+
+  it('a correction says it is saving, and after no answer the same values are sent again', async () => {
+    const slow = slowAnswer<Corrected>()
+    const fake = fakeCorrectionApi()
+    const correct = vi.fn((id: string, input: WeighingCorrection) =>
+      correct.mock.calls.length === 1 ? slow.waiting : fake.correct(id, input),
+    )
+    renderWeighing({ ...fake.api, correct })
+    await openWeighed(/^Ret grønkål/i)
+    await screen.findByRole('region', { name: 'Grønkål' })
+    await typeOnKeypad('0')
+    await userEvent.click(screen.getByRole('button', { name: 'Gem ændring' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Gemmer …' }))
+    expect(correct).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Slet vejning' }).closest('[inert]')).not.toBeNull()
+
+    await slow.answer(offline)
+    expect(screen.getByRole('alert')).toHaveTextContent('Ændringen er ikke gemt.')
+    await userEvent.click(screen.getByRole('button', { name: 'Gem ændring' }))
+
+    expect(await screen.findByText('Ændringen af grønkål til Restaurant A er gemt')).toBeVisible()
+    expect(correct.mock.calls[1]).toEqual(correct.mock.calls[0])
   })
 })

@@ -181,6 +181,7 @@ export function WeighingPage({
   const [pageFailure, setPageFailure] = useState<PageFailure | null>(null)
   const [filter, setFilter] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
+  const [saving, setSaving] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const [pricing, setPricing] = useState<{ weighing: Weighing; anchor: HTMLElement } | null>(null)
   const [history, setHistory] = useState<{ id: string; changes: WeighingChange[] } | null>(null)
@@ -329,6 +330,19 @@ export function WeighingPage({
       const others = (earlier ?? []).filter((each) => each.id !== line.id)
       return line.state === 'WEIGHED' ? others : [...others, line]
     })
+  }
+
+  /**
+   * Locks the page while a weighing or a correction is sent. Without it another line could be
+   * opened meanwhile: the answer would close that line, or a failure would have no line to show on.
+   */
+  async function whileSaving(send: () => Promise<SaveFailure | null>): Promise<SaveFailure | null> {
+    setSaving(true)
+    try {
+      return await send()
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function saveDirect(
@@ -613,7 +627,14 @@ export function WeighingPage({
         title="Vejning"
         context={<DayContext day={dayLabel(current)} week={weekLabel(isoWeekOf(current).week)} />}
         controls={deliverySwitches || undefined}
-        actions={ready && addItems.length > 0 && <AddMenu label="Tilføj" items={addItems} />}
+        actions={
+          ready &&
+          addItems.length > 0 && (
+            <div inert={saving}>
+              <AddMenu label="Tilføj" items={addItems} />
+            </div>
+          )
+        }
       />
       <div className="app-page-body">
         {loadFailure && (
@@ -649,7 +670,7 @@ export function WeighingPage({
             (openLine || chosen?.kind === 'direct' || correcting) && !isPhone ? 'true' : 'false'
           }
         >
-          <section className="app-split-list" aria-label="Vejninger">
+          <section className="app-split-list" aria-label="Vejninger" inert={saving}>
             {filterCustomers.length > 1 && (
               <div className="app-list-top">
                 <CustomerFilter
@@ -781,7 +802,8 @@ export function WeighingPage({
               containers={master.containers}
               order={openLine}
               isPhone={isPhone}
-              onSave={(input) => saveOnLine(openLine, input)}
+              saving={saving}
+              onSave={(input) => whileSaving(() => saveOnLine(openLine, input))}
               onClose={() => setChosen(null)}
               onCloseLine={
                 openLine.state === 'PARTLY_WEIGHED'
@@ -804,13 +826,14 @@ export function WeighingPage({
               customer={correctingCustomer}
               containers={master.containers}
               isPhone={isPhone}
+              saving={saving}
               onClose={() => setChosen(null)}
               correcting={{
                 weighing: correcting,
                 crops: choosable.crops,
                 customers: choosable.customers,
                 history: correctingHistory,
-                onSave: (input) => saveCorrection(correcting, input),
+                onSave: (input) => whileSaving(() => saveCorrection(correcting, input)),
                 onDelete: () => setDeleting(correcting),
               }}
             />
@@ -821,7 +844,8 @@ export function WeighingPage({
               customer={directCustomer}
               containers={master.containers}
               isPhone={isPhone}
-              onSave={(input) => saveDirect(chosen, input)}
+              saving={saving}
+              onSave={(input) => whileSaving(() => saveDirect(chosen, input))}
               onClose={() => setChosen(null)}
             />
           ) : (

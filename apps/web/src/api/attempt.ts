@@ -17,10 +17,11 @@ function commonFailure(status: number): CommonFailure {
 
 /**
  * How long a save waits for the answer before it counts as no connection. On a flaky mobile
- * connection a request can otherwise hang for minutes while the button seems to do nothing. Only
- * for saves that are safe to send again, such as a weighing with its key (US-OF-01).
+ * connection a request can otherwise hang for minutes while the entry is locked. Only for saves that
+ * are safe to send again: a new entry with its key (US-OF-01), or a change that sends every value, so
+ * sending it again changes nothing more.
  */
-export const SAVE_TIMEOUT_MS = 15_000
+export const SAVE_TIMEOUT_MS = 8_000
 
 /**
  * Runs an openapi-fetch request and turns its answer, or a network error or a timeout, into a

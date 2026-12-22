@@ -1,5 +1,6 @@
 import { Delete } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Button } from './Button'
 import { Icon } from './Icon'
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   customer: ReactNode
   /** Replaces "Gem vejning til" and the tag, e.g. «Gem ændring» when a weighing is corrected. */
   saveText?: string
+  /** The entry is on its way to the server: the button says so, and nothing can be typed. */
+  saving: boolean
   onSave(): void
 }
 
@@ -44,17 +47,19 @@ export function WeighingPad({
   message,
   customer,
   saveText,
+  saving,
   onSave,
 }: Props) {
   const labelId = useId()
   // The latest values, so the keyboard listener is added once and still sees every change.
-  const latest = useRef({ digits, onDigitsChange, typeDigit, onSave })
+  const latest = useRef({ digits, onDigitsChange, typeDigit, saving, onSave })
   useEffect(() => {
-    latest.current = { digits, onDigitsChange, typeDigit, onSave }
+    latest.current = { digits, onDigitsChange, typeDigit, saving, onSave }
   })
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (latest.current.saving) return
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
       // Typing in a field elsewhere, such as a search, is left alone.
       if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea'))
@@ -102,7 +107,7 @@ export function WeighingPad({
           </output>
         </div>
       </div>
-      <div className="hv-keypad" role="group" aria-label="Taltastatur">
+      <div className="hv-keypad" role="group" aria-label="Taltastatur" inert={saving}>
         {DIGIT_KEYS.map((digit) => (
           <button
             key={digit}
@@ -134,13 +139,16 @@ export function WeighingPad({
       </div>
       <div className="app-weighpad-end">
         {message}
-        <button
-          type="button"
-          className="hv-btn hv-btn-primary hv-btn-lg hv-btn-block hv-btn-save"
+        <Button
+          variant="primary"
+          large
+          block
+          className="hv-btn-save"
+          saving={saving}
           onClick={onSave}
         >
           {saveText ?? <>Gem vejning til {customer}</>}
-        </button>
+        </Button>
       </div>
     </div>
   )

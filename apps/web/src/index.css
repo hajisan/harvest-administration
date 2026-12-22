@@ -933,6 +933,25 @@ button.hv-row {
   align-self: flex-start;
 }
 
+/* A save button while the save is on its way keeps its colour, unlike other aria-disabled buttons. */
+.hv-btn.app-btn-saving[aria-disabled='true'] {
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
+  color: var(--on-primary);
+  cursor: default;
+}
+
+.app-btn-saving-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-btn-saving-text .hv-spinner {
+  border-color: var(--on-primary-overlay);
+  border-top-color: var(--on-primary);
+}
+
 /* The sheet scrolls, so its parts keep their height instead of shrinking (the container row would
    shrink to nothing, as it scrolls sideways). */
 .app-weighing-sheet > * {
@@ -993,6 +1012,12 @@ button.hv-row {
 .app-weighing-sheet {
   max-width: none;
   padding: 14px var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  gap: 10px;
+}
+
+.app-weighing-sheet-part {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 

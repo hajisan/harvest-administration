@@ -76,13 +76,22 @@ export function createWeighingsApi(client: Client<paths>) {
         'not-missing',
       ),
 
-    /** Corrects the crop, customer, container, number or gross weight (US-VE-02 AC1). */
+    /**
+     * Corrects the crop, customer, container, number or gross weight (US-VE-02 AC1). It has no key:
+     * every value is sent, so sent again after a lost answer it changes nothing and adds nothing to
+     * the history.
+     */
     correct: (
       id: string,
       correction: WeighingCorrection,
     ): Promise<ApiResult<Weighing, ChangeFailure>> =>
       attempt(
-        () => client.PUT('/api/v1/weighings/{id}', { params: { path: { id } }, body: correction }),
+        () =>
+          client.PUT('/api/v1/weighings/{id}', {
+            params: { path: { id } },
+            body: correction,
+            signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+          }),
         'conflict',
       ),
 
