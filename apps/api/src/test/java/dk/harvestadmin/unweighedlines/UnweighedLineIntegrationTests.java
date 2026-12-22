@@ -1,8 +1,10 @@
 package dk.harvestadmin.unweighedlines;
 
+import static dk.harvestadmin.OverlappingChanges.signedIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.FixedTime;
+import dk.harvestadmin.OverlappingChanges;
 import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
@@ -23,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -55,6 +58,12 @@ class UnweighedLineIntegrationTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
+
+    @Autowired
+    private UnweighedLineService service;
 
     private AppUser admin;
     private BrowserSession adminBrowser;
@@ -254,6 +263,81 @@ class UnweighedLineIntegrationTests {
             assertThat(rows()).isEqualTo(1);
             assertThat(gardenerBrowser.delete(LINES + "/" + id).statusCode()).isEqualTo(404);
             assertThat(change(gardenerBrowser, id, restaurantB, "Bucket", 1, "1").statusCode()).isEqualTo(404);
+        }
+    }
+
+    /** #166: two changes to the same line at the same time are made one after the other (AC3). */
+    @Nested
+    class AtTheSameTime {
+
+        /** #166: the second change waits for the first and is the one that stays. */
+        @Test
+        void ac3_twoChangesAreAppliedInOrderAndTheLastWins() throws Exception {
+            String id = idOf(add(gardenerBrowser, restaurantB, TODAY, "VEJNING", "Bucket of flowers", 3, "200"));
+
+            HttpResponse<String> second = overlapping().whileOpen(
+                    () -> service.change(signedIn(admin), UUID.fromString(id), flowers(4)),
+                    () -> change(gardenerBrowser, id, restaurantB, "Bucket of flowers", 5, "200"));
+
+            assertThat(second.statusCode()).as(second.body()).isEqualTo(200);
+            assertThat(otherLines(statement(restaurantB, "2030-03")))
+                    .containsExactly(TODAY + " Bucket of flowers 5 × 200.00 = 1000.00 VEJNING");
+            assertThat(changedBy(id)).isNotEqualTo(admin.getId());
+        }
+
+        /** #166: a line has no history, only who changed it last, so the same change twice is one line. */
+        @Test
+        void ac3_theSameChangeTwiceLeavesOneLineWithTheLastWhoChangedIt() throws Exception {
+            String id = idOf(add(gardenerBrowser, restaurantB, TODAY, "VEJNING", "Bucket of flowers", 3, "200"));
+
+            HttpResponse<String> second = overlapping().whileOpen(
+                    () -> service.change(signedIn(admin), UUID.fromString(id), flowers(4)),
+                    () -> change(gardenerBrowser, id, restaurantB, "Bucket of flowers", 4, "200"));
+
+            assertThat(second.statusCode()).as(second.body()).isEqualTo(200);
+            assertThat(otherLines(statement(restaurantB, "2030-03")))
+                    .containsExactly(TODAY + " Bucket of flowers 4 × 200.00 = 800.00 VEJNING");
+            assertThat(changedBy(id)).isNotEqualTo(admin.getId());
+        }
+
+        @Test
+        void aLineRemovedDuringAChangeStaysRemoved() throws Exception {
+            String id = idOf(add(gardenerBrowser, restaurantB, TODAY, "VEJNING", "Bucket of flowers", 3, "200"));
+
+            HttpResponse<String> second = overlapping().whileOpen(
+                    () -> service.change(signedIn(admin), UUID.fromString(id), flowers(4)),
+                    () -> gardenerBrowser.delete(LINES + "/" + id));
+
+            assertThat(second.statusCode()).isEqualTo(204);
+            assertThat(otherLines(statement(restaurantB, "2030-03"))).isEmpty();
+        }
+
+        @Test
+        void aChangeDuringARemovalFindsTheLineRemoved() throws Exception {
+            String id = idOf(add(gardenerBrowser, restaurantB, TODAY, "VEJNING", "Bucket of flowers", 3, "200"));
+
+            HttpResponse<String> second = overlapping().whileOpen(
+                    () -> service.remove(signedIn(admin), UUID.fromString(id)),
+                    () -> change(gardenerBrowser, id, restaurantB, "Bucket of flowers", 5, "200"));
+
+            assertThat(second.statusCode()).isEqualTo(404);
+            assertThat(otherLines(statement(restaurantB, "2030-03"))).isEmpty();
+        }
+
+        private OverlappingChanges overlapping() {
+            return new OverlappingChanges(transaction, jdbc);
+        }
+
+        private UnweighedLineValues flowers(int quantity) {
+            return new UnweighedLineValues(
+                    UUID.fromString(restaurantB), "Bucket of flowers", quantity, new BigDecimal("200"));
+        }
+
+        private UUID changedBy(String id) {
+            return jdbc.sql("SELECT changed_by FROM unweighed_line WHERE id = ?")
+                    .param(UUID.fromString(id))
+                    .query(UUID.class)
+                    .single();
         }
     }
 

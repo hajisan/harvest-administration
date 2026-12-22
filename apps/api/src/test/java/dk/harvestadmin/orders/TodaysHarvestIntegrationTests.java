@@ -1,14 +1,17 @@
 package dk.harvestadmin.orders;
 
+import static dk.harvestadmin.OverlappingChanges.signedIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.FixedTime;
+import dk.harvestadmin.OverlappingChanges;
 import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
+import dk.harvestadmin.weighing.WeighingService;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -56,6 +60,15 @@ class TodaysHarvestIntegrationTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
+
+    @Autowired
+    private TodaysHarvestService todaysHarvest;
+
+    @Autowired
+    private WeighingService weighingService;
 
     private AppUser admin;
     private AppUser gardener;
@@ -550,6 +563,52 @@ class TodaysHarvestIntegrationTests {
 
         private static String weighingIdOf(JsonNode weighed) {
             return weighed.get("weighing").get("id").asString();
+        }
+    }
+
+    /**
+     * #166: deleting a weighing locks the weighing and then its line, and weighing on the line locks
+     * the line. Whichever comes first, the other waits and then succeeds: they never lock each
+     * other out.
+     */
+    @Nested
+    class DeletingWhileTheLineIsWeighed {
+
+        @Test
+        void weighingOnALineWaitsForTheDeletionThatReopensIt() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String only = weigh(line, 1, crate, 2_000).get("weighing").get("id").asString();
+            close(line, true);
+
+            HttpResponse<String> weighed = new OverlappingChanges(transaction, jdbc).whileOpen(
+                    () -> weighingService.delete(signedIn(gardener), UUID.fromString(only)),
+                    () -> weighResponse(line, 1, crate, 2_100));
+
+            assertThat(weighed.statusCode()).as(weighed.body()).isEqualTo(201);
+            JsonNode left = json.readTree(weighed.body()).get("line");
+            assertThat(left.get("weighings")).hasSize(1);
+        }
+
+        @Test
+        void deletingTheLastWeighingWaitsForAWeighingOnTheLine() throws Exception {
+            String line = order(kitchenA, WEDNESDAY, 3, crate, null);
+            mark(line, true);
+            String first = weigh(line, 1, crate, 2_000).get("weighing").get("id").asString();
+
+            HttpResponse<String> deleted = new OverlappingChanges(transaction, jdbc).whileOpen(
+                    () -> todaysHarvest.weigh(
+                            signedIn(gardener),
+                            UUID.fromString(line),
+                            UUID.randomUUID(),
+                            UUID.fromString(crate),
+                            1,
+                            2_100,
+                            null),
+                    () -> gardenerBrowser.delete("/api/v1/weighings/" + first));
+
+            assertThat(deleted.statusCode()).as(deleted.body()).isEqualTo(204);
+            assertThat(toWeigh(WEDNESDAY).get(0).get("weighings")).hasSize(1);
         }
     }
 

@@ -1,19 +1,24 @@
 package dk.harvestadmin.weighing;
 
+import static dk.harvestadmin.OverlappingChanges.signedIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dk.harvestadmin.FixedTime;
+import dk.harvestadmin.OverlappingChanges;
 import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import dk.harvestadmin.auth.AppUser;
 import dk.harvestadmin.auth.BrowserSession;
 import dk.harvestadmin.auth.Role;
 import dk.harvestadmin.auth.TestUsers;
+import dk.harvestadmin.prices.CropPriceService;
+import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -22,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -53,6 +59,15 @@ class WeighingCorrectionIntegrationTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
+
+    @Autowired
+    private WeighingService service;
+
+    @Autowired
+    private CropPriceService cropPrices;
 
     private AppUser admin;
     private AppUser gardener;
@@ -315,10 +330,7 @@ class WeighingCorrectionIntegrationTests {
         void aNewCustomerPriceWritesAnUpdateWithTheAdministrator() throws Exception {
             String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
 
-            idOf(adminBrowser.post(
-                    "/api/v1/customer-prices",
-                    "{\"cropId\":\"" + spinach + "\",\"customerId\":\"" + restaurantA
-                            + "\",\"fromYear\":2030,\"fromWeek\":31,\"pricePerKg\":55.00}"));
+            idOf(adminBrowser.post("/api/v1/customer-prices", customerPriceJson(spinach, restaurantA, "55.00")));
 
             JsonNode update = history(gardenerBrowser, id).get(1);
             assertThat(update.get("byName").asString()).isEqualTo("Test Admin");
@@ -342,19 +354,216 @@ class WeighingCorrectionIntegrationTests {
         void usingTheValidPriceWritesAnUpdate() throws Exception {
             String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
             price(spinach, 31, "40.00");
-            // The price was there already, as for an imported row without a price: undo what it gave.
-            jdbc.sql("DELETE FROM weighing_revision WHERE weighing_id = ?")
-                    .param(UUID.fromString(id))
-                    .update();
-            jdbc.sql("UPDATE weighing SET price_per_kg = NULL, price_status = 'MISSING' WHERE id = ?")
-                    .param(UUID.fromString(id))
-                    .update();
+            takePriceFrom(id);
 
             assertThat(adminBrowser.post(weighing(id) + "/valid-price", "").statusCode()).isEqualTo(200);
 
             JsonNode history = history(gardenerBrowser, id);
             assertThat(kinds(history)).containsExactly("REGISTER", "UPDATE");
             assertThat(history.get(1).get("after").get("pricePerKg").decimalValue()).isEqualByComparingTo("40.00");
+        }
+    }
+
+    /**
+     * #166: two changes to the same weighing at the same time are made one after the other. The first
+     * is still open when the second starts, so the second must wait and then see the first.
+     */
+    @Nested
+    class AtTheSameTime {
+
+        @Test
+        void ac1_twoCorrectionsAreAppliedInOrderAndTheLastWins() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), weight(900)),
+                    () -> adminBrowser.put(weighing(id), correctionJson(spinach, restaurantA, null, null, 800)));
+
+            assertThat(second).isEqualTo(200);
+            assertThat(onlyWeighingOn(TODAY).get("netGrams").asInt()).isEqualTo(800);
+            JsonNode history = history(gardenerBrowser, id);
+            assertThat(kinds(history)).containsExactly("REGISTER", "UPDATE", "UPDATE");
+            assertThat(history.get(1).get("byName").asString()).isEqualTo("Test Gardener");
+            assertThat(history.get(1).get("before").get("netGrams").asInt()).isEqualTo(1_000);
+            assertThat(history.get(1).get("after").get("netGrams").asInt()).isEqualTo(900);
+            assertThat(history.get(2).get("byName").asString()).isEqualTo("Test Admin");
+            assertThat(history.get(2).get("before").get("netGrams").asInt()).isEqualTo(900);
+            assertThat(history.get(2).get("after").get("netGrams").asInt()).isEqualTo(800);
+        }
+
+        @Test
+        void ac2_theSameCorrectionTwiceIsInTheHistoryOnce() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), weight(900)),
+                    () -> gardenerBrowser.put(weighing(id), correctionJson(spinach, restaurantA, null, null, 900)));
+
+            assertThat(second).isEqualTo(200);
+            assertThat(onlyWeighingOn(TODAY).get("netGrams").asInt()).isEqualTo(900);
+            assertThat(kinds(history(gardenerBrowser, id))).containsExactly("REGISTER", "UPDATE");
+        }
+
+        @Test
+        void aDeletionDuringACorrectionIsNotUndoneByIt() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), weight(900)),
+                    () -> gardenerBrowser.delete(weighing(id)));
+
+            assertThat(second).isEqualTo(204);
+            assertThat(weighingsOn(TODAY)).isEmpty();
+            assertThat(kinds(history(gardenerBrowser, id))).containsExactly("REGISTER", "UPDATE", "DELETE");
+        }
+
+        @Test
+        void aCorrectionDuringADeletionIsAConflict() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.delete(signedIn(gardener), UUID.fromString(id)),
+                    () -> gardenerBrowser.put(weighing(id), correctionJson(spinach, restaurantA, null, null, 900)));
+
+            assertThat(second).isEqualTo(409);
+            assertThat(kinds(history(gardenerBrowser, id))).containsExactly("REGISTER", "DELETE");
+        }
+
+        @Test
+        void aSecondDeletionIsAConflictAndInTheHistoryOnce() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.delete(signedIn(gardener), UUID.fromString(id)),
+                    () -> gardenerBrowser.delete(weighing(id)));
+
+            assertThat(second).isEqualTo(409);
+            assertThat(kinds(history(gardenerBrowser, id))).containsExactly("REGISTER", "DELETE");
+        }
+
+        @Test
+        void aSecondRestoreIsAConflictAndInTheHistoryOnce() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+            assertThat(gardenerBrowser.delete(weighing(id)).statusCode()).isEqualTo(204);
+
+            int second = statusWhileOpen(
+                    () -> service.restore(signedIn(gardener), UUID.fromString(id)),
+                    () -> gardenerBrowser.post(weighing(id) + "/restore", ""));
+
+            assertThat(second).isEqualTo(409);
+            assertThat(kinds(history(gardenerBrowser, id))).containsExactly("REGISTER", "DELETE", "RESTORE");
+        }
+
+        @Test
+        void markingFreeDuringACorrectionKeepsBoth() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), weight(900)),
+                    () -> adminBrowser.put(weighing(id) + "/free", "{\"free\":true}"));
+
+            assertThat(second).isEqualTo(200);
+            JsonNode saved = onlyWeighingOn(TODAY);
+            assertThat(saved.get("netGrams").asInt()).isEqualTo(900);
+            assertThat(saved.get("priceStatus").asString()).isEqualTo("FREE");
+        }
+
+        @Test
+        void usingTheValidPriceDuringACorrectionKeepsBoth() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+            price(spinach, 31, "40.00");
+            takePriceFrom(id);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), weight(900)),
+                    () -> adminBrowser.post(weighing(id) + "/valid-price", ""));
+
+            assertThat(second).isEqualTo(200);
+            JsonNode saved = onlyWeighingOn(TODAY);
+            assertThat(saved.get("netGrams").asInt()).isEqualTo(900);
+            assertThat(saved.get("pricePerKg").decimalValue()).isEqualByComparingTo("40.00");
+        }
+
+        @Test
+        void aNewPriceDuringACorrectionOfTheWeightKeepsBoth() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), weight(900)),
+                    () -> adminBrowser.post("/api/v1/crop-prices", cropPriceJson(spinach, "40.00")));
+
+            assertThat(second).isEqualTo(201);
+            JsonNode saved = onlyWeighingOn(TODAY);
+            assertThat(saved.get("netGrams").asInt()).isEqualTo(900);
+            assertThat(saved.get("pricePerKg").decimalValue()).isEqualByComparingTo("40.00");
+            JsonNode newPrice = history(gardenerBrowser, id).get(2);
+            assertThat(newPrice.get("before").get("netGrams").asInt()).isEqualTo(900);
+        }
+
+        /** The price waits for the correction and then sees that the weighing is of another crop. */
+        @Test
+        void aNewPriceForTheOldCropDoesNotReachAWeighingCorrectedToAnotherCrop() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), values(kale, restaurantA, 1_000)),
+                    () -> adminBrowser.post("/api/v1/crop-prices", cropPriceJson(spinach, "40.00")));
+
+            assertThat(second).isEqualTo(201);
+            assertMissingPriceAndCorrectedOnce(id, kale, restaurantA);
+        }
+
+        /** As for the crop, with a price of the old customer's own. */
+        @Test
+        void aNewPriceForTheOldCustomerDoesNotReachAWeighingCorrectedToAnotherCustomer() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> service.correct(signedIn(gardener), UUID.fromString(id), values(spinach, restaurantB, 1_000)),
+                    () -> adminBrowser.post("/api/v1/customer-prices", customerPriceJson(spinach, restaurantA, "55.00")));
+
+            assertThat(second).isEqualTo(201);
+            assertMissingPriceAndCorrectedOnce(id, spinach, restaurantB);
+        }
+
+        /** The other way round: the correction waits for the price, and then drops it with the old crop. */
+        @Test
+        void aCorrectionToAnotherCropDuringANewPriceIsNotOverwrittenByIt() throws Exception {
+            String id = register(spinach, restaurantA, null, null, 1_000, TODAY);
+
+            int second = statusWhileOpen(
+                    () -> cropPrices.create(signedIn(admin), UUID.fromString(spinach), 2030, 31, new BigDecimal("40.00")),
+                    () -> gardenerBrowser.put(weighing(id), correctionJson(kale, restaurantA, null, null, 1_000)));
+
+            assertThat(second).isEqualTo(200);
+            JsonNode saved = onlyWeighingOn(TODAY);
+            assertThat(saved.get("cropId").asString()).isEqualTo(kale);
+            assertThat(saved.get("priceStatus").asString()).isEqualTo("MISSING");
+            JsonNode correction = history(gardenerBrowser, id).get(2);
+            assertThat(correction.get("before").get("pricePerKg").decimalValue()).isEqualByComparingTo("40.00");
+        }
+
+        private void assertMissingPriceAndCorrectedOnce(String id, String cropId, String customerId) throws Exception {
+            JsonNode saved = onlyWeighingOn(TODAY);
+            assertThat(saved.get("cropId").asString()).isEqualTo(cropId);
+            assertThat(saved.get("customerId").asString()).isEqualTo(customerId);
+            assertThat(saved.get("priceStatus").asString()).isEqualTo("MISSING");
+            assertThat(saved.has("pricePerKg")).isFalse();
+            JsonNode history = history(gardenerBrowser, id);
+            assertThat(kinds(history)).as("the price is not in the history").containsExactly("REGISTER", "UPDATE");
+            assertThat(history.get(1).get("byName").asString()).isEqualTo("Test Gardener");
+        }
+
+        private int statusWhileOpen(Runnable first, Callable<HttpResponse<String>> second) throws Exception {
+            return new OverlappingChanges(transaction, jdbc).whileOpen(first, second).statusCode();
+        }
+
+        private WeighingCorrection weight(int grossGrams) {
+            return values(spinach, restaurantA, grossGrams);
+        }
+
+        private static WeighingCorrection values(String cropId, String customerId, int grossGrams) {
+            return new WeighingCorrection(UUID.fromString(cropId), UUID.fromString(customerId), null, null, grossGrams);
         }
     }
 
@@ -511,6 +720,27 @@ class WeighingCorrectionIntegrationTests {
         jdbc.sql("UPDATE weighing SET weighed_on = ?::date WHERE id = ?")
                 .params(day, UUID.fromString(weighingId))
                 .update();
+    }
+
+    /** The price was there before the weighing, as for an imported row without a price: undo what it gave. */
+    private void takePriceFrom(String weighingId) {
+        jdbc.sql("DELETE FROM weighing_revision WHERE weighing_id = ?")
+                .param(UUID.fromString(weighingId))
+                .update();
+        jdbc.sql("UPDATE weighing SET price_per_kg = NULL, price_status = 'MISSING' WHERE id = ?")
+                .param(UUID.fromString(weighingId))
+                .update();
+    }
+
+    /** A price per kg for the crop from Monday of week 31 in 2030, today's week. */
+    private static String cropPriceJson(String cropId, String pricePerKg) {
+        return "{\"cropId\":\"" + cropId + "\",\"fromYear\":2030,\"fromWeek\":31,\"pricePerKg\":" + pricePerKg + "}";
+    }
+
+    /** The customer's own price per kg for the crop from Monday of week 31 in 2030. */
+    private static String customerPriceJson(String cropId, String customerId, String pricePerKg) {
+        return "{\"cropId\":\"" + cropId + "\",\"customerId\":\"" + customerId
+                + "\",\"fromYear\":2030,\"fromWeek\":31,\"pricePerKg\":" + pricePerKg + "}";
     }
 
     /** A price per kg for the crop from Monday of the week in 2030. */
