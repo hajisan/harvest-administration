@@ -67,6 +67,31 @@ describe('the history of a weighing (US-VE-02 AC3)', () => {
     expect(row.text).toBe('Vejet af Test Gardener: 2 × kasse, 2.298 g')
   })
 
+  it('US-OF-02: a weighing that waited on the device shows when it was made and when it was saved', () => {
+    const register = {
+      kind: 'REGISTER' as const,
+      at: '2026-12-15T07:12:00Z',
+      byName: 'Test Gardener',
+      after: registered,
+    }
+    const [row] = historyRows([register], '2026-12-13', names, '2026-12-13T09:41:00Z')
+    expect(row.time).toBe('08.12')
+    expect(row.text).toBe(
+      'Vejet af Test Gardener, 15. dec.: 2 × kasse, 2.298 g. Vejet på enheden 13. dec. kl. 10.41',
+    )
+  })
+
+  it('US-OF-02: a weighing sent at once has no second time', () => {
+    const register = {
+      kind: 'REGISTER' as const,
+      at: '2026-12-13T09:41:03Z',
+      byName: 'Test Gardener',
+      after: registered,
+    }
+    const [row] = historyRows([register], '2026-12-13', names, '2026-12-13T09:41:00Z')
+    expect(row.text).toBe('Vejet af Test Gardener: 2 × kasse, 2.298 g')
+  })
+
   it('an update shows only what changed, before and after the arrow', () => {
     const after = { ...registered, containerCount: 1, grossGrams: 2050, netGrams: 1150 }
     const [row] = historyRows([update(registered, after)], '2026-12-13', names)

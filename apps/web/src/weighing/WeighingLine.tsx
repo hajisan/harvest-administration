@@ -212,7 +212,7 @@ export function WeighingLine({
   }
 
   const context = saved
-    ? `Til ${shownCustomer.name}, vejet ${timeLabel(saved.createdAt)}`
+    ? `Til ${shownCustomer.name}, vejet ${timeLabel(saved.registeredAt)}`
     : order
       ? `Til ${customer.name}, bestilt ${containersText(order.containerCount, order.containerId, byId)}`
       : `Til ${customer.name}, uden bestilling`
@@ -263,7 +263,7 @@ export function WeighingLine({
         <span className="hv-history-title">Vejet tidligere i dag</span>
         {order.weighings.map((weighing) => (
           <div key={weighing.id} className="hv-history-row">
-            <time dateTime={weighing.createdAt}>{timeLabel(weighing.createdAt)}</time>
+            <time dateTime={weighing.registeredAt}>{timeLabel(weighing.registeredAt)}</time>
             <span>{containersText(weighing.containerCount, weighing.containerId, byId)}</span>
             <b className="hv-num">{gramsLabel(weighing.netGrams)}</b>
             {onDeleteEarlier && (
@@ -271,7 +271,7 @@ export function WeighingLine({
                 icon={Trash2}
                 quiet
                 className="app-history-delete"
-                aria-label={`Slet vejningen kl. ${timeLabel(weighing.createdAt)}`}
+                aria-label={`Slet vejningen kl. ${timeLabel(weighing.registeredAt)}`}
                 onClick={() => onDeleteEarlier(weighing)}
               />
             )}

@@ -71,8 +71,8 @@ class WeighingController {
     @ApiResponse(responseCode = "200", description = "Registered before with the key. The same weighing.")
     @ApiResponse(
             responseCode = "400",
-            description = "A field is missing or invalid, the net weight is not above 0 g, or the day is not today"
-                    + " or yesterday.",
+            description = "A field is missing or invalid, the net weight is not above 0 g, or the day is not the day"
+                    + " the weighing was made or the day before.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
     @ApiResponse(
@@ -82,6 +82,10 @@ class WeighingController {
     @ApiResponse(
             responseCode = "409",
             description = "The crop or the customer is archived, or the key belongs to a weighing on an order line.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The weighing was made more than 14 days ago.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<WeighingResponse> register(
             @AuthenticationPrincipal AuthenticatedUser gardener, @Valid @RequestBody WeighingRequest request) {

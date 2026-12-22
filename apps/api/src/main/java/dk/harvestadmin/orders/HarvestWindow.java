@@ -5,7 +5,8 @@ import java.time.LocalDate;
 /**
  * The order lines the gardener can mark harvested or not harvested, weigh and close: those for today
  * and yesterday (decided on US-DH-01). Yesterday is allowed for the same reason as for weighings: a mark made on
- * the device before midnight may reach the server after it (US-OF-02). The rule is kept here only.
+ * the device before midnight may reach the server after it. A weighing that waited on the device
+ * counts "today" from when it was made there (US-OF-02). The rule is kept here only.
  */
 final class HarvestWindow {
 

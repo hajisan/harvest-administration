@@ -626,11 +626,12 @@ export function WeighingPage({
   const correctingCustomer = correcting && customers.get(correcting.customerId)
   const correctingHistory =
     correcting && master && history?.id === correcting.id
-      ? historyRows(history.changes, correcting.weighedOn, {
-          crops: master.crops,
-          customers,
-          containers,
-        })
+      ? historyRows(
+          history.changes,
+          correcting.weighedOn,
+          { crops: master.crops, customers, containers },
+          correcting.registeredAt,
+        )
       : null
 
   return (
@@ -739,12 +740,12 @@ export function WeighingPage({
                 <WeighedRow
                   key={weighing.id}
                   leading={
-                    <time className="app-weigh-time" dateTime={weighing.createdAt}>
-                      {timeLabel(weighing.createdAt)}
+                    <time className="app-weigh-time" dateTime={weighing.registeredAt}>
+                      {timeLabel(weighing.registeredAt)}
                     </time>
                   }
                   title={nameOf(weighing.cropId)}
-                  openLabel={`Ret ${nameOf(weighing.cropId)} til ${customerName(weighing.customerId)}, vejet ${timeLabel(weighing.createdAt)}`}
+                  openLabel={`Ret ${nameOf(weighing.cropId)} til ${customerName(weighing.customerId)}, vejet ${timeLabel(weighing.registeredAt)}`}
                   selected={!isPhone && correcting?.id === weighing.id}
                   onOpen={() => {
                     setPageFailure(null)

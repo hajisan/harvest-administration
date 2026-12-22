@@ -171,6 +171,7 @@ function resolved(id: string, status: Weighing['priceStatus'], pricePerKg?: numb
     priceStatus: status,
     amount: 0,
     createdAt: '2026-05-26T09:00:00Z',
+    registeredAt: '2026-05-26T09:00:00Z',
     cropAndCustomerFixed: false,
   }
 }

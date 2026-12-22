@@ -1107,6 +1107,11 @@
             "description" : "A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.",
             "format" : "uuid",
             "type" : "string"
+          },
+          "registeredAt" : {
+            "description" : "When the weighing was made on the device, at most 14 days ago. Missing means now, and a time ahead of the server's is read as now.",
+            "format" : "date-time",
+            "type" : "string"
           }
         },
         "required" : [ "grossGrams", "idempotencyKey" ],
@@ -2257,6 +2262,7 @@
             "type" : "string"
           },
           "createdAt" : {
+            "description" : "When the server saved the weighing.",
             "format" : "date-time",
             "type" : "string"
           },
@@ -2268,9 +2274,14 @@
             "example" : 2350,
             "format" : "int32",
             "type" : "integer"
+          },
+          "registeredAt" : {
+            "description" : "When the weighing was made on the device.",
+            "format" : "date-time",
+            "type" : "string"
           }
         },
-        "required" : [ "containerCount", "createdAt", "id", "netGrams" ],
+        "required" : [ "containerCount", "createdAt", "id", "netGrams", "registeredAt" ],
         "type" : "object"
       },
       "WeighingRequest" : {
@@ -2311,8 +2322,13 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "registeredAt" : {
+            "description" : "When the weighing was made on the device, at most 14 days ago. Missing means now, and a time ahead of the server's is read as now.",
+            "format" : "date-time",
+            "type" : "string"
+          },
           "weighedOn" : {
-            "description" : "The day on the device, today or yesterday in Danish time. Missing means today.",
+            "description" : "The day on the device: the Danish day of registeredAt or the day before. Missing means the day of registeredAt.",
             "format" : "date",
             "type" : "string"
           }
@@ -2339,6 +2355,7 @@
             "type" : "string"
           },
           "createdAt" : {
+            "description" : "When the server saved the weighing.",
             "format" : "date-time",
             "type" : "string"
           },
@@ -2378,6 +2395,11 @@
             "enum" : [ "PRICED", "MISSING", "FREE" ],
             "type" : "string"
           },
+          "registeredAt" : {
+            "description" : "When the weighing was made on the device. Earlier than createdAt when it waited for a connection.",
+            "format" : "date-time",
+            "type" : "string"
+          },
           "tareGramsEach" : {
             "description" : "The tare of one container when weighed. Later changes to the container do not change it.",
             "example" : 130,
@@ -2389,7 +2411,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amount", "containerCount", "createdAt", "cropAndCustomerFixed", "cropId", "customerId", "grossGrams", "id", "netGrams", "priceStatus", "tareGramsEach", "weighedOn" ],
+        "required" : [ "amount", "containerCount", "createdAt", "cropAndCustomerFixed", "cropId", "customerId", "grossGrams", "id", "netGrams", "priceStatus", "registeredAt", "tareGramsEach", "weighedOn" ],
         "type" : "object"
       },
       "WeighingValuesResponse" : {
@@ -5586,7 +5608,17 @@
                 }
               }
             },
-            "description" : "The line is not harvested, is closed, or is not for today or yesterday, or the key belongs to a weighing on another line or without one."
+            "description" : "The line is not harvested, is closed, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing was made more than 14 days ago."
           }
         },
         "summary" : "Register a weighing on a harvested order line",
@@ -6280,7 +6312,7 @@
                 }
               }
             },
-            "description" : "A field is missing or invalid, the net weight is not above 0 g, or the day is not today or yesterday."
+            "description" : "A field is missing or invalid, the net weight is not above 0 g, or the day is not the day the weighing was made or the day before."
           },
           "401" : {
             "description" : "Not logged in."
@@ -6307,6 +6339,16 @@
               }
             },
             "description" : "The crop or the customer is archived, or the key belongs to a weighing on an order line."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "The weighing was made more than 14 days ago."
           }
         },
         "summary" : "Register a weighing",

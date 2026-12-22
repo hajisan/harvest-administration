@@ -40,7 +40,9 @@ public record ToWeighLineResponse(
             @Schema(requiredMode = REQUIRED, description = "0 when weighed without a container.", example = "2")
                     int containerCount,
             @Schema(requiredMode = REQUIRED, example = "2350") int netGrams,
-            @Schema(requiredMode = REQUIRED) Instant createdAt) {
+            @Schema(requiredMode = REQUIRED, description = "When the server saved the weighing.") Instant createdAt,
+            @Schema(requiredMode = REQUIRED, description = "When the weighing was made on the device.")
+                    Instant registeredAt) {
 
         static WeighingOnLineResponse from(LineWeighing weighing) {
             return new WeighingOnLineResponse(
@@ -48,7 +50,8 @@ public record ToWeighLineResponse(
                     weighing.containerId(),
                     weighing.containerCount(),
                     weighing.netGrams(),
-                    weighing.createdAt());
+                    weighing.createdAt(),
+                    weighing.registeredAt());
         }
     }
 

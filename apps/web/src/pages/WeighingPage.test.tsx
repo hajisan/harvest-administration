@@ -142,6 +142,7 @@ function fakeWeighingsApi(
       priceStatus: options.pricePerKg ? 'PRICED' : 'MISSING',
       amount: options.pricePerKg ? (netGrams * options.pricePerKg) / 1000 : 0,
       createdAt: `${TODAY}T09:00:00Z`,
+      registeredAt: `${TODAY}T09:00:00Z`,
       cropAndCustomerFixed: false,
     }
     return { ok: true as const, value: weighing }
@@ -184,6 +185,7 @@ function weighingOf(
     priceStatus: pricePerKg ? 'PRICED' : 'MISSING',
     amount: pricePerKg ? (netGrams * pricePerKg) / 1000 : 0,
     createdAt: `${TODAY}T09:41:00Z`,
+    registeredAt: `${TODAY}T09:41:00Z`,
     cropAndCustomerFixed: false,
   }
 }
@@ -247,6 +249,7 @@ function fakeHarvestApi(options: { lines?: ToWeighLine[]; failure?: LineFailure 
           containerCount: input.containerCount ?? 0,
           netGrams: weighing.netGrams,
           createdAt: weighing.createdAt,
+          registeredAt: weighing.registeredAt,
         },
       ],
     }
@@ -610,6 +613,7 @@ describe('register a weighing with container tare (US-VE-01)', () => {
       priceStatus: 'MISSING',
       amount: 0,
       createdAt: `${TODAY}T08:00:00Z`,
+      registeredAt: `${TODAY}T08:00:00Z`,
       cropAndCustomerFixed: false,
     }
     const { api } = fakeWeighingsApi({ earlier: [earlier] })
@@ -944,6 +948,7 @@ describe('weigh what was harvested today (US-VE-04)', () => {
           containerCount: 2,
           netGrams: 2200,
           createdAt: `${TODAY}T07:42:00Z`,
+          registeredAt: `${TODAY}T07:42:00Z`,
         },
       ],
     })
@@ -1106,6 +1111,7 @@ describe('weighings missing a price on Vejning (US-VE-03)', () => {
     priceStatus: 'MISSING',
     amount: 0,
     createdAt: `${TODAY}T08:00:00Z`,
+    registeredAt: `${TODAY}T08:00:00Z`,
     cropAndCustomerFixed: false,
   }
 
@@ -1213,6 +1219,7 @@ function savedKale(extra: Partial<Weighing> = {}): Weighing {
     priceStatus: 'PRICED',
     amount: 94,
     createdAt: `${TODAY}T08:00:00Z`,
+    registeredAt: `${TODAY}T08:00:00Z`,
     cropAndCustomerFixed: false,
     ...extra,
   }
@@ -1412,6 +1419,7 @@ describe('correct or delete a weighing with history (US-VE-02)', () => {
           containerCount: 2,
           netGrams: 2200,
           createdAt: `${TODAY}T07:42:00Z`,
+          registeredAt: `${TODAY}T07:42:00Z`,
         },
       ],
     })

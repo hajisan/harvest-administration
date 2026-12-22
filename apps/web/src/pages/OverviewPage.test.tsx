@@ -245,6 +245,7 @@ function fakeWeighingsApi(missing: MissingPriceCrop[] = []): WeighingsApi {
         priceStatus: free ? 'FREE' : 'MISSING',
         amount: 0,
         createdAt: '2026-12-08T09:00:00Z',
+        registeredAt: '2026-12-08T09:00:00Z',
         cropAndCustomerFixed: false,
       } satisfies Weighing,
     })),

@@ -9,7 +9,8 @@ import java.util.UUID;
  * produce was weighed without a container.
  */
 public record LineWeighing(
-        UUID id, UUID orderLineId, UUID containerId, int containerCount, int netGrams, Instant createdAt) {
+        UUID id, UUID orderLineId, UUID containerId, int containerCount, int netGrams, Instant createdAt,
+        Instant registeredAt) {
 
     static LineWeighing from(Weighing weighing) {
         return new LineWeighing(
@@ -18,6 +19,7 @@ public record LineWeighing(
                 weighing.getContainerId(),
                 weighing.getContainerCount(),
                 weighing.getNetGrams(),
-                weighing.getCreatedAt());
+                weighing.getCreatedAt(),
+                weighing.getRegisteredAt());
     }
 }
