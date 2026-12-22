@@ -171,14 +171,13 @@ class HarvestPlanItemIntegrationTests {
     class Note {
 
         @Test
-        void noteIsSavedAndKitchenCanReadIt() throws Exception {
+        void noteIsSavedAndTheKitchenReadsItOnTheOrderPage() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
             gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, crate, "Small leaves this week"));
 
-            BrowserSession kitchen = loggedIn(colleague(Role.KITCHEN));
-            JsonNode read = get(kitchen, PLANS + "/" + plan).get("items").get(0);
-            assertThat(read.get("note").asString()).isEqualTo("Small leaves this week");
+            JsonNode ordered = get(kitchenWithACustomer(), "/api/v1/orders/weeks/2030/30").get("crops").get(0);
+            assertThat(ordered.get("note").asString()).isEqualTo("Small leaves this week");
         }
 
         @Test
@@ -407,6 +406,7 @@ class HarvestPlanItemIntegrationTests {
         private String theirPlan;
         private String theirItem;
         private String theirCrop;
+        private String theirCrate;
 
         @BeforeEach
         void anotherOrganisationWithAPlan() throws Exception {
@@ -415,7 +415,7 @@ class HarvestPlanItemIntegrationTests {
             otherGardener = loggedIn(
                     testUsers.createIn(otherAdminUser.getOrganisationId(), "Other Gardener", Role.GARDENER));
             String category = idOf(otherAdmin.post("/api/v1/categories", "{\"name\":\"Leaves\"}"));
-            String theirCrate = idOf(otherAdmin.post(
+            theirCrate = idOf(otherAdmin.post(
                     "/api/v1/containers", "{\"name\":\"Crate\",\"icon\":\"CRATE\",\"tareGrams\":900}"));
             theirCrop = idOf(otherAdmin.post(
                     "/api/v1/crops",
@@ -434,6 +434,7 @@ class HarvestPlanItemIntegrationTests {
             // Their item through our plan id is not found either.
             assertThat(gardenerBrowser.put(item(theirItem), itemJson("PAUSE", null, null, null)).statusCode())
                     .isEqualTo(404);
+            assertThat(gardenerBrowser.delete(item(theirItem)).statusCode()).isEqualTo(404);
             assertThat(get(otherGardener, PLANS + "/" + theirPlan).get("items").get(0).get("status").asString())
                     .isEqualTo("IN_SEASON");
         }
@@ -445,6 +446,17 @@ class HarvestPlanItemIntegrationTests {
                     .isEqualTo(404);
             assertThat(gardenerBrowser.post(items(), addJson(theirCrop, "NEW", null, null, null)).statusCode())
                     .isEqualTo(404);
+            assertThat(get(gardenerBrowser, PLANS + "/" + plan).get("items")).isEmpty();
+        }
+
+        /** The exception in US-AU-04: 400 as for any container that is not one of the crop's own. */
+        @Test
+        void addingACropWithAContainerInAnotherOrganisationIsRejected() throws Exception {
+            String body = addJson(spinach, "IN_SEASON", 2, theirCrate, null);
+
+            assertThat(gardenerBrowser.post(items(), body).statusCode()).isEqualTo(400);
+            assertThat(gardenerBrowser.post(items() + "/batch", "{\"items\":[" + body + "]}").statusCode())
+                    .isEqualTo(400);
             assertThat(get(gardenerBrowser, PLANS + "/" + plan).get("items")).isEmpty();
         }
 
@@ -531,6 +543,17 @@ class HarvestPlanItemIntegrationTests {
     private String idOf(HttpResponse<String> created) throws Exception {
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         return json.readTree(created.body()).get("id").asString();
+    }
+
+    private BrowserSession kitchenWithACustomer() throws Exception {
+        AppUser kitchen = colleague(Role.KITCHEN);
+        String customer =
+                idOf(adminBrowser.post("/api/v1/customers", "{\"name\":\"Restaurant A\",\"invoiced\":true}"));
+        assertThat(adminBrowser
+                        .put("/api/v1/users/" + kitchen.getId() + "/customer", "{\"customerId\":\"" + customer + "\"}")
+                        .statusCode())
+                .isEqualTo(200);
+        return loggedIn(kitchen);
     }
 
     private AppUser colleague(Role... roles) {

@@ -23,9 +23,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Default prices per kg for every customer, with validity periods (US-PR-01). Every role reads
- * them, only {@code ADMIN} creates, changes and deletes them, one at a time or as a new price period
- * for several crops (US-PR-06).
+ * Default prices per kg for every customer, with validity periods (US-PR-01). {@code GARDENER}
+ * and {@code ADMIN} read them, only {@code ADMIN} creates, changes and deletes them, one at a time or
+ * as a new price period for several crops (US-PR-06).
  */
 @RestController
 @RequestMapping("/api/v1/crop-prices")

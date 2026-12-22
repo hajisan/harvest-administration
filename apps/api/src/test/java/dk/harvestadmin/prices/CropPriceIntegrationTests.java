@@ -330,14 +330,24 @@ class CropPriceIntegrationTests {
         }
 
         @Test
-        void everyRoleCanReadPrices() throws Exception {
+        void gardenerAndAdminCanReadPrices() throws Exception {
             String id = create(spinach, 2026, 20, "100");
 
-            for (Role role : Role.values()) {
+            for (Role role : List.of(Role.GARDENER, Role.ADMIN)) {
                 BrowserSession browser = loggedIn(colleague(role));
                 assertThat(list(browser)).as(role.name()).hasSize(1);
                 assertThat(browser.get(path(id)).statusCode()).as(role.name()).isEqualTo(200);
             }
+        }
+
+        /** US-AU-04: a kitchen with its own price would see what the other kitchen pays. */
+        @Test
+        void kitchenCannotReadPrices() throws Exception {
+            String id = create(spinach, 2026, 20, "100");
+            BrowserSession kitchen = loggedIn(colleague(Role.KITCHEN));
+
+            assertThat(kitchen.get(PRICES).statusCode()).isEqualTo(403);
+            assertThat(kitchen.get(path(id)).statusCode()).isEqualTo(403);
         }
 
         @Test

@@ -24,11 +24,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The week's harvest plan (US-HL-01) and its crops (US-HL-02). Every role reads plans: kitchens will
- * order from them (US-BE-01). Only {@code GARDENER} creates them and adds, changes and removes their
- * crops, as only gardeners have the Høstliste page (docs/design/navigation.md, US-AU-04). A closed
- * week cannot be changed. Every method only sees the user's own organisation and leaves plans and
- * items marked deleted out (ADR-0005).
+ * The week's harvest plan (US-HL-01) and its crops (US-HL-02). {@code GARDENER} and {@code ADMIN} read
+ * plans. {@code KITCHEN} does not: it sees what it can order on the order page, which reads the plan
+ * through {@link PlannedCropService} (US-BE-01, US-AU-04). Only {@code GARDENER} creates plans and
+ * adds, changes and removes their crops, as only gardeners have the Høstliste page
+ * (docs/design/navigation.md). A closed week cannot be changed. Every method only sees the user's own
+ * organisation and leaves plans and items marked deleted out (ADR-0005).
  */
 @Service
 class HarvestPlanService {
@@ -76,13 +77,13 @@ class HarvestPlanService {
 
     /** Every plan in the organisation, the newest week first. */
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public List<HarvestPlan> list(AuthenticatedUser user) {
         return plans.findAllInOrganisation(user.organisationId());
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public PlanWithItems get(AuthenticatedUser user, UUID id) {
         HarvestPlan plan = plans.findInOrganisation(id, user.organisationId())
                 .orElseThrow(() -> new NotFoundException("Harvest plan"));
@@ -90,7 +91,7 @@ class HarvestPlanService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('GARDENER', 'KITCHEN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GARDENER', 'ADMIN')")
     public WeekOverview week(AuthenticatedUser user, int isoYear, int isoWeek) {
         PlanWeek week = new PlanWeek(isoYear, isoWeek);
         return new WeekOverview(
