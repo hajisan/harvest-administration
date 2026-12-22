@@ -88,6 +88,27 @@ describe('Toast', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
+  it('has a close button with a name, which closes it before the five seconds (#162)', () => {
+    renderWithToast()
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Luk besked' }))
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('a toast after one that was closed with the pointer on it still disappears by itself (#162)', () => {
+    renderWithToast()
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    fireEvent.pointerEnter(screen.getByRole('status'))
+    fireEvent.click(screen.getByRole('button', { name: 'Luk besked' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    act(() => vi.advanceTimersByTime(TOAST_MS))
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('gives a new confirmation its own five seconds', () => {
     renderWithToast()
     fireEvent.click(screen.getByRole('button', { name: 'Gem' }))

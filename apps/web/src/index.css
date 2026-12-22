@@ -565,7 +565,11 @@ button.hv-row {
   height: var(--icon-lg);
 }
 
-/* Toast: hv-toast-dock places it at the bottom left over the list. Here it is fixed to the screen. */
+/*
+ * Toast: hv-toast-dock places it at the bottom left over the list. Here it is fixed to the screen. On
+ * a phone it is under the top bar instead of over the bottom navigation, so it does not cover the end
+ * of the list (decided in issue 162). The text and the cross share a line, and «Fortryd» is under them.
+ */
 
 .app-toast-dock {
   position: fixed;
@@ -579,18 +583,41 @@ button.hv-row {
   pointer-events: auto;
   width: 100%;
   box-sizing: border-box;
-  padding: var(--space-3) var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+}
+
+.app-toast-text {
+  padding: var(--space-2) 0;
+}
+
+.app-toast-dock .hv-icon-btn {
+  color: var(--on-primary);
+}
+
+.app-toast-dock .hv-icon-btn:active {
+  background: var(--on-primary-overlay);
+}
+
+.app-toast-dock .hv-toast :focus-visible {
+  outline-color: var(--secondary);
+}
+
+.app-toast-dock .hv-btn {
+  grid-column: 1;
+  justify-self: start;
+  margin-bottom: var(--space-2);
 }
 
 @media (max-width: 899px) {
   .app-toast-dock {
-    left: var(--space-4);
+    top: calc(var(--topbar) + var(--space-2));
     right: var(--space-4);
+    bottom: auto;
+    left: var(--space-4);
     width: auto;
-  }
-
-  .app-shell-with-bottomnav .app-toast-dock {
-    bottom: calc(60px + var(--space-4) + env(safe-area-inset-bottom));
   }
 }
 

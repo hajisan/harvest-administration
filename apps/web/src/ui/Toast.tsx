@@ -1,4 +1,6 @@
+import { X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { IconButton } from './IconButton'
 import { ToastContext, type ToastAction } from './toastContext'
 
 /** How long a toast stays when nobody touches it (Toast in the design system). */
@@ -13,8 +15,8 @@ interface Shown {
 
 /**
  * Gives the pages a toast and draws it: on an iPad at the bottom left over the list, on a phone
- * across the bottom over the navigation. It stays while a finger or the pointer is on it. «Fortryd»
- * is shown only where the API can undo the change, e.g. closing a line in Vejning (US-VE-04).
+ * under the top bar, so it never covers the end of the list (#162). It stays while a finger or the
+ * pointer is on it, and the cross closes it before its time. «Fortryd» is shown only where the API can undo the change, e.g. closing a line in Vejning (US-VE-04).
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown | null>(null)
@@ -24,6 +26,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback((message: string, action?: ToastAction) => {
     counter.current += 1
     setShown({ message, action, key: counter.current })
+    // A toast closed under the pointer never tells that the pointer left it.
+    setHeld(false)
   }, [])
 
   useEffect(() => {
@@ -44,7 +48,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onPointerEnter={() => setHeld(true)}
             onPointerLeave={() => setHeld(false)}
           >
-            {shown.message}
+            <span className="app-toast-text">{shown.message}</span>
+            <IconButton icon={X} aria-label="Luk besked" quiet onClick={() => setShown(null)} />
             {shown.action && (
               <button
                 type="button"
