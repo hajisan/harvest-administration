@@ -88,6 +88,7 @@ export function UnweighedLineSheet({ customers, line, days, onSave, onDelete, on
 
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (saving) return
     setTried(true)
     if (Object.values(errors).some(Boolean) || quantityValue === null || priceOre === null) return
     setSaving(true)
@@ -104,56 +105,62 @@ export function UnweighedLineSheet({ customers, line, days, onSave, onDelete, on
   }
 
   return (
-    <Sheet title={line ? 'Ret linje uden vejning' : 'Linje uden vejning'} onClose={onClose}>
+    <Sheet
+      title={line ? 'Ret linje uden vejning' : 'Linje uden vejning'}
+      locked={saving}
+      onClose={onClose}
+    >
       <form className="app-form" noValidate onSubmit={(event) => void save(event)}>
         {problem && <FailureBanner offline={problem.offline}>{problem.text}</FailureBanner>}
-        <Field
-          label="Tekst"
-          name="description"
-          autoComplete="off"
-          maxLength={MAX_TEXT_LENGTH + 20}
-          placeholder="Spand med blomster"
-          error={shownError('text')}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <div className="app-field-row">
+        <div className="app-form" inert={saving}>
           <Field
-            label="Antal"
-            name="quantity"
-            inputMode="numeric"
+            label="Tekst"
+            name="description"
             autoComplete="off"
-            unit="stk."
-            error={shownError('quantity')}
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
+            maxLength={MAX_TEXT_LENGTH + 20}
+            placeholder="Spand med blomster"
+            error={shownError('text')}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
           />
-          <Field
-            label="Pris pr. stk."
-            name="unitPrice"
-            inputMode="decimal"
-            autoComplete="off"
-            unit="kr."
-            error={shownError('price')}
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
+          <div className="app-field-row">
+            <Field
+              label="Antal"
+              name="quantity"
+              inputMode="numeric"
+              autoComplete="off"
+              unit="stk."
+              error={shownError('quantity')}
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+            <Field
+              label="Pris pr. stk."
+              name="unitPrice"
+              inputMode="decimal"
+              autoComplete="off"
+              unit="kr."
+              error={shownError('price')}
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+            />
+          </div>
+          {days && !line && (
+            <SelectButton
+              label="Dato"
+              value={day}
+              options={[{ value: '', label: 'Vælg dato', disabled: true }, ...days]}
+              onChange={setDay}
+              error={shownError('day')}
+            />
+          )}
+          <CustomerChoice
+            customers={customers}
+            value={customerId}
+            onChange={setCustomerId}
+            error={shownError('customer')}
           />
         </div>
-        {days && !line && (
-          <SelectButton
-            label="Dato"
-            value={day}
-            options={[{ value: '', label: 'Vælg dato', disabled: true }, ...days]}
-            onChange={setDay}
-            error={shownError('day')}
-          />
-        )}
-        <CustomerChoice
-          customers={customers}
-          value={customerId}
-          onChange={setCustomerId}
-          error={shownError('customer')}
-        />
         <p className="app-unweighed-total" aria-live="polite">
           <span>I alt</span>
           <span>
@@ -164,11 +171,11 @@ export function UnweighedLineSheet({ customers, line, days, onSave, onDelete, on
         </p>
         <div className="hv-sheet-actions">
           {line && onDelete && (
-            <Button variant="danger" icon={Trash2} onClick={onDelete} disabled={saving}>
+            <Button variant="danger" icon={Trash2} onClick={onDelete} inert={saving}>
               Slet linje
             </Button>
           )}
-          <Button type="submit" variant="primary" large disabled={saving}>
+          <Button type="submit" variant="primary" large saving={saving}>
             {line ? 'Gem ændring' : 'Gem linje'}
           </Button>
         </div>

@@ -12,7 +12,7 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | Should | Feature freeze or v1.0.0 | 2026-12-28 or 2027-01-08 |
 | Could | v1.0.0 | 2027-01-08 |
 
-Most Should stories belong to Feature freeze. US-MD-06, US-OV-03, US-HL-04, US-HL-05 and US-HL-06 are planned for v1.0.0. The milestone on the issue is the one that counts.
+Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-HL-05 and US-HL-06 are planned for v1.0.0. The milestone on the issue is the one that counts.
 
 ## Definition of done
 
@@ -49,6 +49,7 @@ Most Should stories belong to Feature freeze. US-MD-06, US-OV-03, US-HL-04, US-H
 | US-PR-05 | [#29](https://github.com/hajisan/harvest-administration/issues/29) | See last year's price | Prices | Should | F-PR-05 |
 | US-PR-06 | [#30](https://github.com/hajisan/harvest-administration/issues/30) | Copy prices from the previous period | Prices | Should | F-PR-06 |
 | US-PR-07 | [#31](https://github.com/hajisan/harvest-administration/issues/31) | Manage the delivery fee | Prices | Should | F-PR-08, F-PR-09, F-MO-03 |
+| US-PR-08 | [#165](https://github.com/hajisan/harvest-administration/issues/165) | Browse prices week by week | Prices | Should | F-PR-01 |
 | US-VE-01 | [#32](https://github.com/hajisan/harvest-administration/issues/32) | Register a weighing with container tare | Weighing | Must | F-VE-01, F-VE-02, F-VE-03, F-VE-06 |
 | US-VE-02 | [#33](https://github.com/hajisan/harvest-administration/issues/33) | Edit or delete a weighing with history | Weighing | Must | F-VE-05, BR-10 |
 | US-VE-03 | [#34](https://github.com/hajisan/harvest-administration/issues/34) | Resolve weighings without a price | Weighing | Must | BR-05, F-IM-03 |
@@ -66,9 +67,10 @@ Most Should stories belong to Feature freeze. US-MD-06, US-OV-03, US-HL-04, US-H
 | US-HL-01 | [#44](https://github.com/hajisan/harvest-administration/issues/44) | Create the week's harvest plan from last week | Harvest plan | Must | F-HL-01 |
 | US-HL-02 | [#45](https://github.com/hajisan/harvest-administration/issues/45) | Set status and quantity per crop | Harvest plan | Must | F-HL-02, F-HL-03 |
 | US-HL-03 | [#46](https://github.com/hajisan/harvest-administration/issues/46) | Walk the field by category on a phone | Harvest plan | Must | F-HL-04, F-HL-08 |
-| US-HL-04 | [#47](https://github.com/hajisan/harvest-administration/issues/47) | Change status for several crops at once | Harvest plan | Should | F-HL-05 |
+| US-HL-04 | [#47](https://github.com/hajisan/harvest-administration/issues/47) | Change status and quantity for several crops at once | Harvest plan | Should | F-HL-05 |
 | US-HL-05 | [#48](https://github.com/hajisan/harvest-administration/issues/48) | Reserve a crop for one customer | Harvest plan | Should | F-HL-06 |
 | US-HL-06 | [#49](https://github.com/hajisan/harvest-administration/issues/49) | Confirm the harvest plan | Harvest plan | Should | F-HL-07 |
+| US-HL-07 | [#163](https://github.com/hajisan/harvest-administration/issues/163) | Add several crops to the harvest plan at once | Harvest plan | Should | F-HL-05 |
 | US-BE-01 | [#50](https://github.com/hajisan/harvest-administration/issues/50) | Kitchen orders from the harvest plan | Orders | Must | F-BE-01, F-BE-02, F-BE-03 |
 | US-BE-02 | [#51](https://github.com/hajisan/harvest-administration/issues/51) | Kitchens see each other's orders | Orders | Must | F-BE-04, BR-09 |
 | US-BE-03 | [#52](https://github.com/hajisan/harvest-administration/issues/52) | Gardener registers an order for a kitchen | Orders | Could | F-BE-05 |
@@ -76,10 +78,11 @@ Most Should stories belong to Feature freeze. US-MD-06, US-OV-03, US-HL-04, US-H
 | US-OF-01 | [#54](https://github.com/hajisan/harvest-administration/issues/54) | Never lose an entry on a flaky connection | Offline | Must | NFR Reliability |
 | US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings and harvest marks offline | Offline | Should | NFR Reliability |
 | US-OF-03 | [#94](https://github.com/hajisan/harvest-administration/issues/94) | Edit the harvest plan offline on a phone | Offline | Could | NFR Reliability |
+| US-OF-04 | [#164](https://github.com/hajisan/harvest-administration/issues/164) | Refresh the page's data from the app | Offline | Should | NFR Reliability |
 | US-FB-01 | [#143](https://github.com/hajisan/harvest-administration/issues/143) | Report a bug or a wish from the app | Feedback | Should | NFR Supportability |
 | US-ON-01 | [#146](https://github.com/hajisan/harvest-administration/issues/146) | Know what to do first on an empty page | Onboarding | Could | NFR Usability |
 
-Total: 28 Must, 17 Should, 6 Could.
+Total: 28 Must, 20 Should, 6 Could.
 
 ## Stories
 
@@ -425,6 +428,18 @@ so that **deliveries are invoiced correctly without having to remember them at t
 7. *Given* a day with the delivery fee ticked, *when* every weighing for the customer on that day is deleted, *then* the fee no longer counts on the statement.
 8. *Given* I am `ADMIN`, *when* I create or edit a customer, *then* I can turn on "Kan få leveringsgebyr". *Given* it is off, *then* Vejning shows no switch for the customer, the monthly statement shows no delivery days and no delivery fee for the customer, and the API rejects setting the fee for it. The amount stays in the organisation settings.
 
+### US-PR-08 Browse prices week by week
+
+**Area:** Prices · **Priority:** Should · **Requirements:** F-PR-01 · **Depends on:** US-PR-01
+
+As the **head gardener (admin)**,
+I want to **browse the prices week by week**,
+so that **I can check the prices I have set for a later week**.
+
+**Acceptance criteria**
+
+1. *Given* a price that starts in a later week, *when* I go to that week on Priser, *then* I see the prices that apply that week for all crops.
+
 ### US-VE-01 Register a weighing with container tare
 
 **Area:** Weighing · **Priority:** Must · **Requirements:** F-VE-01, F-VE-02, F-VE-03, F-VE-06, BR-01, BR-02, BR-04, BR-05
@@ -602,6 +617,12 @@ so that **I can send it to the bookkeeper**.
 
 1. *Given* a monthly statement, *when* I export it, *then* I get a file in the format the bookkeeper uses (to be confirmed: PDF, Excel or CSV).
 2. The export contains the same lines and totals as the screen.
+3. *Given* a monthly statement, *when* I print it or save it as PDF, *then* I get a plain A4 document without the app's menus and buttons, like the harvest record (US-OV-05).
+4. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I export a monthly statement through the API, *then* the request is rejected (403) (US-AU-04).
+
+**Notes**
+
+- The print and PDF criterion does not depend on the bookkeeper's format and can be built first.
 3. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I export a monthly statement through the API, *then* the request is rejected (403) (US-AU-04).
 
 ### US-MO-03 Send an invoice from the system
@@ -702,9 +723,9 @@ so that **I can walk one section of the field at a time**.
 1. *Given* the plan on a phone, *when* I choose "Salads and leaves", *then* only those crops are shown, and I can edit them without zooming.
 2. *Given* I switch category, *then* changes I have made are already saved.
 
-### US-HL-04 Change status for several crops at once
+### US-HL-04 Change status and quantity for several crops at once
 
-**Area:** Harvest plan · **Priority:** Should · **Requirements:** F-HL-05
+**Area:** Harvest plan · **Priority:** Should · **Requirements:** F-HL-05 · **Depends on:** US-HL-07
 
 As the **gardener responsible for harvest**,
 I want to **select several crops and change their status in one go**,
@@ -713,6 +734,7 @@ so that **I save time at the start and end of a season**.
 **Acceptance criteria**
 
 1. *Given* five selected crops, *when* I set "pause", *then* all five get the status.
+2. *Given* several selected crops, *when* I set a container and quantity, *then* all of them get it, and a crop that cannot use the container is listed and not changed.
 
 ### US-HL-05 Reserve a crop for one customer
 
@@ -738,6 +760,25 @@ so that **the kitchens know they can order**.
 
 1. *Given* a plan, *when* I press confirm, *then* it is marked confirmed with time, and I see a confirmation.
 2. *Given* a confirmed plan, *when* I change it during the week, *then* the change is saved, and the plan goes back to "not confirmed" until I confirm it again. The kitchens see the time of the latest confirmation.
+
+### US-HL-07 Add several crops to the harvest plan at once
+
+**Area:** Harvest plan · **Priority:** Should · **Requirements:** F-HL-05 · **Depends on:** US-HL-02
+
+As the **gardener responsible for harvest**,
+I want to **pick several crops and add them to the harvest plan together**,
+so that **I can make the week's plan faster**.
+
+**Acceptance criteria**
+
+1. *Given* I add crops, *then* they are grouped by category, and each category can be collapsed.
+2. *Given* I tap a crop, *then* it is marked as chosen, and tapping it again removes it.
+3. *Given* chosen crops, *then* I see them in an overview before I add them.
+4. *Given* five chosen crops, *when* I add them, *then* all five are on the plan, or none if saving fails.
+
+**Notes**
+
+- US-HL-04 uses the same selection to set status, container and quantity for several crops.
 
 ### US-BE-01 Kitchen orders from the harvest plan
 
@@ -838,6 +879,9 @@ so that **I do not have to wait for the network**.
 6. *Given* the connection returns, *then* waiting marks are sent automatically, and each is applied once.
 7. *Given* no connection, *when* I add a line without weighing or turn the delivery fee switch on or off in Vejning, *then* it works, the entry is shown as "waiting", and it keeps the date it was registered on the device.
 8. *Given* the connection returns, *then* waiting lines and switch changes are sent automatically like weighings and harvest marks, each is applied once with the date it was registered on the device, also when it is sent the next day, and AC3 and AC4 apply to them as well.
+9. *Given* no connection, *when* I weigh several lines one after another, *then* each is shown as "Venter".
+10. *Given* no connection, *then* the app shows that the device is offline and how many registrations are waiting (`SyncStatus` in the design system).
+11. *Given* a registration has waited past two midnights, *when* it is sent, *then* it is not rejected because of its date. Today the API accepts a gardener's registrations only for today and yesterday.
 
 ### US-OF-03 Edit the harvest plan offline on a phone
 
@@ -854,6 +898,20 @@ so that **I can walk the whole field, also where there is no coverage**.
 3. *Given* the connection returns, *then* waiting changes are sent automatically, and each is saved once.
 4. *Given* a waiting change is rejected by the server (e.g. the week is closed), *then* I see why and can correct it.
 5. *Given* my session expires while changes are waiting, *when* I log in again, *then* they are still sent.
+
+### US-OF-04 Refresh the page's data from the app
+
+**Area:** Offline · **Priority:** Should · **Requirements:** NFR Reliability · **Depends on:** US-OF-01
+
+As a **user** (any role),
+I want to **refresh the page's data from the app**,
+so that **I see what others have changed without reloading the browser, also when the app is opened from the home screen**.
+
+**Acceptance criteria**
+
+1. *Given* another user changed something, *when* I tap refresh, *then* the page shows it.
+2. *Given* I have typed something that is not saved, *when* I refresh, *then* it is not lost.
+3. *Given* no connection, *when* I refresh, *then* I see that nothing was fetched, and the page keeps what it shows.
 
 ### US-FB-01 Report a bug or a wish from the app
 

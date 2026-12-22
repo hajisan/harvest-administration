@@ -49,6 +49,7 @@ import {
   today as localToday,
   type Day,
 } from '../weeks/weeks'
+import { Presence } from '../ui/Presence'
 
 interface Props {
   /** Replaced in tests. */
@@ -370,27 +371,31 @@ export function OrderPage({
         </>
       )}
 
-      {openCell && openCrop && shownWeek && master && (
-        <CellEditor
-          key={`${openCell.itemId}-${openCell.date}`}
-          crop={openCrop}
-          cropName={nameOf(openCrop, master)}
-          cropContainerIds={master.crops.get(openCrop.cropId)?.containerIds ?? []}
-          day={openCell.date}
-          current={current}
-          ownLines={cellLines(openCrop, openCell.date, shownWeek.customerId).own}
-          containers={master.containers}
-          api={api}
-          onSaved={saved}
-          onFailed={saveFailed}
-          onClose={() => setOpenCell(null)}
-        />
-      )}
-      {noteOf && master && (
-        <Sheet title={nameOf(noteOf, master)} onClose={() => setNoteOf(null)}>
-          <p className="app-order-note">{noteOf.note}</p>
-        </Sheet>
-      )}
+      <Presence>
+        {openCell && openCrop && shownWeek && master && (
+          <CellEditor
+            key={`${openCell.itemId}-${openCell.date}`}
+            crop={openCrop}
+            cropName={nameOf(openCrop, master)}
+            cropContainerIds={master.crops.get(openCrop.cropId)?.containerIds ?? []}
+            day={openCell.date}
+            current={current}
+            ownLines={cellLines(openCrop, openCell.date, shownWeek.customerId).own}
+            containers={master.containers}
+            api={api}
+            onSaved={saved}
+            onFailed={saveFailed}
+            onClose={() => setOpenCell(null)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {noteOf && master && (
+          <Sheet title={nameOf(noteOf, master)} onClose={() => setNoteOf(null)}>
+            <p className="app-order-note">{noteOf.note}</p>
+          </Sheet>
+        )}
+      </Presence>
     </main>
   )
 }

@@ -35,6 +35,7 @@ import {
 import type { HistoryRow } from './correctionText'
 import { CustomerChoice } from './CustomerChoice'
 import { newEntryKey } from './entryKey'
+import { MissingPriceBadge } from './MissingPriceBadge'
 import type { Weighing } from './weighingsApi'
 
 /** What the gardener puts on the scale: the containers, if any, and the gross weight. */
@@ -87,6 +88,13 @@ interface Props {
   order?: ToWeighLine
   isPhone: boolean
   /**
+   * The weighing is on its way to the server. Until there is an answer the save button says so, and
+   * nothing on the line can be changed, sent again or closed.
+   */
+  saving: boolean
+  /** Whether a crop has no price for a customer today. Only shown: the server decides on save. */
+  missesPrice(cropId: string, customerId: string): boolean
+  /**
    * Sends the weighing. Resolves to why it was not saved, or null when it was saved or the page
    * handled the answer itself. Not used while correcting.
    */
@@ -127,6 +135,8 @@ export function WeighingLine({
   containers,
   order,
   isPhone,
+  saving,
+  missesPrice,
   onSave,
   onClose,
   onCloseLine,
@@ -148,7 +158,6 @@ export function WeighingLine({
   const [cropId, setCropId] = useState(crop.id)
   const [customerId, setCustomerId] = useState(customer.id)
   const [problem, setProblem] = useState<Problem | null>(null)
-  const [saving, setSaving] = useState(false)
   // One key per entry: kept while the entry is saved again, new once it is saved (US-OF-01 AC2).
   const [idempotencyKey, setIdempotencyKey] = useState(() => newEntryKey())
 
@@ -166,8 +175,15 @@ export function WeighingLine({
   const net = netGrams(digits, tare)
   const byId = new Map(containers.map((candidate) => [candidate.id, candidate]))
 
+  // A correction keeps the price the weighing has, unless its crop or customer changes (BR-04).
+  const keepsPrice = saved && cropId === saved.cropId && customerId === saved.customerId
+  const priceMissing = keepsPrice
+    ? saved.priceStatus === 'MISSING'
+    : missesPrice(cropId, customerId)
+
   function changed<T>(set: (value: T) => void) {
     return (value: T) => {
+      if (saving) return
       set(value)
       setProblem(null)
     }
@@ -177,7 +193,6 @@ export function WeighingLine({
     if (saving) return
     if (net === null) return setProblem('no-weight')
     if (net <= 0) return setProblem('net-not-above-zero')
-    setSaving(true)
     const input: ScaleInput = {
       ...(container ? { containerId: container.id, containerCount: count } : {}),
       grossGrams: Number(digits),
@@ -185,7 +200,6 @@ export function WeighingLine({
     const failure = correcting
       ? await correcting.onSave({ ...input, cropId, customerId })
       : await onSave?.({ ...input, idempotencyKey })
-    setSaving(false)
     if (!failure) {
       setIdempotencyKey(newEntryKey())
       return
@@ -303,9 +317,15 @@ export function WeighingLine({
       tareLabel={tareLabel(tare)}
       tareText={`− ${gramsLabel(tareGrams(tare))}`}
       netText={net === null ? null : gramsLabel(net)}
-      message={<Message problem={problem} netNotAboveZero={net !== null && net <= 0} />}
+      message={
+        <>
+          {priceMissing && <MissingPriceBadge />}
+          <Message problem={problem} netNotAboveZero={net !== null && net <= 0} />
+        </>
+      }
       customer={<CustomerTag customer={customer} />}
       saveText={correcting ? 'Gem ændring' : undefined}
+      saving={saving}
       onSave={save}
     />
   )
@@ -316,20 +336,27 @@ export function WeighingLine({
         title={cropLabel(shownCrop)}
         head={header}
         className="app-weighing-sheet"
+        locked={saving}
         onClose={onClose}
       >
-        {earlier}
-        {choices}
-        {picker}
-        {stepper}
+        <div className="app-weighing-sheet-part" inert={saving}>
+          {earlier}
+          {choices}
+          {picker}
+          {stepper}
+        </div>
         {pad}
-        {history}
+        {history && (
+          <div className="app-weighing-sheet-part" inert={saving}>
+            {history}
+          </div>
+        )}
       </Sheet>
     )
   }
   return (
     <>
-      <section className="app-weigh-line" aria-label={cropLabel(shownCrop)}>
+      <section className="app-weigh-line" aria-label={cropLabel(shownCrop)} inert={saving}>
         {header}
         {earlier}
         {choices}

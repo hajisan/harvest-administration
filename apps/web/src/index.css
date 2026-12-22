@@ -565,7 +565,11 @@ button.hv-row {
   height: var(--icon-lg);
 }
 
-/* Toast: hv-toast-dock places it at the bottom left over the list. Here it is fixed to the screen. */
+/*
+ * Toast: hv-toast-dock places it at the bottom left over the list. Here it is fixed to the screen. On
+ * a phone it is under the top bar instead of over the bottom navigation, so it does not cover the end
+ * of the list (decided in issue 162). The text and the cross share a line, and «Fortryd» is under them.
+ */
 
 .app-toast-dock {
   position: fixed;
@@ -579,18 +583,46 @@ button.hv-row {
   pointer-events: auto;
   width: 100%;
   box-sizing: border-box;
-  padding: var(--space-3) var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+}
+
+.app-toast-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.app-toast-dock .hv-icon-btn {
+  color: var(--on-primary);
+}
+
+.app-toast-dock .hv-icon-btn:active {
+  background: var(--on-primary-overlay);
+}
+
+.app-toast-dock .hv-toast :focus-visible {
+  outline-color: var(--secondary);
+}
+
+.app-toast-dock .hv-btn {
+  grid-column: 1;
+  justify-self: start;
+  margin-bottom: var(--space-2);
 }
 
 @media (max-width: 899px) {
   .app-toast-dock {
-    left: var(--space-4);
+    top: calc(var(--topbar) + var(--space-2));
     right: var(--space-4);
+    bottom: auto;
+    left: var(--space-4);
     width: auto;
-  }
-
-  .app-shell-with-bottomnav .app-toast-dock {
-    bottom: calc(60px + var(--space-4) + env(safe-area-inset-bottom));
   }
 }
 
@@ -882,6 +914,11 @@ button.hv-row {
   gap: var(--space-4);
 }
 
+/* Said over the save button, so it is seen just before the weighing is saved. */
+.app-weighpad-end .hv-badge {
+  align-self: flex-start;
+}
+
 .app-weighpad-end {
   display: flex;
   flex-direction: column;
@@ -931,6 +968,25 @@ button.hv-row {
 
 .app-weigh-close-line {
   align-self: flex-start;
+}
+
+/* A save button while the save is on its way keeps its colour, unlike other aria-disabled buttons. */
+.hv-btn.app-btn-saving[aria-disabled='true'] {
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
+  color: var(--on-primary);
+  cursor: default;
+}
+
+.app-btn-saving-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-btn-saving-text .hv-spinner {
+  border-color: var(--on-primary-overlay);
+  border-top-color: var(--on-primary);
 }
 
 /* The sheet scrolls, so its parts keep their height instead of shrinking (the container row would
@@ -993,6 +1049,12 @@ button.hv-row {
 .app-weighing-sheet {
   max-width: none;
   padding: 14px var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  gap: 10px;
+}
+
+.app-weighing-sheet-part {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
@@ -1504,7 +1566,8 @@ button.app-order-cell-btn[aria-pressed='true'] {
   align-items: flex-start;
   gap: var(--space-1);
   min-height: var(--tap-lg);
-  padding: var(--space-2);
+  /* Less room on the right, so the lock fits beside the date on a phone of 390 px. */
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-2);
   border: 1px solid var(--divider);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1523,22 +1586,26 @@ button.app-order-cell-btn[aria-pressed='true'] {
 }
 
 .app-order-day-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
   font-weight: 700;
   font-size: 15px;
 }
 
-.app-order-day-name svg {
+/* The lock of a day that can no longer be ordered stands by the date: the card is too narrow for it
+   by the weekday. On the narrowest phones it wraps under the date rather than leaving the card. */
+.app-order-day-number {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-order-day-number svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
   color: var(--on-surface-muted);
-}
-
-.app-order-day-number {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* On a day card the number stands under the bar, as on the phone board (US-BE-02 AC3). */
@@ -2585,5 +2652,104 @@ button.hv-row.app-check-row {
   /* Room under the list, so the fixed foot never covers the last crop. */
   .app-page:has(.app-period-foot) .app-split {
     margin-bottom: 96px;
+  }
+}
+
+/*
+ * Motion («Tilstande og bevægelse» in the design system): what lies over the page moves in on
+ * --duration-enter and out on --duration-exit, only as the answer to an action. Presence.tsx keeps
+ * what has closed while it moves out. A sheet slides up from the bottom on a phone and fades in on an
+ * iPad, the toast slides from the edge it is at, and menus and popovers fade in by what opened them.
+ * With prefers-reduced-motion nothing moves (components.css), and what closes is gone at once.
+ */
+.app-presence {
+  display: contents;
+}
+
+.app-scrim {
+  animation: app-fade var(--duration-enter) ease-out;
+}
+
+.hv-menu,
+.hv-pmenu,
+.app-popover {
+  --from: 0 calc(-1 * var(--space-1));
+  animation: app-fade-and-move var(--duration-enter) ease-out;
+}
+
+.app-toast-dock .hv-toast {
+  --from: 0 var(--space-5);
+  animation: app-fade-and-move var(--duration-enter) ease-out;
+}
+
+@media (max-width: 899px) {
+  .app-toast-dock .hv-toast {
+    --from: 0 calc(-1 * var(--space-5));
+  }
+}
+
+@media (max-width: 699px) {
+  .app-scrim > * {
+    --from: 0 100%;
+    animation: app-move var(--duration-enter) ease-out;
+  }
+}
+
+/*
+ * The same way out, and it stays there until Presence removes it. These are animations of their own,
+ * because one that has ended does not start again when only its direction changes.
+ */
+[data-leaving] .app-scrim {
+  animation: app-fade-out var(--duration-exit) ease-in forwards;
+}
+
+[data-leaving] .hv-menu,
+[data-leaving] .hv-pmenu,
+[data-leaving] .app-popover,
+.app-toast-dock [data-leaving] .hv-toast {
+  animation: app-fade-and-move-out var(--duration-exit) ease-in forwards;
+}
+
+@media (max-width: 699px) {
+  [data-leaving] .app-scrim > * {
+    animation: app-move-out var(--duration-exit) ease-in forwards;
+  }
+}
+
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes app-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes app-move {
+  from {
+    translate: var(--from);
+  }
+}
+
+@keyframes app-move-out {
+  to {
+    translate: var(--from);
+  }
+}
+
+@keyframes app-fade-and-move {
+  from {
+    opacity: 0;
+    translate: var(--from);
+  }
+}
+
+@keyframes app-fade-and-move-out {
+  to {
+    opacity: 0;
+    translate: var(--from);
   }
 }

@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { useLeaving } from './leaving'
 
 interface Props {
   /** What the popover is opened from, e.g. the «Sæt pris» button or a «Mangler pris» badge. */
@@ -46,17 +47,21 @@ export function Popover({
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
 
   // Focus goes back to what opened the popover. WebKit does not focus a button on a tap, so the
-  // anchor is used rather than the element that had focus.
+  // anchor is used rather than the element that had focus. As in Sheet, it goes back when the
+  // popover starts to move out.
   const openedFrom = useRef(anchor)
+  const leaving = useLeaving()
   useEffect(() => {
+    if (leaving) return
     const opener = openedFrom.current ?? (document.activeElement as HTMLElement | null)
     return () => opener?.focus()
-  }, [])
+  }, [leaving])
 
   // A hidden element cannot take focus, so focus moves in once the popover has its place.
   const placed = isPhone || position !== null
   useEffect(() => {
-    if (placed) surface.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    if (placed)
+      surface.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true })
   }, [placed])
 
   // Below the anchor, or above it when there is no room below, and always inside the window.

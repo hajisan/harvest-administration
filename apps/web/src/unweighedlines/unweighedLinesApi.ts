@@ -38,13 +38,21 @@ export function createUnweighedLinesApi(client: Client<paths>) {
         'conflict',
       ),
 
-    /** Changes the customer, the text, the quantity and the price per piece. */
+    /**
+     * Changes the customer, the text, the quantity and the price per piece. Every value is sent, so
+     * it is safe to send again after a lost answer.
+     */
     change: (
       id: string,
       line: UnweighedLineChange,
     ): Promise<ApiResult<UnweighedLine, UnweighedLineFailure>> =>
       attempt(
-        () => client.PUT('/api/v1/unweighed-lines/{id}', { params: { path: { id } }, body: line }),
+        () =>
+          client.PUT('/api/v1/unweighed-lines/{id}', {
+            params: { path: { id } },
+            body: line,
+            signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+          }),
         'conflict',
       ),
 

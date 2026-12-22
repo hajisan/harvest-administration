@@ -191,9 +191,13 @@ export function CustomersPage({ api = defaultCustomersApi }: Props) {
   )
 }
 
-/** Line 2 of the row: whether the customer is invoiced, and archived when it is. */
+/**
+ * Line 2 of the row: whether the customer is invoiced, whether an invoiced one can get a delivery
+ * fee (US-PR-07), and archived when it is.
+ */
 function customerSub(customer: Customer): string {
-  const invoicing = customer.invoiced ? 'faktureres hver måned' : 'faktureres ikke'
+  const fee = customer.deliveryFeeApplies ? ', med leveringsgebyr' : ''
+  const invoicing = customer.invoiced ? `faktureres${fee}` : 'faktureres ikke'
   const text = customer.archived ? `Arkiveret, ${invoicing}` : invoicing
   return text.charAt(0).toUpperCase() + text.slice(1)
 }

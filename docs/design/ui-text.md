@@ -26,7 +26,9 @@ Status: skrevet 2026-12-11 ud fra designsystemets styleguide. Reglerne gælder a
 
 ### Beskeder
 
-- Bekræftelser følger mønsteret «<ting> er <gjort>»: «2.350 g pastinak til Restaurant B er gemt», «Prisen for squash er gemt: 38 kr. pr. kg fra uge 49». Flere oplysninger står efter et komma.
+- Bekræftelser følger mønsteret «<ting> er <gjort>»: «2.350 g pastinak til Restaurant B er gemt», «Prisen for squash er gemt: 38 kr. pr. kg fra uge 49». Flere oplysninger står efter et komma. Mangler det gemte noget, står det som mærke under teksten: «Mangler pris» efter en vejning uden pris.
+- Mens noget i Vejning gemmes, siger knappen «Gemmer …», og det indtastede kan ikke ændres, før der er svar.
+- Krydset på en bekræftelse hedder «Luk besked» for skærmlæsere.
 - Der vises ingen bekræftelse efter log ind. Siden, der åbner, viser, at det lykkedes.
 - Fejl uden forbindelse: «Bestillingen er ikke gemt. Der er ingen forbindelse. Det, du har skrevet, står stadig her.» Et nyt forsøg uden forbindelse siger «Stadig ingen forbindelse.».
 - Feltfejl siger, hvad der skal skrives: «Skriv prisen pr. stk.», «Den nye adgangskode skal have mindst 8 tegn.»
@@ -75,7 +77,8 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Ingen pris | En afgrøde, der ikke har en pris endnu. |
 | Pris for alle kunder | Standardprisen for en afgrøde. Den gælder for alle kunder, der ikke har en egen pris. |
 | Egen pris | En kundes egen pris for en afgrøde, fx «egen pris for Gårdbutik». Den gælder kun for kunden og går forud for prisen for alle kunder. Kundepriser er overskriften på Priser. |
-| Mangler pris | En vejning uden gyldig pris. Står til 0 kr. |
+| Med leveringsgebyr | En kunde, der faktureres og har «Kan få leveringsgebyr» slået til. Står i kundelisten: «Faktureres, med leveringsgebyr». |
+| Mangler pris | En vejning uden gyldig pris. Står til 0 kr. I Vejning vises det også, før vejningen gemmes. |
 | Tara, brutto, netto | Tara er de tomme beholdere, brutto er det, vægten viser, og netto er brutto minus tara. Det er netto, der faktureres. |
 | Linje uden vejning | Ting, der ikke vejes, fx blomster: tekst, antal, pris pr. stk. og kunde. |
 | Venter | Gemt på enheden, ikke sendt endnu. Vejninger, høstmarkeringer, linjer uden vejning og leveringsgebyrets kontakt i Vejning (US-OF-02). |

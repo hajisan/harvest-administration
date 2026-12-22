@@ -17,7 +17,10 @@ import {
 } from '../customers/customersApi'
 import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
-import type { CustomerPricesApi } from '../prices/customerPricesApi'
+import {
+  customerPricesApi as defaultCustomerPricesApi,
+  type CustomerPricesApi,
+} from '../prices/customerPricesApi'
 import { ResolvePrice } from '../prices/ResolvePrice'
 import { useIsPhone } from '../shell/useIsPhone'
 import {
@@ -54,6 +57,8 @@ import {
   type WeighingAction,
 } from '../weighing/correctionText'
 import { DeleteWeighingSheet } from '../weighing/DeleteWeighingSheet'
+import { MissingPriceBadge } from '../weighing/MissingPriceBadge'
+import { usePriceCheck } from '../weighing/usePriceCheck'
 import { WeighedRow } from '../weighing/WeighedRow'
 import { useToast } from '../ui/toastContext'
 import { NewWeighingSheet, type DirectLine } from '../weighing/NewWeighingSheet'
@@ -96,6 +101,7 @@ import { quantityAndPrice, unweighedLineFailureText } from '../unweighedlines/un
 import { newEntryKey } from '../weighing/entryKey'
 import { dayLabel, timeLabel, weekLabel } from '../weeks/dateText'
 import { isoWeekOf, parseIsoDay } from '../weeks/weeks'
+import { Presence } from '../ui/Presence'
 
 interface Props {
   /** Replaced in tests. */
@@ -105,7 +111,6 @@ interface Props {
   customersApi?: CustomersApi
   containersApi?: ContainersApi
   pricesApi?: PricesApi
-  /** Replaced in tests. */
   customerPricesApi?: CustomerPricesApi
   deliveryFeesApi?: DeliveryFeesApi
   unweighedLinesApi?: UnweighedLinesApi
@@ -161,7 +166,7 @@ export function WeighingPage({
   customersApi = defaultCustomersApi,
   containersApi = defaultContainersApi,
   pricesApi = defaultPricesApi,
-  customerPricesApi,
+  customerPricesApi = defaultCustomerPricesApi,
   deliveryFeesApi = defaultDeliveryFeesApi,
   unweighedLinesApi = defaultUnweighedLinesApi,
   today,
@@ -181,6 +186,7 @@ export function WeighingPage({
   const [pageFailure, setPageFailure] = useState<PageFailure | null>(null)
   const [filter, setFilter] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
+  const [saving, setSaving] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const [pricing, setPricing] = useState<{ weighing: Weighing; anchor: HTMLElement } | null>(null)
   const [history, setHistory] = useState<{ id: string; changes: WeighingChange[] } | null>(null)
@@ -189,6 +195,8 @@ export function WeighingPage({
   const [unweighedLoadFailed, setUnweighedLoadFailed] = useState<CommonFailure | null>(null)
   const [lineSheet, setLineSheet] = useState<LineSheet | null>(null)
   const [deletingLine, setDeletingLine] = useState<UnweighedLine | null>(null)
+
+  const { missesPrice, reload: reloadPrices } = usePriceCheck(pricesApi, customerPricesApi, day)
 
   // The day's lines without a weighing load on their own, so Vejning works without them.
   useEffect(() => {
@@ -313,9 +321,10 @@ export function WeighingPage({
 
   function confirmSaved(weighing: Weighing) {
     const crop = cropOf(weighing.cropId)
-    const missingPrice = weighing.priceStatus === 'MISSING' ? ', mangler pris' : ''
     showToast(
-      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt${missingPrice}`,
+      `${gramsLabel(weighing.netGrams)} ${crop ? cropInSentence(crop) : ''} til ${customerName(weighing.customerId)} er gemt`,
+      undefined,
+      missingPriceBadge(weighing),
     )
     // A weighing saved again after a lost answer may already be listed (US-OF-01).
     setWeighed((earlier) => [
@@ -329,6 +338,19 @@ export function WeighingPage({
       const others = (earlier ?? []).filter((each) => each.id !== line.id)
       return line.state === 'WEIGHED' ? others : [...others, line]
     })
+  }
+
+  /**
+   * Locks the page while a weighing or a correction is sent. Without it another line could be
+   * opened meanwhile: the answer would close that line, or a failure would have no line to show on.
+   */
+  async function whileSaving(send: () => Promise<SaveFailure | null>): Promise<SaveFailure | null> {
+    setSaving(true)
+    try {
+      return await send()
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function saveDirect(
@@ -408,7 +430,11 @@ export function WeighingPage({
       (earlier ?? []).map((each) => (each.id === corrected.id ? corrected : each)),
     )
     setChosen(null)
-    showToast(correctedText(cropOf(corrected.cropId), customerName(corrected.customerId)))
+    showToast(
+      correctedText(cropOf(corrected.cropId), customerName(corrected.customerId)),
+      undefined,
+      missingPriceBadge(corrected),
+    )
     // A weighing on an order line changes how much of the line is weighed.
     void reloadLines()
     return null
@@ -613,7 +639,14 @@ export function WeighingPage({
         title="Vejning"
         context={<DayContext day={dayLabel(current)} week={weekLabel(isoWeekOf(current).week)} />}
         controls={deliverySwitches || undefined}
-        actions={ready && addItems.length > 0 && <AddMenu label="Tilføj" items={addItems} />}
+        actions={
+          ready &&
+          addItems.length > 0 && (
+            <div inert={saving}>
+              <AddMenu label="Tilføj" items={addItems} />
+            </div>
+          )
+        }
       />
       <div className="app-page-body">
         {loadFailure && (
@@ -649,7 +682,7 @@ export function WeighingPage({
             (openLine || chosen?.kind === 'direct' || correcting) && !isPhone ? 'true' : 'false'
           }
         >
-          <section className="app-split-list" aria-label="Vejninger">
+          <section className="app-split-list" aria-label="Vejninger" inert={saving}>
             {filterCustomers.length > 1 && (
               <div className="app-list-top">
                 <CustomerFilter
@@ -735,9 +768,7 @@ export function WeighingPage({
                             Mangler pris
                           </button>
                         ) : (
-                          <StatusBadge tone="warn" icon={Tag}>
-                            Mangler pris
-                          </StatusBadge>
+                          <MissingPriceBadge />
                         ))}
                     </span>
                   }
@@ -772,156 +803,184 @@ export function WeighingPage({
             )}
           </section>
 
-          {openLine && lineCrop && lineCustomer ? (
-            <WeighingLine
-              // A new weighing on the line starts again from what is left of the order.
-              key={`${openLine.id}-${openLine.weighings.length}`}
-              crop={lineCrop}
-              customer={lineCustomer}
-              containers={master.containers}
-              order={openLine}
-              isPhone={isPhone}
-              onSave={(input) => saveOnLine(openLine, input)}
-              onClose={() => setChosen(null)}
-              onCloseLine={
-                openLine.state === 'PARTLY_WEIGHED'
-                  ? () => void setClosed(openLine, true)
-                  : undefined
-              }
-              onDeleteEarlier={(weighing) =>
-                setDeleting({
-                  id: weighing.id,
-                  netGrams: weighing.netGrams,
-                  cropId: openLine.cropId,
-                  customerId: openLine.customerId,
-                })
-              }
-            />
-          ) : correcting && correctingCrop && correctingCustomer ? (
-            <WeighingLine
-              key={`${correcting.id}-${correcting.grossGrams}-${correcting.cropId}-${correcting.customerId}`}
-              crop={correctingCrop}
-              customer={correctingCustomer}
-              containers={master.containers}
-              isPhone={isPhone}
-              onClose={() => setChosen(null)}
-              correcting={{
-                weighing: correcting,
-                crops: choosable.crops,
-                customers: choosable.customers,
-                history: correctingHistory,
-                onSave: (input) => saveCorrection(correcting, input),
-                onDelete: () => setDeleting(correcting),
-              }}
-            />
-          ) : chosen?.kind === 'direct' && directCrop && directCustomer ? (
-            <WeighingLine
-              key={`${directCrop.id}-${directCustomer.id}`}
-              crop={directCrop}
-              customer={directCustomer}
-              containers={master.containers}
-              isPhone={isPhone}
-              onSave={(input) => saveDirect(chosen, input)}
-              onClose={() => setChosen(null)}
-            />
-          ) : (
-            !isPhone && (
-              <p className="app-split-hint app-weigh-hint">
-                {lines.length === 0
-                  ? 'Det høstede er vejet. Tryk på Tilføj for at veje noget, der ikke er bestilt.'
-                  : 'Vælg en vare på listen for at veje den.'}
-              </p>
-            )
-          )}
+          <Presence animated={isPhone}>
+            {openLine && lineCrop && lineCustomer ? (
+              <WeighingLine
+                // A new weighing on the line starts again from what is left of the order.
+                key={`${openLine.id}-${openLine.weighings.length}`}
+                crop={lineCrop}
+                customer={lineCustomer}
+                containers={master.containers}
+                order={openLine}
+                isPhone={isPhone}
+                saving={saving}
+                missesPrice={missesPrice}
+                onSave={(input) => whileSaving(() => saveOnLine(openLine, input))}
+                onClose={() => setChosen(null)}
+                onCloseLine={
+                  openLine.state === 'PARTLY_WEIGHED'
+                    ? () => void setClosed(openLine, true)
+                    : undefined
+                }
+                onDeleteEarlier={(weighing) =>
+                  setDeleting({
+                    id: weighing.id,
+                    netGrams: weighing.netGrams,
+                    cropId: openLine.cropId,
+                    customerId: openLine.customerId,
+                  })
+                }
+              />
+            ) : correcting && correctingCrop && correctingCustomer ? (
+              <WeighingLine
+                key={`${correcting.id}-${correcting.grossGrams}-${correcting.cropId}-${correcting.customerId}`}
+                crop={correctingCrop}
+                customer={correctingCustomer}
+                containers={master.containers}
+                isPhone={isPhone}
+                saving={saving}
+                missesPrice={missesPrice}
+                onClose={() => setChosen(null)}
+                correcting={{
+                  weighing: correcting,
+                  crops: choosable.crops,
+                  customers: choosable.customers,
+                  history: correctingHistory,
+                  onSave: (input) => whileSaving(() => saveCorrection(correcting, input)),
+                  onDelete: () => setDeleting(correcting),
+                }}
+              />
+            ) : chosen?.kind === 'direct' && directCrop && directCustomer ? (
+              <WeighingLine
+                key={`${directCrop.id}-${directCustomer.id}`}
+                crop={directCrop}
+                customer={directCustomer}
+                containers={master.containers}
+                isPhone={isPhone}
+                saving={saving}
+                missesPrice={missesPrice}
+                onSave={(input) => whileSaving(() => saveDirect(chosen, input))}
+                onClose={() => setChosen(null)}
+              />
+            ) : (
+              !isPhone && (
+                <p className="app-split-hint app-weigh-hint">
+                  {lines.length === 0
+                    ? 'Det høstede er vejet. Tryk på Tilføj for at veje noget, der ikke er bestilt.'
+                    : 'Vælg en vare på listen for at veje den.'}
+                </p>
+              )
+            )}
+          </Presence>
         </div>
       )}
 
-      {choosing && master && (
-        <NewWeighingSheet
-          crops={choosable.crops}
-          customers={choosable.customers}
-          onStart={(line) => {
-            setChoosing(false)
-            setPageFailure(null)
-            setChosen({ kind: 'direct', ...line })
-          }}
-          onClose={() => setChoosing(false)}
-        />
-      )}
+      <Presence>
+        {choosing && master && (
+          <NewWeighingSheet
+            crops={choosable.crops}
+            customers={choosable.customers}
+            onStart={(line) => {
+              setChoosing(false)
+              setPageFailure(null)
+              setChosen({ kind: 'direct', ...line })
+            }}
+            onClose={() => setChoosing(false)}
+          />
+        )}
+      </Presence>
 
-      {lineSheet && (
-        <UnweighedLineSheet
-          customers={lineCustomers(invoicedCustomers, lineSheet.line, customers)}
-          line={lineSheet.line}
-          onSave={(values) => saveUnweighedLine(lineSheet, values)}
-          onDelete={
-            lineSheet.line
-              ? () => {
-                  setDeletingLine(lineSheet.line)
-                  setLineSheet(null)
-                }
-              : undefined
-          }
-          onClose={() => setLineSheet(null)}
-        />
-      )}
+      <Presence>
+        {lineSheet && (
+          <UnweighedLineSheet
+            customers={lineCustomers(invoicedCustomers, lineSheet.line, customers)}
+            line={lineSheet.line}
+            onSave={(values) => saveUnweighedLine(lineSheet, values)}
+            onDelete={
+              lineSheet.line
+                ? () => {
+                    setDeletingLine(lineSheet.line)
+                    setLineSheet(null)
+                  }
+                : undefined
+            }
+            onClose={() => setLineSheet(null)}
+          />
+        )}
+      </Presence>
 
-      {deletingLine && (
-        <DeleteUnweighedLineSheet
-          line={`${deletingLine.description} til ${customerName(deletingLine.customerId)}`}
-          onDelete={() => void deleteUnweighedLine(deletingLine)}
-          onClose={() => setDeletingLine(null)}
-        />
-      )}
+      <Presence>
+        {deletingLine && (
+          <DeleteUnweighedLineSheet
+            line={`${deletingLine.description} til ${customerName(deletingLine.customerId)}`}
+            onDelete={() => void deleteUnweighedLine(deletingLine)}
+            onClose={() => setDeletingLine(null)}
+          />
+        )}
+      </Presence>
 
-      {deleting && (
-        <DeleteWeighingSheet
-          weighing={weighingInSentence(
-            deleting.netGrams,
-            cropOf(deleting.cropId),
-            customerName(deleting.customerId),
-          )}
-          onDelete={() => void deleteWeighing(deleting)}
-          onClose={() => setDeleting(null)}
-        />
-      )}
+      <Presence>
+        {deleting && (
+          <DeleteWeighingSheet
+            weighing={weighingInSentence(
+              deleting.netGrams,
+              cropOf(deleting.cropId),
+              customerName(deleting.customerId),
+            )}
+            onDelete={() => void deleteWeighing(deleting)}
+            onClose={() => setDeleting(null)}
+          />
+        )}
+      </Presence>
 
-      {pricing && pricingCrop && (
-        <ResolvePrice
-          weighing={pricing.weighing}
-          crop={pricingCrop}
-          customerName={customerName(pricing.weighing.customerId)}
-          current={current}
-          anchor={pricing.anchor}
-          isPhone={isPhone}
-          pricesApi={pricesApi}
-          customerPricesApi={customerPricesApi}
-          weighingsApi={api}
-          onResolved={() => void reloadWeighed()}
-          onClose={() => setPricing(null)}
-        />
-      )}
+      <Presence>
+        {pricing && pricingCrop && (
+          <ResolvePrice
+            weighing={pricing.weighing}
+            crop={pricingCrop}
+            customerName={customerName(pricing.weighing.customerId)}
+            current={current}
+            anchor={pricing.anchor}
+            isPhone={isPhone}
+            pricesApi={pricesApi}
+            customerPricesApi={customerPricesApi}
+            weighingsApi={api}
+            onResolved={() => {
+              void reloadWeighed()
+              reloadPrices()
+            }}
+            onClose={() => setPricing(null)}
+          />
+        )}
+      </Presence>
 
-      {blocker.state === 'blocked' && (
-        <Dialog
-          title={notWeighedTitle(lines.length)}
-          icon={TriangleAlert}
-          safe={{ label: 'Vej færdigt', onSelect: () => blocker.reset() }}
-          other={{ label: 'Forlad Vejning', onSelect: () => blocker.proceed() }}
-        >
-          <ul className="app-dialog-list">
-            {lines.map((line) => (
-              <li key={line.id}>
-                <CustomerLetter customer={customers.get(line.customerId)} />
-                {nameOf(line.cropId)}, {customerName(line.customerId)}
-              </li>
-            ))}
-          </ul>
-          <p>De bliver på listen, til de er vejet.</p>
-        </Dialog>
-      )}
+      <Presence>
+        {blocker.state === 'blocked' && (
+          <Dialog
+            title={notWeighedTitle(lines.length)}
+            icon={TriangleAlert}
+            safe={{ label: 'Vej færdigt', onSelect: () => blocker.reset() }}
+            other={{ label: 'Forlad Vejning', onSelect: () => blocker.proceed() }}
+          >
+            <ul className="app-dialog-list">
+              {lines.map((line) => (
+                <li key={line.id}>
+                  <CustomerLetter customer={customers.get(line.customerId)} />
+                  {nameOf(line.cropId)}, {customerName(line.customerId)}
+                </li>
+              ))}
+            </ul>
+            <p>De bliver på listen, til de er vejet.</p>
+          </Dialog>
+        )}
+      </Presence>
     </main>
   )
+}
+
+/** «Mangler pris» for the toast of a saved weighing, as the server answered it (US-VE-01 AC5). */
+function missingPriceBadge(weighing: Weighing) {
+  return weighing.priceStatus === 'MISSING' ? <MissingPriceBadge /> : undefined
 }
 
 /**

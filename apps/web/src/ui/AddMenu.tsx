@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useIsPhone } from '../shell/useIsPhone'
 import { Icon, type Glyph } from './Icon'
 import { handleMenuKeys, menuItems } from './menuKeys'
+import { Presence } from './Presence'
 
 interface Item {
   label: string
@@ -57,35 +58,37 @@ export function AddMenu({ label, items }: Props) {
           </>
         )}
       </button>
-      {open && (
-        <>
-          <div className="hv-menu-scrim" aria-hidden="true" onClick={close} />
-          <ul
-            ref={menu}
-            id={menuId}
-            className="hv-menu"
-            role="menu"
-            aria-label={label}
-            onKeyDown={(event) => handleMenuKeys(event, menu.current, close)}
-          >
-            {items.map((item) => (
-              <li key={item.label} role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false)
-                    item.onSelect()
-                  }}
-                >
-                  {item.icon && <Icon icon={item.icon} />}
-                  {item.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <Presence>
+        {open && (
+          <>
+            <div className="hv-menu-scrim" aria-hidden="true" onClick={close} />
+            <ul
+              ref={menu}
+              id={menuId}
+              className="hv-menu"
+              role="menu"
+              aria-label={label}
+              onKeyDown={(event) => handleMenuKeys(event, menu.current, close)}
+            >
+              {items.map((item) => (
+                <li key={item.label} role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false)
+                      item.onSelect()
+                    }}
+                  >
+                    {item.icon && <Icon icon={item.icon} />}
+                    {item.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Presence>
     </div>
   )
 }

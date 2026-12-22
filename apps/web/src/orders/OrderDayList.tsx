@@ -61,11 +61,11 @@ export function OrderDayList({
               aria-label={`${dayLabel(candidate.date, current)}, ${toHarvestSentence(count, isBusy(count))}`}
               onClick={() => onDay(candidate.date)}
             >
-              <span className="app-order-day-name">
-                {weekdayLabel(candidate.date)}
+              <span className="app-order-day-name">{weekdayLabel(candidate.date)}</span>
+              <span className="app-order-day-number">
+                {parseIsoDay(candidate.date).day}
                 {!candidate.open && <Icon icon={Lock} />}
               </span>
-              <span className="app-order-day-number">{parseIsoDay(candidate.date).day}</span>
               <DayBusy toHarvest={count} short />
             </button>
           )

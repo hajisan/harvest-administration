@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { IconButton } from './IconButton'
+import { useLeaving } from './leaving'
 
 interface Props {
   /** A question or an action: "Ny vejning uden bestilling". */
@@ -9,6 +10,8 @@ interface Props {
   head?: ReactNode
   /** An extra class, e.g. for the weighing sheet's compact layout on a phone. */
   className?: string
+  /** While what is in the sheet is saved: it does not close, so the answer is always seen. */
+  locked?: boolean
   onClose(): void
   children: ReactNode
 }
@@ -20,20 +23,28 @@ const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabi
  * computer, a sheet from the bottom on a phone. It closes with the cross, a tap on the backdrop and
  * Esc. Focus moves into the sheet, stays there, and goes back where it came from when it closes.
  */
-export function Sheet({ title, head, className, onClose, children }: Props) {
+export function Sheet({ title, head, className, locked = false, onClose, children }: Props) {
   const titleId = useId()
   const sheet = useRef<HTMLDivElement>(null)
 
+  // The focus goes back when the sheet starts to move out, not when it is gone, so it is never taken
+  // from what opens next. It is moved without scrolling: the sheet starts below the screen.
+  const leaving = useLeaving()
   useEffect(() => {
+    if (leaving) return
     const opener = document.activeElement as HTMLElement | null
-    sheet.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    sheet.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true })
     return () => opener?.focus()
-  }, [])
+  }, [leaving])
+
+  function close() {
+    if (!locked) onClose()
+  }
 
   function keepFocusInside(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
       event.stopPropagation()
-      onClose()
+      close()
       return
     }
     if (event.key !== 'Tab' || !sheet.current) return
@@ -50,7 +61,7 @@ export function Sheet({ title, head, className, onClose, children }: Props) {
   }
 
   return (
-    <div className="hv-scrim app-scrim" onClick={onClose}>
+    <div className="hv-scrim app-scrim" onClick={close}>
       <div
         ref={sheet}
         className={`hv-sheet hv-dialog app-sheet${className ? ` ${className}` : ''}`}
@@ -68,7 +79,7 @@ export function Sheet({ title, head, className, onClose, children }: Props) {
           ) : (
             <h2 id={titleId}>{title}</h2>
           )}
-          <IconButton icon={X} aria-label="Luk" quiet onClick={onClose} />
+          <IconButton icon={X} aria-label="Luk" quiet onClick={close} />
         </div>
         {children}
       </div>

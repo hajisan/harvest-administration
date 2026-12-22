@@ -105,14 +105,10 @@ describe('customers (US-MD-02)', () => {
     const farmShop = await screen.findByRole('listitem', { name: 'Farm shop' })
     expect(within(farmShop).getByText('Faktureres ikke')).toBeInTheDocument()
     expect(
-      within(screen.getByRole('listitem', { name: 'Restaurant A' })).getByText(
-        'Faktureres hver måned',
-      ),
+      within(screen.getByRole('listitem', { name: 'Restaurant A' })).getByText('Faktureres'),
     ).toBeInTheDocument()
     expect(
-      within(screen.getByRole('listitem', { name: 'Restaurant B' })).getByText(
-        'Faktureres hver måned',
-      ),
+      within(screen.getByRole('listitem', { name: 'Restaurant B' })).getByText('Faktureres'),
     ).toBeInTheDocument()
   })
 
@@ -153,6 +149,20 @@ describe('customers (US-MD-02)', () => {
     })
     expect(await screen.findByRole('status')).toHaveTextContent('Restaurant C er gemt')
     expect(screen.getByRole('listitem', { name: 'Restaurant C' })).toBeInTheDocument()
+  })
+
+  it('#162: the list shows which customers can get a delivery fee', async () => {
+    const withFee = { ...customer('Restaurant A'), deliveryFeeApplies: true }
+    const farmShop = { ...customer('Farm shop', false), deliveryFeeApplies: true }
+    renderCustomers(fakeCustomersApi([withFee, customer('Restaurant B'), farmShop]))
+
+    const row = await screen.findByRole('listitem', { name: 'Restaurant A' })
+    expect(within(row).getByText('Faktureres, med leveringsgebyr')).toBeInTheDocument()
+    const without = screen.getByRole('listitem', { name: 'Restaurant B' })
+    expect(within(without).getByText('Faktureres')).toBeInTheDocument()
+    // The fee is only for customers that are invoiced, so nothing is said about it here.
+    const notInvoiced = screen.getByRole('listitem', { name: 'Farm shop' })
+    expect(within(notInvoiced).getByText('Faktureres ikke')).toBeInTheDocument()
   })
 
   it('US-PR-07 AC8: an admin turns on «Kan få leveringsgebyr» when creating a customer', async () => {
@@ -231,7 +241,7 @@ describe('customers (US-MD-02)', () => {
 
     await userEvent.click(screen.getByRole('switch', { name: 'Vis arkiverede (1)' }))
     const archived = screen.getByRole('listitem', { name: 'Restaurant B' })
-    expect(within(archived).getByText('Arkiveret, faktureres hver måned')).toBeInTheDocument()
+    expect(within(archived).getByText('Arkiveret, faktureres')).toBeInTheDocument()
     await chooseCustomer('Restaurant B')
     await userEvent.click(screen.getByRole('button', { name: 'Genskab Restaurant B' }))
 
