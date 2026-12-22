@@ -490,6 +490,7 @@ describe('whose weighings are sent (US-OF-02 AC4)', () => {
     at.connect(true)
     at.apis.register.mockImplementationOnce(async (input) => {
       at.trouble.push(401)
+      at.logIn(null)
       return { ok: true, value: { ...input, id: 'x' } as never }
     })
     await queue.sendNow()
@@ -528,6 +529,118 @@ describe('whose weighings are sent (US-OF-02 AC4)', () => {
     expect(at.apis.register).not.toHaveBeenCalled()
     expect(queue.state().halted).toBe('session-ended')
   })
+
+  it('US-AU-05: 401 with an old session id, but still logged in: sends once more and never says logged out', async () => {
+    const at = server()
+    const { queue, entries } = await loggedIn(at)
+    const halted: unknown[] = []
+    queue.subscribe(() => halted.push(queue.state().halted))
+    at.trouble.push(401)
+    await queue.add(weighing(100))
+    await queue.sendNow()
+
+    expect(at.apis.register).toHaveBeenCalledTimes(2)
+    expect(at.weights()).toEqual([100])
+    expect(entries()).toEqual([])
+    expect(halted).not.toContain('session-ended')
+  })
+
+  it('US-AU-05: 401 again after the one extra attempt stops the queue, and it does not go round', async () => {
+    const at = server()
+    const { queue, entries, retries } = await loggedIn(at)
+    at.trouble.push(401, 401, 401, 401)
+    await queue.add(weighing(100))
+    await quiet()
+
+    expect(at.apis.register).toHaveBeenCalledTimes(2)
+    expect(queue.state().halted).toBe('session-ended')
+    expect(retries()).toBe(false)
+    expect(entries()).toEqual([[100, 'waiting']])
+  })
+
+  it('US-AU-05: 401 and then no answer about who is logged in is no connection, and it waits', async () => {
+    const at = server()
+    const { queue, entries, retry } = await loggedIn(at)
+    const halted: unknown[] = []
+    queue.subscribe(() => halted.push(queue.state().halted))
+    at.trouble.push(401)
+    at.apis.currentUser.mockResolvedValueOnce(anna).mockResolvedValueOnce('unreachable')
+    await queue.add(weighing(100))
+    await quiet()
+
+    expect(at.apis.register).toHaveBeenCalledOnce()
+    expect(queue.state().connected).toBe(false)
+    expect(entries()).toEqual([[100, 'waiting']])
+
+    await retry()
+    expect(at.weights()).toEqual([100])
+    expect(halted).not.toContain('session-ended')
+  })
+
+  describe.each(['corrected', 'deleted'] as const)(
+    'US-AU-05: 401 on a weighing %s on the device after the server got it',
+    (how) => {
+      const refused = { ok: false as const, reason: 'session-ended' as never, status: 401 }
+
+      /** The server has the weighing, but its answer was lost. Then it is corrected or deleted. */
+      async function changeRefused(at: ReturnType<typeof server>, times: number) {
+        const opened = await loggedIn(at)
+        const halted: unknown[] = []
+        at.trouble.push('lost-answer')
+        await opened.queue.add(weighing(100))
+        await quiet()
+        opened.queue.subscribe(() => halted.push(opened.queue.state().halted))
+        const request = how === 'corrected' ? at.apis.correct : at.apis.remove
+        for (let i = 0; i < times; i++) request.mockResolvedValueOnce(refused)
+        const [entry] = opened.queue.state().entries
+        const change = () =>
+          how === 'corrected'
+            ? opened.queue.change(entry.key, { ...entry, grossGrams: 150 })
+            : opened.queue.remove(entry.key)
+        return { ...opened, halted, request, change }
+      }
+      const changed = how === 'corrected' ? [150] : []
+
+      it('still logged in: sends once more and never says logged out', async () => {
+        const at = server()
+        const { queue, halted, request, change } = await changeRefused(at, 1)
+        await change()
+        await quiet()
+
+        expect(request).toHaveBeenCalledTimes(2)
+        expect(at.weights()).toEqual(changed)
+        expect(queue.state().entries).toEqual([])
+        expect(halted).not.toContain('session-ended')
+      })
+
+      it('401 again stops the queue with the change on the device', async () => {
+        const at = server()
+        const { queue, retries, request, change } = await changeRefused(at, 4)
+        await change()
+        await quiet()
+
+        expect(request).toHaveBeenCalledTimes(2)
+        expect(queue.state().halted).toBe('session-ended')
+        expect(retries()).toBe(false)
+        expect(queue.state().entries).toHaveLength(1)
+        expect(at.weights()).toEqual([100])
+      })
+
+      it('no answer about who is logged in is no connection, and the change waits', async () => {
+        const at = server()
+        const { queue, halted, retry, change } = await changeRefused(at, 1)
+        at.apis.currentUser.mockResolvedValueOnce(anna).mockResolvedValueOnce('unreachable')
+        await change()
+        await quiet()
+
+        expect(queue.state().connected).toBe(false)
+        expect(queue.state().entries).toHaveLength(1)
+        await retry()
+        expect(at.weights()).toEqual(changed)
+        expect(halted).not.toContain('session-ended')
+      })
+    },
+  )
 
   it('403 with an expired CSRF token: asks who is logged in, gets a new token and sends once more', async () => {
     const at = server()
