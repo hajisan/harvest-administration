@@ -54,7 +54,7 @@ Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, s
 | Ugens dage over et månedsskifte | «30. nov. – 6. dec.» | `weekDatesLabel`, `dateRangeLabel` |
 | Periode over nytår | «Vinter 2026/27» | `yearsLabel` |
 | Måned i en overskrift (Overblik) | «December», «November 2025» | `monthLabel` |
-| Dag på et dokument (Høstopgørelse) | «18. dec. 2026» | `documentDateLabel` |
+| Dag på et dokument (Høstopgørelse, udskrift af Månedsopgørelse) | «18. dec. 2026» | `documentDateLabel` |
 | Periode på et dokument (Høstopgørelse) | «1. jan. – 31. dec. 2026» | `documentRangeLabel` |
 | Periode, der stadig løber (Overblik) | «December, til og med 15. dec.» | `throughLabel` |
 | Klokkeslæt (dansk tid) | «10.41» | `timeLabel` |

@@ -76,7 +76,7 @@ export function HarvestRecordPage({ api = defaultHarvestRecordApi, today }: Prop
   const withSunday = shown ? hasSundayWeighing(shown) : false
 
   return (
-    <main className="app-page app-record">
+    <main className="app-page app-print-page app-record">
       <PageHeader title="Overblik" />
       <OverviewTabs />
       <div className="app-page-body app-overview app-statement">

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
 import type { Crop, CropsApi } from '../crops/cropsApi'
@@ -400,6 +400,7 @@ function renderStatement({
   deliveryFeesApi = fakeDeliveryFees().api,
   unweighedLinesApi = fakeUnweighedLines().api,
   path = '/overblik/maanedsopgoerelse',
+  today = TODAY,
 }: {
   user?: CurrentUser
   api?: StatementsApi
@@ -407,6 +408,7 @@ function renderStatement({
   deliveryFeesApi?: DeliveryFeesApi
   unweighedLinesApi?: UnweighedLinesApi
   path?: string
+  today?: string
 } = {}) {
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -421,7 +423,7 @@ function renderStatement({
         pricesApi={fakePricesApi()}
         cropsApi={fakeCropsApi()}
         customersApi={customersApi}
-        overviewToday={TODAY}
+        overviewToday={today}
       />
     </MemoryRouter>,
   )
@@ -845,5 +847,152 @@ describe('Månedsopgørelse: lines without a weighing (US-MO-04)', () => {
 
     expect(others.api.remove).toHaveBeenCalledWith('line-1')
     await waitFor(() => expect(rowTexts(table).at(-1)).toBe('I alt | 16,3 kg |  | 2.132,48 kr.'))
+  })
+})
+
+/** What is printed: hidden on the screen, so it is not found by role without `hidden`. */
+const printout = () => screen.getByTestId('statement-printout')
+const printedTables = () => within(printout()).getAllByRole('table', { hidden: true })
+const printedRows = (table: HTMLElement) =>
+  [...table.querySelectorAll('tbody tr, tfoot tr')].map((row) =>
+    [...row.querySelectorAll('th, td')].map((cell) => cell.textContent).join(' | '),
+  )
+
+describe('Månedsopgørelse on paper (US-MO-02)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /** The API with the statement changed by `change`, e.g. to one without missing prices. */
+  function changedApi(
+    change: (statement: MonthlyStatement) => Partial<MonthlyStatement>,
+    api = fakeStatementsApi(),
+  ): StatementsApi {
+    return {
+      statement: vi.fn(async (customerId: string, month: string) => {
+        const result = await api.statement(customerId, month)
+        return result.ok
+          ? { ok: true as const, value: { ...result.value, ...change(result.value) } }
+          : result
+      }),
+    }
+  }
+
+  const priced = (statement: MonthlyStatement): Partial<MonthlyStatement> => ({
+    lines: statement.lines.filter((each) => each.priceStatus !== 'MISSING'),
+    total: { ...statement.total, missingPriceWeighings: 0, missingPriceGrams: 0 },
+  })
+
+  it('AC3: «Udskriv» opens the browser’s print dialog', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    renderStatement()
+    await chooseRestaurantB()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Udskriv' }))
+
+    expect(print).toHaveBeenCalledTimes(1)
+  })
+
+  it('AC3: «Udskriv» cannot be tapped when the statement could not be fetched', async () => {
+    renderStatement({
+      api: {
+        statement: vi.fn(async () => ({ ok: false as const, reason: 'unavailable' as const })),
+      },
+    })
+    await screen.findByText('Der er ingen forbindelse til serveren. Prøv igen.')
+
+    expect(screen.getByRole('button', { name: 'Udskriv' })).toBeDisabled()
+    expect(screen.queryByTestId('statement-printout')).not.toBeInTheDocument()
+  })
+
+  it('AC3: a final statement has the farm, customer, month and date, and nothing to tap', async () => {
+    renderStatement({ api: changedApi(priced) })
+    await chooseRestaurantB()
+
+    expect(printout()).toHaveTextContent('Restaurant B, november 2026')
+    expect(printout()).toHaveTextContent('Månedsopgørelse, priser ekskl. moms')
+    expect(printout()).toHaveTextContent('Lavet 15. dec. 2026')
+    expect(printout()).toHaveTextContent('Testgården')
+    expect(printout()).toHaveTextContent('Økologinummer 12345')
+    expect(printout()).not.toHaveTextContent(/foreløbig/i)
+    expect(printout().querySelectorAll('button, a, input, svg')).toHaveLength(0)
+  })
+
+  it('AC3: leaves out the organic certification number when the farm has none', async () => {
+    renderStatement({ api: changedApi(() => ({ organicCertNumber: undefined })) })
+    await chooseRestaurantB()
+
+    expect(printout()).toHaveTextContent('Testgården')
+    expect(printout()).not.toHaveTextContent('Økologinummer')
+  })
+
+  it('AC3: a statement with a weighing missing its price is provisional and says why', async () => {
+    renderStatement()
+    await chooseRestaurantB()
+
+    expect(printout()).toHaveTextContent('Foreløbig opgørelse')
+    expect(printout()).toHaveTextContent('1 vejning (2,4 kg) mangler pris og er ikke i beløbet.')
+    expect(printout()).not.toHaveTextContent('Måneden er ikke slut')
+  })
+
+  it('AC3: a month that is not over is provisional', async () => {
+    renderStatement({ api: changedApi(priced) })
+    await chooseRestaurantB()
+    await userEvent.click(screen.getByRole('button', { name: 'Vis næste måned' }))
+
+    await waitFor(() => expect(printout()).toHaveTextContent('Restaurant B, december 2026'))
+    expect(printout()).toHaveTextContent('Måneden er ikke slut. Tallene er fra 15. dec. 2026.')
+  })
+
+  it('AC2: has the same lines, delivery fee, lines without a weighing and total as the screen', async () => {
+    const fees = fakeDeliveryFees()
+    const others = fakeUnweighedLines([unweighedLine('flowers')])
+    renderStatement({
+      api: fakeStatementsApi(restaurantBLines, fees, others),
+      deliveryFeesApi: fees.api,
+      unweighedLinesApi: others.api,
+    })
+    const table = await chooseRestaurantB()
+
+    expect(printedTables()).toHaveLength(1)
+    // «Tilføj linje» and the badge are the screen's own. The words and figures are the same.
+    const onScreen = rowTexts(table)
+      .filter((row) => row !== 'Tilføj linje')
+      .map((row) =>
+        row.replace('Mangler pris', ', mangler pris').replace('I alt', 'I alt ekskl. moms'),
+      )
+    expect(printedRows(printedTables()[0])).toEqual(onScreen)
+    expect(onScreen).toContain('Levering ons. 4. nov. | – | – | 75,00 kr.')
+    expect(onScreen.some((row) => row.startsWith('Spand med blomster'))).toBe(true)
+  })
+
+  it('AC3: 70 lines are split into pages with a head each, every line once, and the total last', async () => {
+    const many = Array.from({ length: 70 }, (_, index) =>
+      statementLine('kale', index + 1, 1_000, 10),
+    )
+    renderStatement({ api: fakeStatementsApi(many) })
+    await chooseRestaurantB()
+
+    const tables = printedTables()
+    expect(tables.length).toBeGreaterThan(1)
+    for (const table of tables) {
+      expect(table.querySelector('thead')).toHaveTextContent('AfgrødeVægtPris pr. kgBeløb')
+    }
+    const rows = tables.flatMap(printedRows)
+    expect(rows).toHaveLength(71)
+    expect(new Set(rows).size).toBe(71)
+    expect(rows.findIndex((row) => row.startsWith('I alt'))).toBe(70)
+    expect(printout()).toHaveTextContent(
+      `Restaurant B, november 2026, foreløbigSide ${tables.length}`,
+    )
+    // A page that runs over would make the number of pages wrong, so it is not there.
+    expect(printout()).not.toHaveTextContent(/Side \d+ af/)
+  })
+
+  it('AC3: a month without weighings says so', async () => {
+    renderStatement({ api: fakeStatementsApi([]) })
+    await userEvent.click(await screen.findByRole('radio', { name: /Restaurant B/ }))
+
+    await waitFor(() => expect(printout()).toHaveTextContent('Restaurant B, november 2026'))
+    expect(printout()).toHaveTextContent('Ingen vejninger i måneden.')
+    expect(within(printout()).queryByRole('table', { hidden: true })).not.toBeInTheDocument()
   })
 })

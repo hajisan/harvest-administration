@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Plus, Tag } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Printer, Tag } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { CommonFailure } from '../api/attempt'
 import { useAuth } from '../auth/AuthContext'
@@ -33,6 +33,7 @@ import { todayIso } from '../prices/priceText'
 import { pricesApi as defaultPricesApi, type PricesApi } from '../prices/pricesApi'
 import type { CustomerPricesApi } from '../prices/customerPricesApi'
 import { statementRows } from '../statements/statementRows'
+import { StatementPrintout } from '../statements/StatementPrintout'
 import {
   statementsApi as defaultStatementsApi,
   type MonthlyStatement,
@@ -121,6 +122,9 @@ type LineSheet =
  * Lines without a weighing are under «Andet» (US-MO-04), each saying whether it was registered in
  * Vejning or added here. «Tilføj linje» adds a forgotten one with a date in the month, and a line
  * opens to be changed or removed. The API adds them to the total, never the page.
+ *
+ * «Udskriv» prints the statement on A4, where it can also be saved as PDF (US-MO-02 AC3). It waits
+ * until everything on the statement is there, and what is printed is StatementPrintout.
  */
 export function MonthlyStatementPage({
   api = defaultStatementsApi,
@@ -156,7 +160,8 @@ export function MonthlyStatementPage({
     categories: Category[]
   } | null>(null)
   const [masterFailure, setMasterFailure] = useState<Failure | null>(null)
-  const [statement, setStatement] = useState<MonthlyStatement | null>(null)
+  // With the day it was fetched, which the printed statement is dated with.
+  const [fetched, setFetched] = useState<{ statement: MonthlyStatement; on: string } | null>(null)
   const [statementFailure, setStatementFailure] = useState<Exclude<
     StatementFailure,
     'session-ended'
@@ -241,7 +246,7 @@ export function MonthlyStatementPage({
     void api.statement(chosenCustomerId, monthKey).then((result) => {
       if (cancelled) return
       if (result.ok) {
-        setStatement(result.value)
+        setFetched({ statement: result.value, on: today ?? todayIso() })
         setStatementFailure(null)
       } else if (result.reason === 'session-ended') sessionEnded('session-ended')
       else setStatementFailure(result.reason)
@@ -249,9 +254,10 @@ export function MonthlyStatementPage({
     return () => {
       cancelled = true
     }
-  }, [api, sessionEnded, chosenCustomerId, monthKey, reloads])
+  }, [api, sessionEnded, chosenCustomerId, monthKey, reloads, today])
 
   // The statement on screen belongs to the customer and month that are chosen. Older ones are not shown.
+  const statement = fetched?.statement
   const shown =
     statement && statement.customerId === chosenCustomerId && statement.month === monthKey
       ? statement
@@ -355,9 +361,11 @@ export function MonthlyStatementPage({
     : statementFailure
       ? statementFailureText[statementFailure]
       : null
+  // Not while something failed: the statement on the screen may then be older than the last change.
+  const printable = !failure && fetched && shown && rows ? { ...fetched, rows } : null
 
   return (
-    <main className="app-page">
+    <main className={printable ? 'app-page app-print-page' : 'app-page'}>
       <PageHeader title="Overblik" />
       <OverviewTabs />
       <div className="app-page-body app-overview app-statement">
@@ -593,8 +601,28 @@ export function MonthlyStatementPage({
               onSessionEnded={() => sessionEnded('session-ended')}
             />
           )}
+          <Button
+            variant="primary"
+            icon={Printer}
+            block
+            disabled={!printable}
+            onClick={() => window.print()}
+          >
+            Udskriv
+          </Button>
+          <p className="app-statement-side-hint">
+            Vælg «Gem som PDF» i udskriften for at gemme månedsopgørelsen.
+          </p>
         </aside>
       </div>
+      {printable && (
+        <StatementPrintout
+          statement={printable.statement}
+          rows={printable.rows}
+          title={statementTitle(printable.statement.customerName, month)}
+          fetchedOn={printable.on}
+        />
+      )}
 
       <Presence>
         {lineSheet && shown && (
