@@ -12,7 +12,7 @@ Requirement IDs (e.g. `F-VE-01`, `BR-05`) refer to the functional requirements k
 | Should | Feature freeze or v1.0.0 | 2026-12-28 or 2027-01-08 |
 | Could | v1.0.0 | 2027-01-08 |
 
-Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-HL-05, US-HL-06 and US-VE-05 are planned for v1.0.0. The milestone on the issue is the one that counts.
+Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-HL-05, US-HL-06, US-VE-05 and US-OF-05 are planned for v1.0.0. The milestone on the issue is the one that counts.
 
 ## Definition of done
 
@@ -80,10 +80,11 @@ Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-H
 | US-OF-02 | [#55](https://github.com/hajisan/harvest-administration/issues/55) | Queue weighings and harvest marks offline | Offline | Should | NFR Reliability |
 | US-OF-03 | [#94](https://github.com/hajisan/harvest-administration/issues/94) | Edit the harvest plan offline on a phone | Offline | Could | NFR Reliability |
 | US-OF-04 | [#164](https://github.com/hajisan/harvest-administration/issues/164) | Refresh the page's data from the app | Offline | Should | NFR Reliability |
+| US-OF-05 | [#171](https://github.com/hajisan/harvest-administration/issues/171) | Queue harvest marks, unweighed lines and the delivery fee offline | Offline | Should | NFR Reliability |
 | US-FB-01 | [#143](https://github.com/hajisan/harvest-administration/issues/143) | Report a bug or a wish from the app | Feedback | Should | NFR Supportability |
 | US-ON-01 | [#146](https://github.com/hajisan/harvest-administration/issues/146) | Know what to do first on an empty page | Onboarding | Could | NFR Usability |
 
-Total: 28 Must, 21 Should, 6 Could.
+Total: 28 Must, 22 Should, 6 Could.
 
 ## Stories
 
@@ -425,7 +426,7 @@ so that **deliveries are invoiced correctly without having to remember them at t
 3. *Given* I am `ADMIN` and open the monthly statement for a customer with "Kan få leveringsgebyr" turned on, *then* I see under the customer each day of the month with at least one weighing for the customer (a delivery), each with a checkbox for the delivery fee, ticked when the fee was set in Vejning. *When* I tick a day, *then* the fee appears on that customer's monthly statement, so a forgotten day can be fixed afterwards.
 4. *Given* a day with the delivery fee set, *when* I untick it on the statement or turn the switch off in Vejning, *then* the fee disappears from the statement.
 5. The fee is per delivery.
-6. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount through the API, *then* the request is rejected (403). *Given* I am `KITCHEN`, *when* I try to set or remove the fee for a day, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *when* I try to set or remove the fee for a day other than today or yesterday, *then* the request is rejected (403). `ADMIN` can set or remove the fee for any day. The day of a change made in Vejning is the day it was made on the device, also when it is sent later from the offline queue (US-OF-02). *Given* a customer in another organisation, *when* I set or remove the fee for one of its days, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
+6. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I try to change the delivery fee amount through the API, *then* the request is rejected (403). *Given* I am `KITCHEN`, *when* I try to set or remove the fee for a day, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *when* I try to set or remove the fee for a day other than today or yesterday, *then* the request is rejected (403). `ADMIN` can set or remove the fee for any day. The day of a change made in Vejning is the day it was made on the device, also when it is sent later from the offline queue (US-OF-05). *Given* a customer in another organisation, *when* I set or remove the fee for one of its days, *then* the request answers 404, and the other organisation's fee amount is never returned (US-AU-04).
 7. *Given* a day with the delivery fee ticked, *when* every weighing for the customer on that day is deleted, *then* the fee no longer counts on the statement.
 8. *Given* I am `ADMIN`, *when* I create or edit a customer, *then* I can turn on "Kan få leveringsgebyr". *Given* it is off, *then* Vejning shows no switch for the customer, the monthly statement shows no delivery days and no delivery fee for the customer, and the API rejects setting the fee for it. The amount stays in the organisation settings.
 
@@ -674,7 +675,7 @@ so that **everything the customer is invoiced for is on the monthly statement wi
 5. *Given* a line without weighing, *when* I change or remove it, *then* the statement shows the change, and a removed line no longer counts in the total.
 6. A line without weighing counts in kr. only, not in kg.
 7. *Given* a missing text, a quantity below 1 or a negative price per piece, *when* I save, *then* the line is rejected with a clear message.
-8. *Given* I am `KITCHEN`, *when* I try to add, change or remove a line without weighing through the API, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *then* I can add lines dated today or yesterday and change or remove lines from Vejning dated today or yesterday, and other requests are rejected (403). `ADMIN` can add, change and remove any line. The date of a line from Vejning is the day it was registered on the device, also when it is sent later from the offline queue (US-OF-02). *Given* a customer or a line in another organisation, *when* I add a line for it or change or remove it by id, *then* the request answers 404, and lines from another organisation are never returned (US-AU-04).
+8. *Given* I am `KITCHEN`, *when* I try to add, change or remove a line without weighing through the API, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *then* I can add lines dated today or yesterday and change or remove lines from Vejning dated today or yesterday, and other requests are rejected (403). `ADMIN` can add, change and remove any line. The date of a line from Vejning is the day it was registered on the device, also when it is sent later from the offline queue (US-OF-05). *Given* a customer or a line in another organisation, *when* I add a line for it or change or remove it by id, *then* the request answers 404, and lines from another organisation are never returned (US-AU-04).
 
 ### US-IM-01 Import the 2026 spreadsheet data
 
@@ -894,13 +895,13 @@ so that **I do not have to wait for the network**.
 2. *Given* the connection returns, *then* waiting weighings are sent automatically, and each is saved once.
 3. *Given* a waiting weighing is rejected by the server, *then* I see why and can correct it.
 4. *Given* my session expires while weighings are waiting, *when* I log in again, *then* they are still sent.
-5. *Given* no connection, *when* I mark an item in today's harvest as harvested or undo the mark, *then* it works, and the mark is shown as "waiting".
-6. *Given* the connection returns, *then* waiting marks are sent automatically, and each is applied once.
-7. *Given* no connection, *when* I add a line without weighing or turn the delivery fee switch on or off in Vejning, *then* it works, the entry is shown as "waiting", and it keeps the date it was registered on the device.
-8. *Given* the connection returns, *then* waiting lines and switch changes are sent automatically like weighings and harvest marks, each is applied once with the date it was registered on the device, also when it is sent the next day, and AC3 and AC4 apply to them as well.
+5. Moved to US-OF-05 AC1.
+6. Moved to US-OF-05 AC2.
+7. Moved to US-OF-05 AC3.
+8. Moved to US-OF-05 AC4.
 9. *Given* no connection, *when* I weigh several lines one after another, *then* each is shown as "Venter".
 10. *Given* no connection, *then* the app shows that the device is offline and how many registrations are waiting (`SyncStatus` in the design system).
-11. *Given* a registration has waited past two midnights, *when* it is sent within 14 days, *then* it is not rejected because of its date. *Given* it is older than 14 days, *then* it stays on the device under «Skal rettes» with the reason (decided 2026-12-22).
+11. *Given* a weighing has waited past two midnights, *when* it is sent within 14 days, *then* it is not rejected because of its date. *Given* it is older than 14 days, *then* it stays on the device under «Skal rettes» with the reason (decided 2026-12-22). For the other registrations, see US-OF-05 AC5.
 12. *Given* another gardener has already weighed the order line in full, *when* my waiting weighing on the line is sent, *then* it is not saved, so the harvest does not count twice. I see it under "Skal rettes" with "Linjen er allerede vejet færdig." and what is weighed that day, and I can delete it or save it as a weighing without an order.
 
 ### US-OF-03 Edit the harvest plan offline on a phone
@@ -932,6 +933,22 @@ so that **I see what others have changed without reloading the browser, also whe
 1. *Given* another user changed something, *when* I tap refresh, *then* the page shows it.
 2. *Given* I have typed something that is not saved, *when* I refresh, *then* it is not lost.
 3. *Given* no connection, *when* I refresh, *then* I see that nothing was fetched, and the page keeps what it shows.
+
+### US-OF-05 Queue harvest marks, unweighed lines and the delivery fee offline
+
+**Area:** Offline · **Priority:** Should · **Requirements:** NFR Reliability · **Depends on:** US-OF-02, US-DH-01, US-PR-07, US-MO-04
+
+As a **gardener** in the barn and the field,
+I want to **mark today's harvest, add lines without a weighing and set the delivery fee without a connection**,
+so that **I do not have to wait for the network**.
+
+**Acceptance criteria**
+
+1. *Given* no connection, *when* I mark an item in today's harvest as harvested or undo the mark, *then* it works, and the mark is shown as "waiting".
+2. *Given* the connection returns, *then* waiting marks are sent automatically, and each is applied once.
+3. *Given* no connection, *when* I add a line without weighing or turn the delivery fee switch on or off in Vejning, *then* it works, the entry is shown as "waiting", and it keeps the date it was registered on the device.
+4. *Given* the connection returns, *then* waiting lines and switch changes are sent automatically like weighings and harvest marks, each is applied once with the date it was registered on the device, also when it is sent the next day, and AC3 and AC4 of US-OF-02 apply to them as well.
+5. *Given* a harvest mark, a line without a weighing or a switch change has waited past two midnights, *when* it is sent within 14 days, *then* it is not rejected because of its date. *Given* it is older than 14 days, *then* it stays on the device under «Skal rettes» with the reason.
 
 ### US-FB-01 Report a bug or a wish from the app
 
