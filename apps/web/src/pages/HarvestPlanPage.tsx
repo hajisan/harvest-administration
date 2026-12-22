@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Lock, Plus, Sprout, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock, Plus, Sprout, Trash2, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import {
@@ -6,11 +6,16 @@ import {
   type ContainersApi,
 } from '../containers/containersApi'
 import { cropsApi as defaultCropsApi, type Crop, type CropsApi } from '../crops/cropsApi'
-import { cropInSentence, cropLabel } from '../crops/cropText'
+import { byCropLabel, cropInSentence, cropLabel } from '../crops/cropText'
+import { useCropSelection } from '../crops/useCropSelection'
 import { AddCrops, type MasterData } from '../harvestplans/AddCrops'
 import { cropCount } from '../harvestplans/addCropsText'
+import { CategoryFilter } from '../harvestplans/CategoryFilter'
+import { ChangeCrops, type CropsChanged } from '../harvestplans/ChangeCrops'
+import { changedText, notChangedText, notChangedTitle } from '../harvestplans/changeCropsText'
 import {
   addFailureText,
+  changeSeveralFailureText,
   createFailureText,
   loadFailureText,
   removeFailureText,
@@ -19,6 +24,7 @@ import {
 import {
   harvestPlansApi as defaultHarvestPlansApi,
   type AddFailure,
+  type ChangeItemsFailure,
   type HarvestPlan,
   type HarvestPlanItem,
   type HarvestPlanItemInput,
@@ -28,7 +34,9 @@ import {
   type RemoveFailure,
 } from '../harvestplans/harvestPlansApi'
 import { ItemEditor, type SaveTiming } from '../harvestplans/ItemEditor'
+import { ListStatus } from '../harvestplans/ListStatus'
 import { harvestsNothing, quantityLabel, statusLook } from '../harvestplans/planText'
+import { ALL_CATEGORIES } from '../harvestplans/plannedCategories'
 import { OrganicCertNumber } from '../organisation/OrganicCertNumber'
 import {
   organisationApi as defaultOrganisationApi,
@@ -36,6 +44,7 @@ import {
 } from '../organisation/organisationApi'
 import { Banner, FailureBanner } from '../ui/Banner'
 import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
@@ -44,7 +53,7 @@ import { ListDetail } from '../ui/ListDetail'
 import { ListGroup, ListRow } from '../ui/ListRow'
 import { Loading } from '../ui/Loading'
 import { PageHeader, WeekContext } from '../ui/PageHeader'
-import { SelectButton } from '../ui/SelectButton'
+import { Presence } from '../ui/Presence'
 import { StatusBadge } from '../ui/StatusBadge'
 import { useIsPhone } from '../shell/useIsPhone'
 import { useToast } from '../ui/toastContext'
@@ -66,8 +75,11 @@ interface ShownWeek {
   week: number
 }
 
-/** What the page shows beside the plan: nothing, a crop on the plan, or the view to add crops. */
-type Chosen = { kind: 'none' } | { kind: 'item'; id: string } | { kind: 'add' }
+/**
+ * What the page shows beside the plan: nothing, a crop on the plan, or the view to add crops or to
+ * change several of them.
+ */
+type Chosen = { kind: 'none' } | { kind: 'item'; id: string } | { kind: 'add' } | { kind: 'change' }
 
 const NOTHING: Chosen = { kind: 'none' }
 
@@ -77,9 +89,6 @@ interface ChangeFailure {
   offline: boolean
 }
 
-/** The category filter's value for all categories. */
-const ALL_CATEGORIES = ''
-
 /** A stepper tap is sent after this pause, so tapping 1 → 5 is one request (US-HL-02). */
 const STEPPER_PAUSE_MS = 500
 
@@ -87,8 +96,8 @@ const STEPPER_PAUSE_MS = 500
  * The week's harvest plan (US-HL-01, US-HL-02). It opens on the current week, and the arrows go to
  * the weeks before and after. A week without a plan offers to create it as a copy of the week
  * before. In an open week the gardener sets each crop's status, quantity and note, which are saved
- * at once, adds one or several crops together (US-HL-07), and removes crops. A closed week is
- * read-only. The list can be narrowed to one category, so the gardener walks one section of the
+ * at once, adds one or several crops together (US-HL-07), sets a status or a quantity on several at
+ * once (US-HL-04), and removes crops. A closed week is read-only. The list can be narrowed to one category, so the gardener walks one section of the
  * field at a time (US-HL-03).
  */
 export function HarvestPlanPage({
@@ -112,6 +121,14 @@ export function HarvestPlanPage({
   const [changeFailure, setChangeFailure] = useState<ChangeFailure | null>(null)
   const [creating, setCreating] = useState(false)
   const [chosen, setChosen] = useState<Chosen>(NOTHING)
+  const selection = useCropSelection()
+  // The crops that were left as they were when several were changed (US-HL-04 AC2).
+  const [notChanged, setNotChanged] = useState<string | null>(null)
+  // The week to go to, while the gardener is asked about the crops that are chosen in this one.
+  const [leavingFor, setLeavingFor] = useState<ShownWeek | null>(null)
+  const changingSeveral = useRef(false)
+  // The latest change to one crop, which may still be on its way when several are changed.
+  const singleSave = useRef<Promise<void>>(Promise.resolve())
   // Kept across weeks, so the gardener can walk the same section of the field the week after.
   const [categoryId, setCategoryId] = useState(ALL_CATEGORIES)
 
@@ -192,13 +209,26 @@ export function HarvestPlanPage({
     }
   }, [api, shown, failed])
 
-  function showWeek(weeks: number) {
-    setShown(shiftWeek(shown.weekYear, shown.week, weeks))
+  function clearMessages() {
+    setChangeFailure(null)
+    setNotChanged(null)
+  }
+
+  function showWeek(week: ShownWeek) {
+    setShown(week)
     setOverview(null)
     setLastWeek(null)
     setChosen(NOTHING)
+    setLeavingFor(null)
     setCreateFailure(null)
-    setChangeFailure(null)
+    clearMessages()
+  }
+
+  /** Crops chosen in this week are asked about first. What is already being saved is not lost. */
+  function goToWeek(week: ShownWeek) {
+    if (chosen.kind === 'change' && selection.chosen.size > 0 && !changingSeveral.current) {
+      setLeavingFor(week)
+    } else showWeek(week)
   }
 
   async function createPlan(copied: boolean) {
@@ -276,6 +306,35 @@ export function HarvestPlanPage({
     if (archived.length > 0) setMaster((data) => data && withArchived(data, archived))
   }
 
+  /** Several crops were changed together. Those left as they were stay named until the next action. */
+  function cropsChanged({ change, changed, notChangedCropIds }: CropsChanged) {
+    if (!master) return
+    const cropsOf = (ids: readonly string[]) =>
+      ids.flatMap((id) => master.crops.get(id) ?? []).sort(byCropLabel)
+    const changedCrops = cropsOf(changed.map((item) => item.cropId))
+    showToast(changedText(changedCrops, change, master.containers))
+    if (!isShown(shown)) return
+    const now = new Map(changed.map((item) => [item.id, item]))
+    updateItems((items) => items.map((item) => now.get(item.id) ?? item))
+    const container = 'status' in change ? undefined : master.containers.get(change.containerId)
+    if (container && notChangedCropIds.length > 0) {
+      setNotChanged(notChangedText(cropsOf(notChangedCropIds), container))
+      showTop()
+    }
+    setChosen(NOTHING)
+  }
+
+  /** As `addFailed`: the view stays open with what is chosen, unless the week has closed. */
+  function changingFailed({ reason, removedCropIds }: ChangeItemsFailure) {
+    if (!isShown(shown) && reason !== 'session-ended') return
+    if (reason === 'session-ended') sessionEnded('session-ended')
+    else if (reason === 'conflict' && removedCropIds.length === 0) {
+      setChosen(NOTHING)
+      changeFailed(reason, changeSeveralFailureText)
+      showTop()
+    } else if (reason === 'conflict' || reason === 'not-found') void loadWeek(shown)
+  }
+
   const previous = shiftWeek(shown.weekYear, shown.week, -1)
   const next = shiftWeek(shown.weekYear, shown.week, 1)
   const dates = weekDatesLabel(shown.weekYear, shown.week, current)
@@ -284,8 +343,14 @@ export function HarvestPlanPage({
   const canEdit = Boolean(week?.plan && !week.closed && master)
 
   function startAdding() {
-    setChangeFailure(null)
+    clearMessages()
     setChosen({ kind: 'add' })
+  }
+
+  function startChanging() {
+    clearMessages()
+    selection.clear()
+    setChosen({ kind: 'change' })
   }
 
   return (
@@ -301,7 +366,7 @@ export function HarvestPlanPage({
                 quiet
                 icon={ChevronLeft}
                 aria-label={`Vis uge ${previous.week}`}
-                onClick={() => showWeek(-1)}
+                onClick={() => goToWeek(previous)}
               />
               <span className="hv-period-label" aria-live="polite">
                 {weekLabel(shown.week)} <span>{dates}</span>
@@ -310,7 +375,7 @@ export function HarvestPlanPage({
                 quiet
                 icon={ChevronRight}
                 aria-label={`Vis uge ${next.week}`}
-                onClick={() => showWeek(1)}
+                onClick={() => goToWeek(next)}
               />
             </span>
           )
@@ -318,6 +383,7 @@ export function HarvestPlanPage({
         actions={
           canEdit &&
           chosen.kind !== 'add' &&
+          chosen.kind !== 'change' &&
           (isPhone ? (
             <IconButton quiet icon={Plus} aria-label="Tilføj afgrøder" onClick={startAdding} />
           ) : (
@@ -333,12 +399,12 @@ export function HarvestPlanPage({
               <Button
                 icon={ChevronLeft}
                 aria-label={`Vis uge ${previous.week}`}
-                onClick={() => showWeek(-1)}
+                onClick={() => goToWeek(previous)}
               >
                 {weekLabel(previous.week)}
               </Button>
               <span className="hv-pagehead-row-end">
-                <Button aria-label={`Vis uge ${next.week}`} onClick={() => showWeek(1)}>
+                <Button aria-label={`Vis uge ${next.week}`} onClick={() => goToWeek(next)}>
                   {weekLabel(next.week)}
                   <Icon icon={ChevronRight} />
                 </Button>
@@ -363,6 +429,11 @@ export function HarvestPlanPage({
         {changeFailure && (
           <FailureBanner offline={changeFailure.offline}>{changeFailure.text}</FailureBanner>
         )}
+        {notChanged && (
+          <Banner tone="warn" icon={TriangleAlert}>
+            {notChanged}
+          </Banner>
+        )}
         {(!week || !master) && !loadFailure && <Loading text="Henter høstlisten …" />}
       </div>
 
@@ -375,7 +446,28 @@ export function HarvestPlanPage({
           onCreate={() => createPlan(week.previousWeekHasPlan)}
         />
       )}
-      {week?.plan && master && (
+      {week?.plan && master && chosen.kind === 'change' && !week.plan.closed && (
+        <ChangeCrops
+          plan={week.plan}
+          master={master}
+          api={api}
+          selection={selection}
+          categoryId={categoryId}
+          onCategory={setCategoryId}
+          beforeSave={() => singleSave.current}
+          onSaving={(saving) => {
+            changingSeveral.current = saving
+          }}
+          onChanged={cropsChanged}
+          onFailed={changingFailed}
+          onUnlinked={(cropIds, containerId) =>
+            setMaster((data) => data && withoutContainer(data, cropIds, containerId))
+          }
+          onSessionEnded={() => sessionEnded('session-ended')}
+          onCancel={() => setChosen(NOTHING)}
+        />
+      )}
+      {week?.plan && master && (chosen.kind !== 'change' || week.plan.closed) && (
         <PlanList
           plan={week.plan}
           master={master}
@@ -385,10 +477,14 @@ export function HarvestPlanPage({
           categoryId={categoryId}
           onCategory={setCategoryId}
           onChoose={(choice) => {
-            setChangeFailure(null)
+            clearMessages()
             setChosen(choice)
           }}
           onAdd={startAdding}
+          onChangeSeveral={startChanging}
+          onSending={(saving) => {
+            singleSave.current = saving
+          }}
           api={api}
           onSaved={(saved) => {
             setChangeFailure(null)
@@ -405,6 +501,18 @@ export function HarvestPlanPage({
           onRemoveFailed={(reason) => changeFailed(reason, removeFailureText)}
         />
       )}
+      <Presence>
+        {leavingFor && (
+          <Dialog
+            title={notChangedTitle(selection.chosen.size)}
+            icon={TriangleAlert}
+            safe={{ label: `Bliv i uge ${shown.week}`, onSelect: () => setLeavingFor(null) }}
+            other={{ label: `Gå til uge ${leavingFor.week}`, onSelect: () => showWeek(leavingFor) }}
+          >
+            <p>Går du til en anden uge, skal afgrøderne vælges igen.</p>
+          </Dialog>
+        )}
+      </Presence>
     </main>
   )
 }
@@ -415,6 +523,27 @@ function withArchived(master: MasterData, cropIds: readonly string[]): MasterDat
   for (const id of cropIds) {
     const crop = crops.get(id)
     if (crop) crops.set(id, { ...crop, archived: true })
+  }
+  return { ...master, crops }
+}
+
+/** The page's messages are over the list, which is often scrolled far down when several are chosen. */
+function showTop() {
+  window.scrollTo(0, 0)
+}
+
+/** Crops that turned out not to have the container any more (US-HL-04 AC2). */
+function withoutContainer(
+  master: MasterData,
+  cropIds: readonly string[],
+  containerId: string,
+): MasterData {
+  const crops = new Map(master.crops)
+  for (const id of cropIds) {
+    const crop = crops.get(id)
+    if (crop) {
+      crops.set(id, { ...crop, containerIds: crop.containerIds.filter((c) => c !== containerId) })
+    }
   }
   return { ...master, crops }
 }
@@ -473,6 +602,10 @@ interface PlanListProps {
   onCategory(categoryId: string): void
   onChoose(chosen: Chosen): void
   onAdd(): void
+  /** Starts choosing several crops to change (US-HL-04). */
+  onChangeSeveral(): void
+  /** Called with every change to one crop, resolved when it is answered. */
+  onSending(saving: Promise<void>): void
   api: HarvestPlansApi
   onSaved(item: HarvestPlanItem): void
   onAdded(items: HarvestPlanItem[]): void
@@ -496,6 +629,7 @@ function PlanList({
   onCategory,
   onChoose,
   onAdd,
+  onChangeSeveral,
   ...actions
 }: PlanListProps) {
   const groups = useMemo(() => {
@@ -583,6 +717,7 @@ function PlanList({
         previousWeek={previousWeek}
         lastWeek={lastWeekItem(selected.cropId)}
         api={actions.api}
+        onSending={actions.onSending}
         onSaved={actions.onSaved}
         onRemoved={actions.onRemoved}
         onSaveFailed={actions.onSaveFailed}
@@ -595,22 +730,19 @@ function PlanList({
     <ListDetail
       listLabel="Afgrøder"
       listTop={
-        groups.length > 1 && (
-          <div className="app-list-top">
-            <SelectButton
-              label="Kategori"
-              labelHidden
-              value={filter}
-              options={[
-                { value: ALL_CATEGORIES, label: 'Alle kategorier', short: 'Alle' },
-                ...groups.map(({ category, items }) => ({
-                  value: category.id,
-                  label: `${category.name} (${items.length})`,
-                  short: category.name,
-                })),
-              ]}
-              onChange={chooseCategory}
-            />
+        (groups.length > 1 || !plan.closed) && (
+          <div className="app-list-top app-list-top-row">
+            {groups.length > 1 && (
+              <CategoryFilter
+                categories={groups.map(({ category, items }) => ({
+                  category,
+                  count: items.length,
+                }))}
+                value={filter}
+                onChange={chooseCategory}
+              />
+            )}
+            {!plan.closed && <Button onClick={onChangeSeveral}>Vælg flere</Button>}
           </div>
         )
       }
@@ -650,17 +782,6 @@ function PlanList({
   )
 }
 
-/** Line 2 of a row: "I sæson" as grey text, and only what deviates as a badge (ListRow). */
-function ListStatus({ item }: { item: HarvestPlanItem }) {
-  const look = statusLook[item.status]
-  if (item.status === 'IN_SEASON') return <span className="hv-row-sub">{look.label}</span>
-  return (
-    <StatusBadge tone={look.tone} icon={look.icon}>
-      {look.label}
-    </StatusBadge>
-  )
-}
-
 /** The item as the API takes it back: the fields the gardener sets. */
 function inputOf(item: HarvestPlanItem): HarvestPlanItemInput {
   return {
@@ -691,6 +812,7 @@ interface EditableItemProps {
   previousWeek: number
   lastWeek: HarvestPlanItem | null | undefined
   api: HarvestPlansApi
+  onSending(saving: Promise<void>): void
   onSaved(item: HarvestPlanItem): void
   onRemoved(item: HarvestPlanItem, crop: Crop): void
   onSaveFailed(reason: HarvestPlansFailure): void
@@ -739,6 +861,7 @@ function EditableItem(props: EditableItemProps) {
         setValue(saved.current)
         onSaveFailed(result.reason)
       })
+      latest.current.onSending(queue.current)
     },
     [plan.id, item.id],
   )

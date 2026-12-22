@@ -31,6 +31,20 @@ interface HarvestPlanItemRepository extends JpaRepository<HarvestPlanItem, UUID>
             """)
     Optional<HarvestPlanItem> findInPlanForUpdate(UUID organisationId, UUID planId, UUID id);
 
+    /**
+     * The plan's items for the crops, locked like {@link #findInPlanForUpdate}. They are locked in the
+     * order of their ids, so two gardeners changing the same crops at once wait for each other
+     * instead of locking each other out.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from HarvestPlanItem i
+            where i.organisationId = :organisationId and i.harvestPlanId = :planId and i.cropId in :cropIds
+              and i.deletedAt is null
+            order by i.id
+            """)
+    List<HarvestPlanItem> findCropsInPlanForUpdate(UUID organisationId, UUID planId, Collection<UUID> cropIds);
+
     /** The item in the organisation, whatever plan it is on, locked like {@link #findInPlanForUpdate}. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

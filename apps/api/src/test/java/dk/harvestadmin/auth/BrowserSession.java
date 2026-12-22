@@ -67,6 +67,22 @@ public class BrowserSession {
         return send(builder);
     }
 
+    /** A PATCH with the CSRF token from the cookie in the header, as the web app sends it. */
+    public HttpResponse<String> patch(String path, String json) throws Exception {
+        return patchWithCsrfHeader(path, json, cookie(CSRF_COOKIE));
+    }
+
+    /** A PATCH with the given CSRF token in the header, or none if it is {@code null}. */
+    public HttpResponse<String> patchWithCsrfHeader(String path, String json, String csrfToken) throws Exception {
+        HttpRequest.Builder builder = request(path)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(json));
+        if (csrfToken != null) {
+            builder.header(CSRF_HEADER, csrfToken);
+        }
+        return send(builder);
+    }
+
     /** A DELETE with the CSRF token from the cookie in the header, as the web app sends it. */
     public HttpResponse<String> delete(String path) throws Exception {
         return send(request(path).header(CSRF_HEADER, cookie(CSRF_COOKIE)).DELETE());

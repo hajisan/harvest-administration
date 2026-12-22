@@ -22,13 +22,10 @@ export const statusLook: Record<HarvestPlanItemStatus, StatusLook> = {
 }
 
 /** The statuses in the order of the StatusPicker's tiles. */
-export const statusOrder: HarvestPlanItemStatus[] = [
-  'NEW',
-  'IN_SEASON',
-  'LAST_TIME',
-  'PAUSE',
-  'FINISHED',
-]
+const statusOrder: HarvestPlanItemStatus[] = ['NEW', 'IN_SEASON', 'LAST_TIME', 'PAUSE', 'FINISHED']
+
+/** The StatusPicker's five tiles. */
+export const statusOptions = statusOrder.map((status) => ({ value: status, ...statusLook[status] }))
 
 /**
  * Pause and Slut: nothing is harvested, so the list leaves the quantity out, because the badge

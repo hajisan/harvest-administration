@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
+import { Button } from './Button'
 import { Icon, type Glyph } from './Icon'
 
 interface RowProps {
@@ -90,10 +91,50 @@ interface FoldingGroupProps {
   open: boolean
   /** Without it the group cannot be collapsed for now, e.g. while searching. */
   onToggle?(): void
+  /** The number of rows in the group when nothing is searched for. Used with `action`. */
+  total?: number
+  /**
+   * A button on the heading for all its rows, e.g. «Vælg alle» (agreed on US-HL-04). The heading is
+   * then in two lines, as there is not room for it on one in a list 340 px wide.
+   */
+  action?: { label: string; accessibleLabel: string; onSelect(): void }
 }
 
 /** A group heading that collapses its rows, 48 px high so it can be tapped (agreed on US-HL-07). */
-export function FoldingListGroup({ label, count, chosen, open, onToggle }: FoldingGroupProps) {
+export function FoldingListGroup({
+  label,
+  count,
+  chosen,
+  open,
+  onToggle,
+  total = count,
+  action,
+}: FoldingGroupProps) {
+  if (action) {
+    const text = (
+      <span className="app-fold-text">
+        <span className="app-fold-label">{label}</span>
+        <span className="app-fold-count">
+          {chosen} af {total} valgt
+        </span>
+      </span>
+    )
+    return (
+      <li className="hv-list-group app-fold-split" role="presentation">
+        {onToggle ? (
+          <button type="button" className="app-fold-open" aria-expanded={open} onClick={onToggle}>
+            <Icon icon={open ? ChevronDown : ChevronRight} />
+            {text}
+          </button>
+        ) : (
+          <div className="app-fold-open">{text}</div>
+        )}
+        <Button aria-label={action.accessibleLabel} onClick={action.onSelect}>
+          {action.label}
+        </Button>
+      </li>
+    )
+  }
   const content = (
     <>
       <span className="app-fold-label">{label}</span>

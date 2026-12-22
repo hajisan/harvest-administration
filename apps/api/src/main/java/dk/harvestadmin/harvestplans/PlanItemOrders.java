@@ -1,5 +1,7 @@
 package dk.harvestadmin.harvestplans;
 
+import java.util.Collection;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -11,4 +13,7 @@ public interface PlanItemOrders {
 
     /** Whether the plan item has order lines that are not marked deleted. */
     boolean hasOrders(UUID organisationId, UUID itemId);
+
+    /** Those of the plan items that have such order lines (US-HL-04). */
+    Set<UUID> withOrders(UUID organisationId, Collection<UUID> itemIds);
 }

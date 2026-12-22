@@ -34,6 +34,25 @@ export interface AddFailure {
 
 export type AddItemsResult = { ok: true; value: HarvestPlanItem[] } | ({ ok: false } & AddFailure)
 
+/**
+ * What is set on several crops at once (US-HL-04): a status or a quantity. Only that is sent, so
+ * nothing else on the crops is overwritten with what an old screen shows.
+ */
+export type HarvestPlanItemsChange =
+  { status: HarvestPlanItemStatus } | { containerCount: number; containerId: string }
+
+/** The crops as they are now, and those the API left as they were (US-HL-04 AC2). */
+export type HarvestPlanItemsChanged = components['schemas']['HarvestPlanItemsChangedResponse']
+
+/** Why no crops were changed. `removedCropIds` is those no longer on the plan, else it is empty. */
+export interface ChangeItemsFailure {
+  reason: HarvestPlansFailure
+  removedCropIds: string[]
+}
+
+export type ChangeItemsResult =
+  { ok: true; value: HarvestPlanItemsChanged } | ({ ok: false } & ChangeItemsFailure)
+
 export type HarvestPlansResult<T> = ApiResult<T, HarvestPlansFailure>
 
 /**
@@ -94,6 +113,36 @@ export function createHarvestPlansApi(client: Client<paths>) {
           }),
         'conflict',
       ),
+
+    /** Sets a status or a quantity on several crops at once (US-HL-04). */
+    changeItems: async (
+      planId: string,
+      cropIds: string[],
+      change: HarvestPlanItemsChange,
+    ): Promise<ChangeItemsResult> => {
+      let removedCropIds: string[] = []
+      const result = await attempt(async () => {
+        const { data, error, response } = await client.PATCH(
+          '/api/v1/harvest-plans/{planId}/items/batch',
+          { params: { path: { planId } }, body: { cropIds, ...change } },
+        )
+        if (response.status === 409 && error && 'removedCropIds' in error) {
+          removedCropIds = error.removedCropIds ?? []
+        }
+        return { data, response }
+      }, 'conflict')
+      return result.ok ? result : { ...result, removedCropIds }
+    },
+
+    /** The ids of the plan's crops that kitchens have ordered (US-HL-04). */
+    orderedCrops: async (planId: string): Promise<HarvestPlansResult<string[]>> => {
+      const result = await attempt(() =>
+        client.GET('/api/v1/harvest-plans/{planId}/ordered-crops', {
+          params: { path: { planId } },
+        }),
+      )
+      return result.ok ? { ok: true, value: result.value.cropIds } : result
+    },
 
     /** Removes a crop from the plan. The API keeps it, marked deleted. */
     removeItem: async (planId: string, itemId: string): Promise<ApiResult<null, RemoveFailure>> => {

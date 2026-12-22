@@ -105,6 +105,25 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
         note = details.note();
     }
 
+    /**
+     * Sets only the status or only the quantity, as for several crops at once (US-HL-04). A crop that
+     * cannot use the container is left as it is.
+     *
+     * @return whether the item was changed
+     */
+    boolean changeIfPossible(PlanItemChange change, Set<UUID> cropContainerIds) {
+        if (!change.setsQuantity()) {
+            status = change.status();
+            return true;
+        }
+        if (!canUse(change.containerId(), cropContainerIds, containerId)) {
+            return false;
+        }
+        containerCount = change.containerCount();
+        containerId = change.containerId();
+        return true;
+    }
+
     /** Removes the crop from the plan, keeping the row with who removed it and when (AC7, BR-10). */
     void markDeleted(UUID userId, Instant at) {
         deletedBy = Objects.requireNonNull(userId);
@@ -113,11 +132,14 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
 
     private static void rejectContainerOfAnotherCrop(
             PlanItemDetails details, Set<UUID> cropContainerIds, UUID currentContainerId) {
-        if (details.hasQuantity()
-                && !details.containerId().equals(currentContainerId)
-                && !cropContainerIds.contains(details.containerId())) {
+        if (details.hasQuantity() && !canUse(details.containerId(), cropContainerIds, currentContainerId)) {
             throw new InvalidValueException(CONTAINER_NOT_FOR_CROP);
         }
+    }
+
+    /** One of the crop's containers, or the item's current one, even if it has since been unlinked. */
+    private static boolean canUse(UUID container, Set<UUID> cropContainerIds, UUID currentContainerId) {
+        return container.equals(currentContainerId) || cropContainerIds.contains(container);
     }
 
     UUID getHarvestPlanId() {

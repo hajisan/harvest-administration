@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -35,6 +36,13 @@ interface OrderLineRepository extends JpaRepository<OrderLine, UUID> {
             where l.organisationId = :organisationId and l.harvestPlanItemId = :itemId and l.deletedAt is null
             """)
     boolean existsForItem(UUID organisationId, UUID itemId);
+
+    /** Those of the plan items that have lines, for any customer. */
+    @Query("""
+            select distinct l.harvestPlanItemId from OrderLine l
+            where l.organisationId = :organisationId and l.harvestPlanItemId in :itemIds and l.deletedAt is null
+            """)
+    Set<UUID> findItemsWithLines(UUID organisationId, Collection<UUID> itemIds);
 
     /** Every customer's lines for the day: today's harvest (US-DH-01). */
     @Query("""

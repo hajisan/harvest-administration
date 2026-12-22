@@ -306,6 +306,23 @@
   border-bottom: 1px solid var(--divider);
 }
 
+/* A filter with a button next to it. */
+.app-list-top-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-list-top-row .hv-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-list-top-row .hv-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .app-split-detail,
 .app-split-hint {
   min-width: 0;
@@ -863,6 +880,95 @@ button.app-fold {
 .app-fold-chosen {
   color: var(--on-surface);
   font-weight: 700;
+}
+
+/*
+ * The heading in two lines with a button for the whole category (US-HL-04). Both are at least 48 px
+ * with a gap between them, so each can be hit with gloves on.
+ */
+.hv-list-group.app-fold-split {
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+}
+
+.app-fold-open {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-4);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+
+button.app-fold-open {
+  cursor: pointer;
+}
+
+.app-fold-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-fold-text .app-fold-label {
+  flex: none;
+  color: var(--on-surface);
+}
+
+.app-fold-count {
+  font-weight: 400;
+}
+
+.app-fold-split .hv-btn {
+  flex: none;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
+
+/* Several crops are chosen in the list itself, so the picker's rows already reach its edges. */
+.app-change-crops .app-crop-picker {
+  margin: 0;
+}
+
+.app-change-crops .app-split-list .hv-field {
+  padding: var(--space-3) var(--space-4);
+}
+
+.app-change-crops .app-list-top .hv-field {
+  padding: 0;
+}
+
+.app-change-crops .app-split-list > .app-plan-hint {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.app-change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.app-change-crops .hv-seg {
+  align-self: flex-start;
+}
+
+/* On an iPad what the crops get stays on screen while the long list scrolls. */
+@media (min-width: 900px) {
+  .app-change-crops .app-split-detail {
+    box-sizing: border-box;
+    position: sticky;
+    top: calc(var(--topbar) + var(--space-4));
+    max-height: calc(100dvh - var(--topbar) - 130px);
+    overflow-y: auto;
+  }
 }
 
 /* The chosen crops. Focus rests on the list only when a row it was in has gone. */

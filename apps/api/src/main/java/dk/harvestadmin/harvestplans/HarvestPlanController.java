@@ -14,6 +14,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -192,6 +193,50 @@ class HarvestPlanController {
             @PathVariable UUID itemId,
             @Valid @RequestBody HarvestPlanItemRequest request) {
         return HarvestPlanItemResponse.from(service.changeItem(gardener, planId, itemId, request.details()));
+    }
+
+    @PatchMapping("/{planId}/items/batch")
+    @Operation(
+            operationId = "changeHarvestPlanItems",
+            summary = "Set a status or a quantity on several crops of a week's harvest plan at once",
+            description = "Only what is sent is changed. Crops that cannot use the container are not changed and are"
+                    + " listed in the answer. If a crop is no longer on the plan, none are changed.")
+    @ApiResponse(responseCode = "200", description = OK)
+    @ApiResponse(
+            responseCode = "400",
+            description = "A field is missing or invalid, a crop is sent twice, or both or neither of status and"
+                    + " quantity are sent.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such harvest plan or crop in the organisation.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Some crops are no longer on the plan, or the week is closed.",
+            content = @Content(schema = @Schema(implementation = CropsNotChangedResponse.class)))
+    HarvestPlanItemsChangedResponse changeItems(
+            @AuthenticationPrincipal AuthenticatedUser gardener,
+            @PathVariable UUID planId,
+            @Valid @RequestBody ChangeHarvestPlanItemsRequest request) {
+        return HarvestPlanItemsChangedResponse.from(
+                service.changeItems(gardener, planId, request.cropIds(), request.change()));
+    }
+
+    @GetMapping("/{planId}/ordered-crops")
+    @Operation(
+            operationId = "listOrderedCrops",
+            summary = "The crops on a week's harvest plan that kitchens have ordered")
+    @ApiResponse(responseCode = "200", description = OK)
+    @ApiResponse(responseCode = "403", description = "Not a gardener.", content = @Content)
+    @ApiResponse(
+            responseCode = "404",
+            description = NOT_FOUND,
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    OrderedCropsResponse orderedCrops(
+            @AuthenticationPrincipal AuthenticatedUser gardener, @PathVariable UUID planId) {
+        return new OrderedCropsResponse(service.orderedCrops(gardener, planId));
     }
 
     @DeleteMapping("/{planId}/items/{itemId}")

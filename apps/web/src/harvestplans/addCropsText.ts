@@ -1,5 +1,5 @@
+import { cropNames, NAMED } from '../crops/cropNames'
 import type { Crop } from '../crops/cropsApi'
-import { cropInSentence, cropLabel } from '../crops/cropText'
 import type { NewHarvestPlanItem, RejectedCrop } from './harvestPlansApi'
 
 /**
@@ -14,20 +14,6 @@ export function newPlanItem(cropId: string): NewHarvestPlanItem {
 /** "1 afgrøde", "5 afgrøder". */
 export function cropCount(count: number): string {
   return count === 1 ? '1 afgrøde' : `${count} afgrøder`
-}
-
-/** How many crops a message names before it counts the rest. */
-const NAMED = 3
-
-/** "Grønkål", "Grønkål og dild", "Grønkål, dild, spinat og 2 andre". */
-function names(crops: readonly Crop[]): string {
-  const named = crops
-    .slice(0, NAMED)
-    .map((crop, i) => (i === 0 ? cropLabel(crop) : cropInSentence(crop)))
-  const others = crops.length - named.length
-  if (others > 0) return `${named.join(', ')} og ${others === 1 ? '1 anden' : `${others} andre`}`
-  const last = named.pop()
-  return named.length > 0 ? `${named.join(', ')} og ${last}` : `${last}`
 }
 
 /**
@@ -45,8 +31,8 @@ export function rejectedText(
   const archived = because('ARCHIVED')
   return [
     'Ingen afgrøder er tilføjet.',
-    onPlan.length > 0 && `${names(onPlan)} står allerede på høstlisten.`,
-    archived.length > 0 && `${names(archived)} er arkiveret.`,
+    onPlan.length > 0 && `${cropNames(onPlan, { most: NAMED })} står allerede på høstlisten.`,
+    archived.length > 0 && `${cropNames(archived, { most: NAMED })} er arkiveret.`,
     stillChosen === 1 && 'Den anden er stadig valgt.',
     stillChosen > 1 && `De ${stillChosen} andre er stadig valgt.`,
   ]

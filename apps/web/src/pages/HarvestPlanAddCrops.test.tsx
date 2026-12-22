@@ -69,6 +69,8 @@ function fakePlans(
       return { ok: true as const, value: added }
     }),
     changeItem: vi.fn(),
+    changeItems: vi.fn(),
+    orderedCrops: vi.fn(),
     removeItem: vi.fn(),
   }
   return api

@@ -39,6 +39,55 @@ describe('removing a crop from the harvest plan', () => {
   })
 })
 
+describe('changing several crops on the harvest plan (US-HL-04)', () => {
+  it('sends only what is changed', async () => {
+    const answer = { changed: [], notChangedCropIds: [] }
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json(answer))
+    const api = createHarvestPlansApi(createApiClient<paths>({ fetch }))
+
+    await api.changeItems('plan', ['kale', 'dill'], { status: 'PAUSE' })
+    await api.changeItems('plan', ['kale'], { containerCount: 3, containerId: 'crate' })
+
+    expect(fetch.mock.calls[0]?.[0].method).toBe('PATCH')
+    expect(await fetch.mock.calls[0]?.[0].json()).toEqual({
+      cropIds: ['kale', 'dill'],
+      status: 'PAUSE',
+    })
+    expect(await fetch.mock.calls[1]?.[0].json()).toEqual({
+      cropIds: ['kale'],
+      containerCount: 3,
+      containerId: 'crate',
+    })
+  })
+
+  it('tells crops removed from the plan apart from a closed week', async () => {
+    const removed = harvestPlansApiAnswering(
+      Response.json(
+        { status: 409, detail: 'No crops were changed', removedCropIds: ['kale'] },
+        { status: 409 },
+      ),
+    )
+    const closed = harvestPlansApiAnswering(problem(409, 'The week is closed'))
+
+    expect(await removed.changeItems('plan', ['kale'], { status: 'PAUSE' })).toEqual({
+      ok: false,
+      reason: 'conflict',
+      removedCropIds: ['kale'],
+    })
+    expect(await closed.changeItems('plan', ['kale'], { status: 'PAUSE' })).toEqual({
+      ok: false,
+      reason: 'conflict',
+      removedCropIds: [],
+    })
+  })
+
+  it('reads the ids of the ordered crops', async () => {
+    const api = harvestPlansApiAnswering(Response.json({ cropIds: ['kale'] }))
+
+    expect(await api.orderedCrops('plan')).toEqual({ ok: true, value: ['kale'] })
+  })
+})
+
 describe('adding crops to the harvest plan', () => {
   const kale = { cropId: 'kale', status: 'NEW' as const }
 
