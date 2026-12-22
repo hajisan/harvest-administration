@@ -10,10 +10,24 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'className'>
   error?: string | null
   /** The unit after a number, e.g. "kr." or "g". */
   unit?: string
+  /** A button inside the field at its end, e.g. the eye in `PasswordField`. */
+  action?: ReactNode
+  /** The label's id, for a button that belongs to the field. */
+  labelId?: string
 }
 
 /** Label, input, hint and error together (Field in the design system). */
-export function Field({ label, hint, error, unit, id, 'aria-invalid': invalid, ...input }: Props) {
+export function Field({
+  label,
+  hint,
+  error,
+  unit,
+  action,
+  labelId,
+  id,
+  'aria-invalid': invalid,
+  ...input
+}: Props) {
   const generatedId = useId()
   const inputId = id ?? generatedId
   const hintId = `${inputId}-hint`
@@ -30,15 +44,22 @@ export function Field({ label, hint, error, unit, id, 'aria-invalid': invalid, .
   )
   return (
     <div className="hv-field">
-      <label htmlFor={inputId}>{label}</label>
-      {unit ? (
+      <label id={labelId} htmlFor={inputId}>
+        {label}
+      </label>
+      {unit && (
         <span className="app-input-unit">
           {field}
           <span aria-hidden="true">{unit}</span>
         </span>
-      ) : (
-        field
       )}
+      {action && (
+        <span className="app-input-action">
+          {field}
+          {action}
+        </span>
+      )}
+      {!unit && !action && field}
       {hint && <small id={hintId}>{hint}</small>}
       {error && <FieldError id={errorId}>{error}</FieldError>}
     </div>

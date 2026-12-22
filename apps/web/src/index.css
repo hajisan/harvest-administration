@@ -196,6 +196,22 @@
   font-weight: 600;
 }
 
+/* A button inside the field at its end: the eye in a password field. The text stops before it. */
+.app-input-action {
+  position: relative;
+  display: block;
+}
+
+.app-input-action .hv-input {
+  padding-right: calc(var(--tap) + var(--space-1));
+}
+
+.app-input-action .hv-icon-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
 .hv-select,
 .hv-input {
   font-family: inherit;

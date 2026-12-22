@@ -41,13 +41,23 @@ describe('authApi', () => {
     [400, 'invalid'],
     [429, 'blocked'],
     [401, 'session-ended'],
-    [500, 'unavailable'],
+    [500, 'no-answer'],
+    [502, 'no-answer'],
   ])('US-AU-03: maps %i on a password change to %s', async (status, reason) => {
     const { api } = authApiAnswering(Response.json({}, { status }))
 
     expect(await api.changePassword('temporary-pw', 'my-own-password')).toEqual({
       ok: false,
       reason,
+    })
+  })
+
+  it('US-AU-05: a lost answer to a password change is not the same as unchanged', async () => {
+    const { api } = authApiAnswering(new TypeError('Failed to fetch'))
+
+    expect(await api.changePassword('old-password', 'my-own-password')).toEqual({
+      ok: false,
+      reason: 'no-answer',
     })
   })
 

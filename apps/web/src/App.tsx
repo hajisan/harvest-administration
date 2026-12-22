@@ -11,6 +11,7 @@ import { landingPageFor, paths } from './auth/startPage'
 import { AdminLayout } from './pages/AdminLayout'
 import { AppLayout } from './pages/AppLayout'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { ChooseOwnPasswordPage } from './pages/ChooseOwnPasswordPage'
 import { ContainersPage } from './pages/ContainersPage'
 import { CropGroupsPage } from './pages/CropGroupsPage'
 import { CropsPage } from './pages/CropsPage'
@@ -133,9 +134,9 @@ export default function App({
             <Routes>
               <Route path={paths.login} element={<LoginPage />} />
               <Route element={<RequireLogin />}>
-                {page(paths.changePassword, <ChangePasswordPage />)}
-                <Route element={<RequireOwnPassword />}>
+                <Route element={<RequireOwnPassword choosePage={<ChooseOwnPasswordPage />} />}>
                   <Route element={<AppLayout organisationApi={organisationApi} />}>
+                    {page(paths.changePassword, <ChangePasswordPage />)}
                     {page(
                       paths.harvestPlan,
                       <HarvestPlanPage

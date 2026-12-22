@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { IDBFactory } from 'fake-indexeddb'
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -22,6 +22,7 @@ import type { UnweighedLinesApi } from '../unweighedlines/unweighedLinesApi'
 import type { Weighing, WeighingInput, WeighingsApi } from '../weighing/weighingsApi'
 
 const TODAY = '2026-12-13'
+const realPut = IDBObjectStore.prototype.put
 
 const gardener: CurrentUser = {
   id: 'gardener-1',
@@ -133,7 +134,7 @@ function farm(lines: ToWeighLine[] = []) {
       session = email === colleague.email ? colleague : gardener
       return { ok: true as const, user: session }
     }),
-    changePassword: vi.fn(),
+    changePassword: vi.fn<AuthApi['changePassword']>(),
     logOut: vi.fn(async () => {
       if (!connected) throw new Error('no connection')
       session = null
@@ -994,5 +995,90 @@ describe('logging out with weighings on the device (US-OF-02)', () => {
       expect(await store.recall('user')).toBeUndefined()
       expect(await store.recall('vejning')).toBeUndefined()
     })
+  })
+})
+
+describe('changing the password with weighings on the device (US-AU-05)', () => {
+  async function changePassword(current: string) {
+    await userEvent.type(await screen.findByLabelText(current), 'old-password')
+    await userEvent.type(screen.getByLabelText('Ny adgangskode'), 'new-password')
+    await userEvent.type(screen.getByLabelText('Gentag ny adgangskode'), 'new-password')
+    await userEvent.click(screen.getByRole('button', { name: /^(Skift adgangskode|Gem og)/ }))
+  }
+
+  it('a weighing sent with the old session id is refused, sent again and saved once', async () => {
+    await put({})
+    const at = farm()
+    // The weighing is on its way when the session gets its new id.
+    let refuse = () => {}
+    at.register.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          refuse = () => done({ ok: false, reason: 'session-ended', status: 401 })
+        }),
+    )
+    at.apis.authApi.changePassword = vi.fn(async () => {
+      refuse()
+      return { ok: true as const, user: gardener }
+    })
+    open(at, '/skift-adgangskode')
+    await waitFor(() => expect(at.register).toHaveBeenCalledOnce())
+
+    await changePassword('Nuværende adgangskode')
+
+    await waitFor(() => expect(at.saved.size).toBe(1))
+    expect(at.register).toHaveBeenCalledTimes(2)
+    await pill('Forbundet. Alt er sendt.')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('a queue stopped by a temporary password goes on when the user has chosen their own', async () => {
+    await put({})
+    const at = farm()
+    const temporary = { ...gardener, mustChangePassword: true }
+    at.logIn(temporary)
+    at.refusals.push(403, 403)
+    at.apis.authApi.changePassword = vi.fn(async () => {
+      at.logIn(gardener)
+      return { ok: true as const, user: gardener }
+    })
+    open(at, '/')
+    await screen.findByRole('heading', { name: 'Vælg din egen adgangskode' })
+    await waitFor(() => expect(at.register).toHaveBeenCalledTimes(2))
+    expect(at.saved.size).toBe(0)
+
+    await changePassword('Midlertidig adgangskode')
+
+    await waitFor(() => expect(at.saved.size).toBe(1))
+  })
+
+  it('no password is ever stored on the device, not when typed, sent, unanswered or changed', async () => {
+    await put({ rejection: 'invalid' })
+    const at = farm()
+    const written: string[] = []
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value,
+      key,
+    ) {
+      written.push(JSON.stringify([value, key]))
+      return Reflect.apply(realPut, this, key === undefined ? [value] : [value, key])
+    })
+    at.apis.authApi.changePassword = vi
+      .fn<AuthApi['changePassword']>()
+      .mockResolvedValueOnce({ ok: false, reason: 'no-answer' })
+      .mockResolvedValueOnce({ ok: true, user: gardener })
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    open(at, '/skift-adgangskode')
+
+    await changePassword('Nuværende adgangskode')
+    await screen.findByText(/vi ved ikke, om adgangskoden er skiftet/)
+    await userEvent.click(screen.getByRole('button', { name: 'Skift adgangskode' }))
+    await screen.findByText(/^Adgangskoden er skiftet/)
+
+    expect(written.join()).toContain(gardener.id)
+    expect(written.join()).not.toMatch(/old-password|new-password/)
+    expect(setItem).not.toHaveBeenCalled()
+    expect(JSON.stringify(window.history.state)).not.toMatch(/old-password|new-password/)
   })
 })

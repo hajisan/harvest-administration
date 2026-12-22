@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 import { Icon, type Glyph } from './Icon'
 
 interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
@@ -7,6 +7,7 @@ interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'
   'aria-label': string
   /** Without border, as in the top bar and in page headers. */
   quiet?: boolean
+  ref?: Ref<HTMLButtonElement>
 }
 
 /** A 48 px button with only an icon, for well-known actions (IconButton in the design system). */
