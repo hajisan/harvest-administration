@@ -1,6 +1,13 @@
 import type { Client } from 'openapi-fetch'
 import { apiClient } from '../api/client'
-import { attempt, SAVE_TIMEOUT_MS, type ApiResult, type CommonFailure } from '../api/attempt'
+import {
+  attempt,
+  attemptSave,
+  SAVE_TIMEOUT_MS,
+  type ApiResult,
+  type CommonFailure,
+  type SaveResult,
+} from '../api/attempt'
 import type { components, paths } from '../api/schema'
 
 export type TodaysHarvest = components['schemas']['TodaysHarvestResponse']
@@ -59,8 +66,8 @@ export function createTodaysHarvestApi(client: Client<paths>) {
     weighLine: (
       lineId: string,
       weighing: LineWeighingInput,
-    ): Promise<ApiResult<LineWeighed, LineFailure>> =>
-      attempt(
+    ): Promise<SaveResult<LineWeighed, LineFailure>> =>
+      attemptSave(
         () =>
           client.POST('/api/v1/todays-harvest/lines/{lineId}/weighings', {
             params: { path: { lineId } },

@@ -16,7 +16,7 @@ export function AuthProvider({ children, api = defaultAuthApi }: Props) {
   useEffect(() => {
     let cancelled = false
     api.currentUser().then((current) => {
-      if (!cancelled) setUser(current)
+      if (!cancelled) setUser(current === 'unreachable' ? null : current)
     })
     return () => {
       cancelled = true

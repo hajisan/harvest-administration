@@ -95,6 +95,15 @@ describe('authApi', () => {
     expect(await api.currentUser()).toBeNull()
   })
 
+  it.each([
+    ['no connection', new TypeError('Failed to fetch')],
+    ['a proxy without the API behind it', new Response(null, { status: 502 })],
+  ])('US-OF-02: %s is not the same as no session', async (_, answer) => {
+    const { api } = authApiAnswering(answer)
+
+    expect(await api.currentUser()).toBe('unreachable')
+  })
+
   it('rejects when the server does not confirm the logout', async () => {
     const { api } = authApiAnswering(new Response(null, { status: 403 }))
 
