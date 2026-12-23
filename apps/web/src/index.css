@@ -864,11 +864,6 @@ button.hv-row {
   margin: 0 calc(-1 * var(--space-5));
 }
 
-.app-crop-picker .app-check-row {
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-}
-
 /* A group heading that collapses its rows: 48 px, with a chevron before the name. */
 .hv-list-group.app-fold {
   width: 100%;
@@ -2046,10 +2041,15 @@ button.app-order-cell-btn[aria-pressed='true'] {
   margin-top: 0;
 }
 
-/* A row that is ticked off (CheckRow): the Checkbox's box before a ListRow. */
+/*
+ * A row that is ticked off (CheckRow): the Checkbox's box before a ListRow. As one button it is both,
+ * and .hv-check would take the row's padding away.
+ */
 button.hv-row.app-check-row {
   width: 100%;
   min-height: var(--tap-xl);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   font-size: inherit;
 }
 
@@ -2717,7 +2717,8 @@ button.hv-row.app-check-row {
 .app-record-table tfoot .num {
   font-size: 17px;
 }
-.app-record-print-only {
+.app-record-print-only,
+.app-record-printout {
   display: none;
 }
 .app-record-section-farm {
@@ -2875,8 +2876,9 @@ button.hv-row.app-check-row {
 }
 
 /*
- * The record on paper: each week and customer on a page of its own, as each weekly tab in the
- * spreadsheet is printed.
+ * The record on paper: each week and customer starts a page, as each weekly tab in the spreadsheet
+ * is printed. A week too long for one page has a table per page in app-record-printout instead of the
+ * one on the screen. The heights that harvestRecordPrint.ts counts with follow the sizes here.
  */
 @media print {
   .app-record .app-record-screen-only {
@@ -2913,11 +2915,15 @@ button.hv-row.app-check-row {
   .app-record .app-statement-cert {
     font-size: 10pt;
   }
-  .app-record .app-record-print-only {
+  .app-record .app-record-print-only,
+  .app-record .app-record-printout {
     display: block;
   }
   .app-record .app-record-section {
     break-before: page;
+  }
+  .app-record .app-record-section:has(+ .app-record-printout) {
+    display: none;
   }
   .app-record .app-record-section-title {
     margin: 0;
@@ -2940,14 +2946,51 @@ button.hv-row.app-check-row {
   .app-record .app-record-table tfoot .num {
     font-size: 9pt;
   }
+  /* Fixed columns, so the pages of a week line up, and a long name wraps and does not shrink the sheet. */
+  .app-record .app-record-week-table {
+    table-layout: fixed;
+    line-height: 1.3;
+  }
+  .app-record .app-record-week-table th.num {
+    box-sizing: border-box;
+    width: 16.5mm;
+  }
+  .app-record .app-record-week-table th.num:last-child {
+    width: 20mm;
+  }
+  .app-record .app-record-week-table .num {
+    padding-left: 0;
+  }
+  .app-record .app-record-week-table td {
+    vertical-align: top;
+  }
+  .app-record .app-record-week-table td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .app-record .app-record-section-farm {
+    padding: 0;
+    font-size: 13px;
+  }
+  .app-record .app-record-continues {
+    margin: 0;
+    line-height: 1.3;
+  }
   .app-record .app-record-table thead {
     display: table-header-group;
+  }
+  /* The total is the last row. As a table's foot, Chromium repeats it if the page runs over. */
+  .app-record .app-record-table tfoot {
+    display: table-row-group;
+  }
+  .app-record .app-record-table tfoot tr {
+    break-before: avoid;
   }
   .app-record .app-record-table tr {
     break-inside: avoid;
   }
   .app-record .app-statement-group th {
-    padding-top: 2mm;
+    padding-top: 3mm;
     break-after: avoid;
   }
 }
