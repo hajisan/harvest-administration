@@ -864,11 +864,6 @@ button.hv-row {
   margin: 0 calc(-1 * var(--space-5));
 }
 
-.app-crop-picker .app-check-row {
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-}
-
 /* A group heading that collapses its rows: 48 px, with a chevron before the name. */
 .hv-list-group.app-fold {
   width: 100%;
@@ -2046,10 +2041,15 @@ button.app-order-cell-btn[aria-pressed='true'] {
   margin-top: 0;
 }
 
-/* A row that is ticked off (CheckRow): the Checkbox's box before a ListRow. */
+/*
+ * A row that is ticked off (CheckRow): the Checkbox's box before a ListRow. As one button it is both,
+ * and .hv-check would take the row's padding away.
+ */
 button.hv-row.app-check-row {
   width: 100%;
   min-height: var(--tap-xl);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   font-size: inherit;
 }
 
