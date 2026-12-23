@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { AuthApi, CurrentUser, Role } from '../auth/authApi'
 import type { OrganisationApi } from '../organisation/organisationApi'
-import type { HarvestRecord, HarvestRecordApi } from '../overview/harvestRecordApi'
+import type {
+  HarvestRecord,
+  HarvestRecordApi,
+  HarvestRecordSection,
+} from '../overview/harvestRecordApi'
+import { madeUpRecord, madeUpWeek, madeUpYear } from '../overview/harvestRecordTestData'
 
 /** Friday 18 December 2026 is today, so the year 2026 is shown first. Names and figures are made up. */
 const TODAY = '2026-12-18'
@@ -282,5 +287,184 @@ describe('Høstopgørelse (US-OV-05)', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('region', { name: 'Høstopgørelse' })).not.toBeInTheDocument()
     expect(api.record).not.toHaveBeenCalled()
+  })
+})
+
+const LONG_WEEK = 'Restaurant A, uge 10'
+const longWeek = () => madeUpWeek({ crops: [20, 8, 15, 3, 12, 8] })
+
+/** The table's rows as text, also when it is hidden on the screen. */
+const rowsOf = (table: Element) =>
+  [...table.querySelectorAll('tr')].map((row) =>
+    [...row.cells].map((cell) => cell.textContent).join(' | '),
+  )
+
+/**
+ * What the print rules in index.css put on paper, week by week: the pages of a long week, or the
+ * table on the screen for a short one.
+ */
+function paperPages(section: HarvestRecordSection): Element[] {
+  const name = `${section.customerName}, uge ${section.week}`
+  // The print rules leave out a section with a printout right after it.
+  const next = screenSection(name).nextElementSibling
+  return next?.matches('.app-record-printout') ? [...next.children] : [screenSection(name)]
+}
+
+function screenSection(name: string): Element {
+  const found = document.querySelectorAll(`section[aria-label='${name}']`)
+  expect(found).toHaveLength(1)
+  return found[0]
+}
+
+/** Checks that a week has the same rows and total on paper as on the screen, once and in order. */
+function expectPaperAsScreen(section: HarvestRecordSection) {
+  const [head, ...rows] = rowsOf(
+    screenSection(`${section.customerName}, uge ${section.week}`).querySelector('table')!,
+  )
+  const pages = paperPages(section).map((page) => rowsOf(page.querySelector('table')!))
+  expect(pages.map((page) => page[0])).toEqual(pages.map(() => head))
+  expect(pages.flatMap((page) => page.slice(1))).toEqual(rows)
+  const crops = section.categories.flatMap((category) => category.crops)
+  expect(rows).toHaveLength(crops.length + section.categories.length + 1)
+}
+
+describe('a week that is too long for one page (US-OV-05 AC2, #177)', () => {
+  const renderSections = async (sections: HarvestRecordSection[]) => {
+    renderRecord({ api: { record: async () => ({ ok: true, value: madeUpRecord(sections) }) } })
+    await screen.findByText('I alt for perioden')
+    // A year takes a while to render here.
+    await waitFor(() => expect(screen.getByText('Udskriv').closest('button')).toBeEnabled(), {
+      timeout: 20_000,
+    })
+  }
+
+  it('has farm, number, customer, week, dates and the days on every page', async () => {
+    await renderSections([longWeek()])
+
+    const pages = paperPages(longWeek())
+    expect(pages).toHaveLength(3)
+    pages.forEach((page, index) => {
+      expect(page).toHaveTextContent('Testgården, Økologinummer 12345')
+      expect(page).toHaveTextContent(`Side ${index + 1}`)
+      expect(page.querySelector('h3')).toHaveTextContent('Restaurant A, uge 10 2–8. mar. 2026')
+      expect(rowsOf(page)[0]).toBe(
+        'Afgrøde | Man. 2. | Tir. 3. | Ons. 4. | Tor. 5. | Fre. 6. | Lør. 7. | I alt',
+      )
+    })
+  })
+
+  it('has the total on the last page only, and says on the others that the week goes on', async () => {
+    await renderSections([longWeek()])
+
+    const pages = paperPages(longWeek())
+    expect(pages.map((page) => page.querySelectorAll('tfoot').length)).toEqual([0, 0, 1])
+    expect(pages.map((page) => /Fortsætter på næste side$/.test(page.textContent))).toEqual([
+      true,
+      true,
+      false,
+    ])
+  })
+
+  it('shows the week as one table on the screen, without the pages', async () => {
+    await renderSections([longWeek()])
+
+    expect(screen.getAllByRole('region', { name: LONG_WEEK })).toHaveLength(1)
+    expect(screen.getAllByRole('table')).toHaveLength(2) // The period's summary and the week.
+    expect(screen.getByTestId(`printout ${LONG_WEEK}`)).not.toBeVisible()
+  })
+
+  it('has no pages, page number or «Fortsætter» for a short week', async () => {
+    await renderSections([madeUpWeek({ crops: [3, 2] })])
+
+    expect(screen.queryByTestId(`printout ${LONG_WEEK}`)).not.toBeInTheDocument()
+    expect(screen.queryByText('Side 1')).not.toBeInTheDocument()
+    expect(screen.queryByText('Fortsætter på næste side')).not.toBeInTheDocument()
+  })
+
+  it('has every row and total on paper as on the screen, for a week with a Sunday and long names', async () => {
+    const section = madeUpWeek({ crops: [30, 36], withSunday: true, longNames: true })
+    await renderSections([section])
+
+    expect(paperPages(section).length).toBeGreaterThan(2)
+    expectPaperAsScreen(section)
+  })
+
+  it('has every row and total on paper as on the screen, for a whole year', async () => {
+    const year = madeUpYear()
+    await renderSections(year)
+
+    expect(year).toHaveLength(102)
+    const split = year.filter((section) => paperPages(section).length > 1)
+    expect(split.length).toBeGreaterThan(20)
+    expect(split.length).toBeLessThan(year.length)
+    expect(document.querySelectorAll('.app-record-printout')).toHaveLength(split.length)
+    year.forEach(expectPaperAsScreen)
+  }, 30_000)
+
+  /** Renders the page with a record that has not come yet, and gives what answers with it. */
+  async function renderWaiting() {
+    let answer: (record: HarvestRecord) => void = () => undefined
+    const waiting = new Promise<HarvestRecord>((resolve) => (answer = resolve))
+    renderRecord({ api: { record: async () => ({ ok: true, value: await waiting }) } })
+    expect(await screen.findByRole('button', { name: 'Udskriv' })).toBeDisabled()
+    return answer
+  }
+
+  /** Calls `look` for every state the page is in, because the browser can print any of them. */
+  function watch(look: () => void) {
+    const observer = new MutationObserver(look)
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+    return observer
+  }
+
+  const isShown = () => document.querySelector(`section[aria-label='${LONG_WEEK}']`) !== null
+  const printouts = () => document.querySelectorAll('.app-record-printout').length
+
+  it('shows the week before its pages are made, and «Udskriv» waits for them', async () => {
+    const answer = await renderWaiting()
+    const states = new Set<string>()
+    const observer = watch(() => {
+      if (!isShown()) return
+      const button = screen.getByText<HTMLButtonElement>('Udskriv').closest('button')!
+      states.add(`${printouts()} printouts, ${button.disabled ? 'disabled' : 'enabled'}`)
+    })
+
+    answer(madeUpRecord([longWeek()]))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Udskriv' })).toBeEnabled())
+    observer.disconnect()
+    expect([...states]).toEqual(['0 printouts, disabled', '1 printouts, enabled'])
+  })
+
+  it('makes the pages at once when the browser prints before they are ready', async () => {
+    const answer = await renderWaiting()
+    const printed: number[][] = []
+    const observer = watch(() => {
+      if (!isShown() || printed.length > 0) return
+      const before = printouts()
+      window.dispatchEvent(new Event('beforeprint')) // Cmd+P in the first moment the week is there.
+      printed.push([before, printouts()])
+      expectPaperAsScreen(longWeek())
+    })
+
+    answer(madeUpRecord([longWeek()]))
+
+    await waitFor(() => expect(printed).toEqual([[0, 1]]))
+    observer.disconnect()
+  })
+
+  it('never has the pages of the period before', async () => {
+    const other = madeUpWeek({ customer: 'Restaurant B', crops: [40] })
+    const record = vi.fn(async (from: string, to: string) => ({
+      ok: true as const,
+      value: { ...madeUpRecord([from === '2026-01-01' ? longWeek() : other]), from, to },
+    }))
+    renderRecord({ api: { record } })
+    await screen.findByTestId(`printout ${LONG_WEEK}`)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Måned' }))
+
+    expect(await screen.findByTestId('printout Restaurant B, uge 10')).toBeInTheDocument()
+    expect(printouts()).toBe(1)
   })
 })

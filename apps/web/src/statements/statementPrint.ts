@@ -2,6 +2,7 @@ import { cropLabel } from '../crops/cropText'
 import { amountLabel } from '../orders/orderText'
 import { kgLabel } from '../overview/overviewText'
 import { weighingsCount } from '../prices/missingPriceText'
+import { ROW_PADDING, SHEET, TABLE_HEAD, TEXT_LINE, textLines } from '../print/paper'
 import { splitIntoPages, type PrintRow } from '../print/printPages'
 import { quantityAndPrice, sourceText } from '../unweighedlines/unweighedLineText'
 import { dayInSentence, documentDateLabel } from '../weeks/dateText'
@@ -49,17 +50,9 @@ export function statementFileTitle(statement: MonthlyStatement, fetchedOn: strin
   return provisionalReasons(statement, fetchedOn).length > 0 ? `${title} foreløbig` : title
 }
 
-/*
- * Heights on paper in mm, for the sizes in the print rules in index.css. An A4 sheet has 273 mm
- * inside the 12 mm margins. The pages are filled to 240 mm, and the text is counted as wrapping
- * early, because Safari on an iPad or iPhone may print with larger margins and a header and footer.
- */
-const SHEET = 240
-const TEXT_LINE = 4.2
+/* Heights in mm of what only the statement has on paper. The rest is in print/paper.ts. */
 const SMALL_TEXT_LINE = 3.8
-const ROW_PADDING = 2.3
 const HEADING = 7.5
-const TABLE_HEAD = 6
 const TOTAL = 8
 const DOCUMENT_HEAD = 26
 const TITLE_LINE = 9
@@ -69,10 +62,6 @@ const NOTICE = 11
 const CHARACTERS = 36
 const TITLE_CHARACTERS = 30
 const WIDE_CHARACTERS = 75
-
-function textLines(text: string, characters: number): number {
-  return Math.max(1, Math.ceil(text.length / characters))
-}
 
 function lineHeight(text: string, source?: string): number {
   return (

@@ -37,6 +37,11 @@ Status: skrevet 2026-12-11 ud fra designsystemets styleguide. Reglerne gælder a
 - Feltfejl siger, hvad der skal skrives: «Skriv prisen pr. stk.», «Den nye adgangskode skal have mindst 8 tegn.»
 - Tomme sider siger, hvad der mangler, og hvad man kan gøre: «Ingen plan for uge 51 endnu». Skriv kun det, der er afklaret med gården.
 
+### Udskrifter
+
+- En udskrift på flere sider har sidens nummer uden antal: «Side 1», «Side 2». Antallet kendes ikke sikkert, fordi en side kan løbe over med store margener. Er der kun én side, står der intet nummer.
+- Høstopgørelsen tæller siderne for hver uge og kunde. Under tabellen står «Fortsætter på næste side» på alle ugens sider undtagen den sidste, så man kan se, hvis en side mangler.
+
 ## Datoer og tegn
 
 Alle datoer og uger skrives med hjælperen i `apps/web/src/weeks/dateText.ts`, så reglerne kun står ét sted i koden.

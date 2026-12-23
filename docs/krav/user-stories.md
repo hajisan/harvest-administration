@@ -612,6 +612,8 @@ so that **the documentation is at least as good as the spreadsheet's**.
 3. The totals match US-OV-01 and US-OV-02 for the same period, and deleted weighings do not count.
 4. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I request the harvest record through the API, *then* the request is rejected (403). Data from another organisation is never included (US-AU-04).
 
+**Note:** Each week and customer starts a new page on paper. A week with too many crops for one page is split over several, each with the farm, the customer, the week and the days at the top, and with the week's total on the last one only (#177).
+
 **Note:** Content to be confirmed with the farm and the organic inspection. Data is kept for at least five years (to be confirmed with the organic inspection).
 
 ### US-MO-01 Monthly statement per customer
