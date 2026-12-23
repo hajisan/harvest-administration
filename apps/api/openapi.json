@@ -83,6 +83,37 @@
         "required" : [ "active" ],
         "type" : "object"
       },
+      "ChangeHarvestPlanItemRequest" : {
+        "description" : "Only what is changed is sent. At least one field is required.",
+        "minProperties" : 1,
+        "properties" : {
+          "containerCount" : {
+            "description" : "Number of containers. Sent together with containerId. Both missing: the quantity is not changed.",
+            "example" : 3,
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "containerId" : {
+            "description" : "One of the crop's containers, or the one the item already has. Sent together with containerCount. Both missing: the quantity is not changed.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "The new note to the kitchens. Empty: the note is removed. Missing: not changed.",
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "The new status. Missing: not changed.",
+            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ChangeHarvestPlanItemsRequest" : {
         "properties" : {
           "containerCount" : {
@@ -849,35 +880,6 @@
           }
         },
         "required" : [ "free" ],
-        "type" : "object"
-      },
-      "HarvestPlanItemRequest" : {
-        "properties" : {
-          "containerCount" : {
-            "description" : "Number of containers. Sent together with containerId, or neither.",
-            "example" : 3,
-            "format" : "int32",
-            "maximum" : 999,
-            "minimum" : 1,
-            "type" : "integer"
-          },
-          "containerId" : {
-            "description" : "One of the crop's containers. Sent together with containerCount, or neither.",
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "note" : {
-            "description" : "A note to the kitchens. Empty or missing means no note.",
-            "maxLength" : 500,
-            "minLength" : 0,
-            "type" : "string"
-          },
-          "status" : {
-            "enum" : [ "NEW", "IN_SEASON", "LAST_TIME", "PAUSE", "FINISHED" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "status" ],
         "type" : "object"
       },
       "HarvestPlanItemResponse" : {
@@ -4757,7 +4759,8 @@
         "summary" : "Remove a crop from a week's harvest plan",
         "tags" : [ "Harvest plans" ]
       },
-      "put" : {
+      "patch" : {
+        "description" : "Only what is sent is changed. An empty note removes the note. A field that is missing or null is not changed.",
         "operationId" : "changeHarvestPlanItem",
         "parameters" : [ {
           "in" : "path",
@@ -4780,7 +4783,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/HarvestPlanItemRequest"
+                "$ref" : "#/components/schemas/ChangeHarvestPlanItemRequest"
               }
             }
           },
@@ -4805,7 +4808,7 @@
                 }
               }
             },
-            "description" : "A field is missing or invalid, or a newly chosen container is not one of the crop's."
+            "description" : "Nothing is sent, a field is invalid, only one of containerCount and containerId is sent, or a newly chosen container is not one of the crop's."
           },
           "401" : {
             "description" : "Not logged in."
@@ -4834,7 +4837,7 @@
             "description" : "The week is closed."
           }
         },
-        "summary" : "Set a crop's status, quantity and note on a week's harvest plan",
+        "summary" : "Change a crop's status, quantity or note on a week's harvest plan",
         "tags" : [ "Harvest plans" ]
       }
     },

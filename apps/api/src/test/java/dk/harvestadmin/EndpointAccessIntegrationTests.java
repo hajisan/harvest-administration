@@ -94,7 +94,7 @@ class EndpointAccessIntegrationTests {
             Map.entry(
                     "PATCH /api/v1/harvest-plans/{planId}/items/batch",
                     "{\"cropIds\":[\"" + UNKNOWN + "\"],\"status\":\"PAUSE\"}"),
-            Map.entry("PUT /api/v1/harvest-plans/{planId}/items/{itemId}", "{\"status\":\"PAUSE\"}"),
+            Map.entry("PATCH /api/v1/harvest-plans/{planId}/items/{itemId}", "{\"status\":\"PAUSE\"}"),
             Map.entry("PUT /api/v1/orders/items/{itemId}/days/{day}", "{\"lines\":[]}"),
             Map.entry("PUT /api/v1/todays-harvest/lines/{lineId}/harvested", "{\"harvested\":true}"),
             Map.entry("PUT /api/v1/todays-harvest/lines/{lineId}/closed", "{\"closed\":true}"),

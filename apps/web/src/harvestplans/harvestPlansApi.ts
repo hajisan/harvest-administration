@@ -7,8 +7,12 @@ export type HarvestPlanWeek = components['schemas']['HarvestPlanWeekResponse']
 export type HarvestPlan = components['schemas']['HarvestPlanResponse']
 export type HarvestPlanItem = components['schemas']['HarvestPlanItemResponse']
 export type HarvestPlanItemStatus = HarvestPlanItem['status']
-/** Status, quantity and note of a crop on the plan, sent whole each time. */
-export type HarvestPlanItemInput = components['schemas']['HarvestPlanItemRequest']
+/**
+ * What the gardener has changed on one crop: its status, its quantity (number and container together)
+ * or its note, where an empty note removes it. Only that is sent, so nothing else on the crop is
+ * overwritten with what an old screen shows (#175).
+ */
+export type HarvestPlanItemChange = components['schemas']['ChangeHarvestPlanItemRequest']
 
 /**
  * Why a request failed. A 409 when creating means the week got a plan in the meantime, or that the
@@ -99,17 +103,17 @@ export function createHarvestPlansApi(client: Client<paths>) {
       return result.ok ? result : { ...result, rejected }
     },
 
-    /** Sets a crop's status, quantity and note. */
+    /** Sets what is in the change on a crop and leaves the rest. Answers with the crop as it is now. */
     changeItem: (
       planId: string,
       itemId: string,
-      input: HarvestPlanItemInput,
+      change: HarvestPlanItemChange,
     ): Promise<HarvestPlansResult<HarvestPlanItem>> =>
       attempt(
         () =>
-          client.PUT('/api/v1/harvest-plans/{planId}/items/{itemId}', {
+          client.PATCH('/api/v1/harvest-plans/{planId}/items/{itemId}', {
             params: { path: { planId, itemId } },
-            body: input,
+            body: change,
           }),
         'conflict',
       ),

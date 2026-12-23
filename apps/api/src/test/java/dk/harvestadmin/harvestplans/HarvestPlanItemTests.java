@@ -28,7 +28,7 @@ class HarvestPlanItemTests {
     void changeSetsStatusQuantityAndNote() {
         HarvestPlanItem item = spinach(new PlanItemDetails(NEW, 2, CRATE, null));
 
-        item.change(new PlanItemDetails(IN_SEASON, 4, HALF_CRATE, "Small leaves"), SPINACH_CONTAINERS);
+        item.change(new SingleItemChange(IN_SEASON, 4, HALF_CRATE, "Small leaves"), SPINACH_CONTAINERS);
 
         assertThat(item.getStatus()).isEqualTo(IN_SEASON);
         assertThat(item.getContainerCount()).isEqualTo(4);
@@ -43,7 +43,7 @@ class HarvestPlanItemTests {
                 .isInstanceOf(InvalidValueException.class)
                 .hasMessage(HarvestPlanItem.CONTAINER_NOT_FOR_CROP);
         HarvestPlanItem item = spinach(new PlanItemDetails(NEW, 2, CRATE, null));
-        assertThatThrownBy(() -> item.change(new PlanItemDetails(NEW, 2, TUB, null), SPINACH_CONTAINERS))
+        assertThatThrownBy(() -> item.change(new SingleItemChange(NEW, 2, TUB, null), SPINACH_CONTAINERS))
                 .isInstanceOf(InvalidValueException.class);
         assertThat(item.getContainerId()).isEqualTo(CRATE);
     }
@@ -53,21 +53,60 @@ class HarvestPlanItemTests {
     void currentContainerMayStayAfterItIsUnlinkedFromTheCrop() {
         HarvestPlanItem item = spinach(new PlanItemDetails(IN_SEASON, 2, CRATE, null));
 
-        item.change(new PlanItemDetails(FINISHED, 2, CRATE, null), Set.of(HALF_CRATE));
+        item.change(new SingleItemChange(FINISHED, 2, CRATE, null), Set.of(HALF_CRATE));
 
         assertThat(item.getStatus()).isEqualTo(FINISHED);
         assertThat(item.getContainerId()).isEqualTo(CRATE);
     }
 
+    /** #175: what is not sent is not touched, so another gardener's change to it is kept. */
     @Test
-    void quantityCanBeTakenAway() {
+    void aStatusLeavesTheQuantityAndTheNote() {
         HarvestPlanItem item = spinach(new PlanItemDetails(IN_SEASON, 2, CRATE, "Note"));
 
-        item.change(new PlanItemDetails(FINISHED, null, null, null), SPINACH_CONTAINERS);
+        item.change(new SingleItemChange(FINISHED, null, null, null), SPINACH_CONTAINERS);
 
-        assertThat(item.getContainerCount()).isNull();
-        assertThat(item.getContainerId()).isNull();
+        assertThat(item.getStatus()).isEqualTo(FINISHED);
+        assertThat(item.getContainerCount()).isEqualTo(2);
+        assertThat(item.getContainerId()).isEqualTo(CRATE);
+        assertThat(item.getNote()).isEqualTo("Note");
+    }
+
+    @Test
+    void aQuantityLeavesTheStatusAndTheNote() {
+        HarvestPlanItem item = spinach(new PlanItemDetails(IN_SEASON, 2, CRATE, "Note"));
+
+        item.change(new SingleItemChange(null, 5, HALF_CRATE, null), SPINACH_CONTAINERS);
+
+        assertThat(item.getContainerCount()).isEqualTo(5);
+        assertThat(item.getContainerId()).isEqualTo(HALF_CRATE);
+        assertThat(item.getStatus()).isEqualTo(IN_SEASON);
+        assertThat(item.getNote()).isEqualTo("Note");
+    }
+
+    @Test
+    void anEmptyNoteRemovesTheNoteAndNothingElse() {
+        HarvestPlanItem item = spinach(new PlanItemDetails(IN_SEASON, 2, CRATE, "Note"));
+
+        item.change(new SingleItemChange(null, null, null, ""), SPINACH_CONTAINERS);
+
         assertThat(item.getNote()).isNull();
+        assertThat(item.getStatus()).isEqualTo(IN_SEASON);
+        assertThat(item.getContainerCount()).isEqualTo(2);
+    }
+
+    /** AC4: a rejected container also leaves the status that was sent with it. */
+    @Test
+    void aRejectedChangeChangesNothing() {
+        HarvestPlanItem item = spinach(new PlanItemDetails(IN_SEASON, 2, CRATE, "Note"));
+
+        assertThatThrownBy(() -> item.change(new SingleItemChange(FINISHED, 5, TUB, ""), SPINACH_CONTAINERS))
+                .isInstanceOf(InvalidValueException.class)
+                .hasMessage(HarvestPlanItem.CONTAINER_NOT_FOR_CROP);
+
+        assertThat(item.getStatus()).isEqualTo(IN_SEASON);
+        assertThat(item.getContainerCount()).isEqualTo(2);
+        assertThat(item.getNote()).isEqualTo("Note");
     }
 
     /** AC7: a removed crop is kept, with who removed it and when (BR-10). */

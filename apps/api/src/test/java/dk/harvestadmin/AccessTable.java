@@ -90,7 +90,7 @@ final class AccessTable {
             POST   | /api/v1/harvest-plans/{planId}/items            | -        | -       | yes      | -       | -
             POST   | /api/v1/harvest-plans/{planId}/items/batch      | -        | -       | yes      | -       | -
             PATCH  | /api/v1/harvest-plans/{planId}/items/batch      | -        | -       | yes      | -       | -
-            PUT    | /api/v1/harvest-plans/{planId}/items/{itemId}   | -        | -       | yes      | -       | -
+            PATCH  | /api/v1/harvest-plans/{planId}/items/{itemId}   | -        | -       | yes      | -       | -
             DELETE | /api/v1/harvest-plans/{planId}/items/{itemId}   | -        | -       | yes      | -       | -
 
             # Orders: only the kitchens, each for its own customer

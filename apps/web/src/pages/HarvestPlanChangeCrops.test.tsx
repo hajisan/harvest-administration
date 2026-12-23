@@ -337,9 +337,10 @@ describe('setting a status on several crops (US-HL-04)', () => {
     const api = fakePlans()
     let answerOne: (() => void) | undefined
     vi.mocked(api.changeItem).mockImplementation(
-      (_plan, id, input) =>
+      (_plan, id, change) =>
         new Promise((resolve) => {
-          answerOne = () => resolve({ ok: true, value: { id, cropId: 'Spinat', ...input } })
+          answerOne = () =>
+            resolve({ ok: true, value: { id, cropId: 'Spinat', status: 'IN_SEASON', ...change } })
         }),
     )
     const list = await openPlan(api)

@@ -152,7 +152,7 @@ class TodaysHarvestIntegrationTests {
         @Test
         void theCropsStatusOnThePlanIsShown() throws Exception {
             order(kitchenA, WEDNESDAY, 1, crate, null);
-            assertThat(gardenerBrowser.put(
+            assertThat(gardenerBrowser.patch(
                                     "/api/v1/harvest-plans/" + plan + "/items/" + spinachItem,
                                     "{\"status\":\"LAST_TIME\",\"containerCount\":6,\"containerId\":\"" + crate + "\"}")
                             .statusCode())
