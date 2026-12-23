@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -56,6 +57,7 @@ class HarvestPlanItemIntegrationTests {
     private AppUser gardener;
     private BrowserSession gardenerBrowser;
     private BrowserSession adminBrowser;
+    private String category;
     private String crate;
     private String halfCrate;
     private String tub;
@@ -69,7 +71,7 @@ class HarvestPlanItemIntegrationTests {
         adminBrowser = loggedIn(admin);
         gardener = testUsers.createIn(admin.getOrganisationId(), "Test Gardener", Role.GARDENER);
         gardenerBrowser = loggedIn(gardener);
-        String category = idOf(adminBrowser.post("/api/v1/categories", "{\"name\":\"Leaves\"}"));
+        category = idOf(adminBrowser.post("/api/v1/categories", "{\"name\":\"Leaves\"}"));
         crate = container("Crate");
         halfCrate = container("Half crate");
         tub = container("Tub");
@@ -87,7 +89,7 @@ class HarvestPlanItemIntegrationTests {
         void setsEachStatusAndReadsItBack(HarvestPlanItemStatus status) throws Exception {
             String item = add(spinach, "NEW", 2, crate);
 
-            HttpResponse<String> changed = gardenerBrowser.put(item(item), itemJson(status.name(), 2, crate, null));
+            HttpResponse<String> changed = gardenerBrowser.patch(item(item), itemJson(status.name(), 2, crate, null));
 
             assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
             assertThat(json.readTree(changed.body()).get("status").asString()).isEqualTo(status.name());
@@ -99,19 +101,26 @@ class HarvestPlanItemIntegrationTests {
         void finishedItemStaysOnThePlan() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            gardenerBrowser.put(item(item), itemJson("FINISHED", null, null, null));
+            gardenerBrowser.patch(item(item), "{\"status\":\"FINISHED\"}");
 
             JsonNode only = onlyItem();
             assertThat(only.get("id").asString()).isEqualTo(item);
             assertThat(only.get("status").asString()).isEqualTo("FINISHED");
-            assertThat(only.has("containerCount")).isFalse();
+            assertThat(only.get("containerCount").asInt()).isEqualTo(2);
+            assertThat(only.get("containerId").asString()).isEqualTo(crate);
         }
 
         @Test
-        void missingStatusIsRejected() throws Exception {
-            String item = add(spinach, "NEW", 2, crate);
+        void aStatusAloneLeavesTheQuantityAndTheNote() throws Exception {
+            String item = idOf(gardenerBrowser.post(items(), addJson(spinach, "IN_SEASON", 2, crate, "Small leaves")));
 
-            assertThat(gardenerBrowser.put(item(item), "{\"containerCount\":2}").statusCode()).isEqualTo(400);
+            assertThat(gardenerBrowser.patch(item(item), "{\"status\":\"PAUSE\"}").statusCode()).isEqualTo(200);
+
+            JsonNode only = onlyItem();
+            assertThat(only.get("status").asString()).isEqualTo("PAUSE");
+            assertThat(only.get("containerCount").asInt()).isEqualTo(2);
+            assertThat(only.get("containerId").asString()).isEqualTo(crate);
+            assertThat(only.get("note").asString()).isEqualTo("Small leaves");
         }
     }
 
@@ -123,7 +132,7 @@ class HarvestPlanItemIntegrationTests {
         void setsNumberAndContainer() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            gardenerBrowser.put(item(item), itemJson("IN_SEASON", 5, halfCrate, null));
+            gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 5, halfCrate, null));
 
             JsonNode only = onlyItem();
             assertThat(only.get("containerCount").asInt()).isEqualTo(5);
@@ -134,7 +143,7 @@ class HarvestPlanItemIntegrationTests {
         void containerNotLinkedToTheCropIsRejected() throws Exception {
             String item = add(kale, "IN_SEASON", 2, crate);
 
-            HttpResponse<String> changed = gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, halfCrate, null));
+            HttpResponse<String> changed = gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, halfCrate, null));
             HttpResponse<String> added = gardenerBrowser.post(items(), addJson(spinach, "NEW", 1, tub, null));
 
             assertThat(changed.statusCode()).isEqualTo(400);
@@ -151,17 +160,61 @@ class HarvestPlanItemIntegrationTests {
                     "/api/v1/containers", "{\"name\":\"Crate\",\"icon\":\"CRATE\",\"tareGrams\":900}"));
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            assertThat(gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, theirs, null)).statusCode())
+            assertThat(gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, theirs, null)).statusCode())
                     .isEqualTo(400);
+        }
+
+        @Test
+        void aNumberWithoutAContainerIsRejected() throws Exception {
+            String item = add(spinach, "NEW", 2, crate);
+
+            assertThat(gardenerBrowser.patch(item(item), "{\"containerCount\":2}").statusCode()).isEqualTo(400);
+        }
+
+        @Test
+        void aContainerWithoutANumberIsRejected() throws Exception {
+            String item = add(spinach, "NEW", 2, crate);
+
+            assertThat(gardenerBrowser.patch(item(item), "{\"containerId\":\"" + halfCrate + "\"}").statusCode())
+                    .isEqualTo(400);
+            assertThat(onlyItem().get("containerId").asString()).isEqualTo(crate);
+        }
+
+        @Test
+        void aQuantityAloneLeavesTheStatusAndTheNote() throws Exception {
+            String item = idOf(gardenerBrowser.post(items(), addJson(spinach, "PAUSE", 2, crate, "Small leaves")));
+
+            assertThat(gardenerBrowser.patch(item(item), quantityJson(5, halfCrate)).statusCode()).isEqualTo(200);
+
+            JsonNode only = onlyItem();
+            assertThat(only.get("containerCount").asInt()).isEqualTo(5);
+            assertThat(only.get("containerId").asString()).isEqualTo(halfCrate);
+            assertThat(only.get("status").asString()).isEqualTo("PAUSE");
+            assertThat(only.get("note").asString()).isEqualTo("Small leaves");
+        }
+
+        /** The rule about containers is only for a quantity that is sent, and the current one may stay. */
+        @Test
+        void anUnlinkedContainerStopsNeitherAStatusNorANewNumber() throws Exception {
+            String item = add(spinach, "IN_SEASON", 2, crate);
+            unlinkCrateFromSpinach();
+
+            assertThat(gardenerBrowser.patch(item(item), "{\"status\":\"LAST_TIME\"}").statusCode()).isEqualTo(200);
+            assertThat(gardenerBrowser.patch(item(item), quantityJson(3, crate)).statusCode()).isEqualTo(200);
+
+            JsonNode only = onlyItem();
+            assertThat(only.get("status").asString()).isEqualTo("LAST_TIME");
+            assertThat(only.get("containerCount").asInt()).isEqualTo(3);
+            assertThat(only.get("containerId").asString()).isEqualTo(crate);
         }
 
         @Test
         void quantityNeedsBothNumberAndContainer() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            assertThat(gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, null, null)).statusCode())
+            assertThat(gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, null, null)).statusCode())
                     .isEqualTo(400);
-            assertThat(gardenerBrowser.put(item(item), itemJson("IN_SEASON", 0, crate, null)).statusCode())
+            assertThat(gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 0, crate, null)).statusCode())
                     .isEqualTo(400);
         }
     }
@@ -174,7 +227,7 @@ class HarvestPlanItemIntegrationTests {
         void noteIsSavedAndTheKitchenReadsItOnTheOrderPage() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, crate, "Small leaves this week"));
+            gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, crate, "Small leaves this week"));
 
             JsonNode ordered = get(kitchenWithACustomer(), "/api/v1/orders/weeks/2030/30").get("crops").get(0);
             assertThat(ordered.get("note").asString()).isEqualTo("Small leaves this week");
@@ -183,19 +236,108 @@ class HarvestPlanItemIntegrationTests {
         @Test
         void emptyNoteRemovesTheNote() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
-            gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, crate, "Small leaves"));
+            gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, crate, "Small leaves"));
 
-            gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, crate, ""));
+            gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, crate, ""));
 
             assertThat(onlyItem().has("note")).isFalse();
+        }
+
+        @Test
+        void anEmptyNoteAloneRemovesOnlyTheNote() throws Exception {
+            String item = idOf(gardenerBrowser.post(items(), addJson(spinach, "IN_SEASON", 2, crate, "Small leaves")));
+
+            assertThat(gardenerBrowser.patch(item(item), "{\"note\":\"\"}").statusCode()).isEqualTo(200);
+
+            JsonNode only = onlyItem();
+            assertThat(only.has("note")).isFalse();
+            assertThat(only.get("status").asString()).isEqualTo("IN_SEASON");
+            assertThat(only.get("containerCount").asInt()).isEqualTo(2);
         }
 
         @Test
         void tooLongNoteIsRejected() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            assertThat(gardenerBrowser.put(item(item), itemJson("IN_SEASON", 2, crate, "a".repeat(501))).statusCode())
+            assertThat(gardenerBrowser.patch(item(item), itemJson("IN_SEASON", 2, crate, "a".repeat(501))).statusCode())
                     .isEqualTo(400);
+        }
+    }
+
+    /**
+     * #175: two gardeners have the crop open, and the first one's screen is not read again after the
+     * second one's change. Both changes are there afterwards, because only what was changed is sent.
+     */
+    @Nested
+    class TwoGardenersWithTheSameCropOpen {
+
+        private BrowserSession colleagueBrowser;
+        private String item;
+
+        @BeforeEach
+        void bothHaveSpinachOpen() throws Exception {
+            colleagueBrowser = loggedIn(colleague(Role.GARDENER));
+            item = add(spinach, "IN_SEASON", 3, crate);
+        }
+
+        @Test
+        void aQuantityFromAnOldScreenKeepsTheOthersStatus() throws Exception {
+            save(colleagueBrowser, "{\"status\":\"PAUSE\"}");
+
+            save(gardenerBrowser, quantityJson(4, crate));
+
+            assertItem("PAUSE", 4, null);
+        }
+
+        @Test
+        void aNoteFromAnOldScreenKeepsTheOthersStatus() throws Exception {
+            save(colleagueBrowser, "{\"status\":\"PAUSE\"}");
+
+            save(gardenerBrowser, "{\"note\":\"Small leaves\"}");
+
+            assertItem("PAUSE", 3, "Small leaves");
+        }
+
+        @Test
+        void aStatusFromAnOldScreenKeepsTheOthersQuantity() throws Exception {
+            save(colleagueBrowser, quantityJson(4, crate));
+
+            save(gardenerBrowser, "{\"status\":\"PAUSE\"}");
+
+            assertItem("PAUSE", 4, null);
+        }
+
+        private void save(BrowserSession browser, String change) throws Exception {
+            HttpResponse<String> saved = browser.patch(item(item), change);
+            assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        }
+
+        private void assertItem(String status, int count, String note) throws Exception {
+            JsonNode only = onlyItem();
+            assertThat(only.get("status").asString()).isEqualTo(status);
+            assertThat(only.get("containerCount").asInt()).isEqualTo(count);
+            assertThat(only.get("containerId").asString()).isEqualTo(crate);
+            assertThat(only.has("note") ? only.get("note").asString() : null).isEqualTo(note);
+        }
+    }
+
+    /** A request that changes nothing is a mistake in the caller, also when every field is null. */
+    @Nested
+    class NothingSent {
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "{}",
+            "{\"status\":null,\"containerCount\":null,\"containerId\":null,\"note\":null}"
+        })
+        void anEmptyChangeIsRejected(String body) throws Exception {
+            String item = add(spinach, "IN_SEASON", 2, crate);
+
+            HttpResponse<String> changed = gardenerBrowser.patch(item(item), body);
+
+            assertThat(changed.statusCode()).isEqualTo(400);
+            assertThat(json.readTree(changed.body()).get("detail").asString())
+                    .isEqualTo(SingleItemChange.NOTHING_CHANGED);
         }
     }
 
@@ -263,7 +405,7 @@ class HarvestPlanItemIntegrationTests {
 
             assertThat(second).isNotEqualTo(first);
             assertThat(onlyItem().get("status").asString()).isEqualTo("LAST_TIME");
-            assertThat(gardenerBrowser.put(item(first), itemJson("PAUSE", null, null, null)).statusCode())
+            assertThat(gardenerBrowser.patch(item(first), itemJson("PAUSE", null, null, null)).statusCode())
                     .isEqualTo(404);
         }
 
@@ -278,7 +420,7 @@ class HarvestPlanItemIntegrationTests {
                         .update();
                 CompletableFuture<HttpResponse<String>> change = CompletableFuture.supplyAsync(() -> {
                     try {
-                        return gardenerBrowser.put(item(item), itemJson("PAUSE", null, null, null));
+                        return gardenerBrowser.patch(item(item), itemJson("PAUSE", null, null, null));
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
@@ -325,7 +467,7 @@ class HarvestPlanItemIntegrationTests {
 
             HttpResponse<String> added =
                     gardenerBrowser.post(PLANS + "/" + closedPlan + "/items", addJson(kale, "NEW", 1, crate, null));
-            HttpResponse<String> changed = gardenerBrowser.put(closedItem, itemJson("PAUSE", null, null, null));
+            HttpResponse<String> changed = gardenerBrowser.patch(closedItem, itemJson("PAUSE", null, null, null));
             HttpResponse<String> removed = gardenerBrowser.delete(closedItem);
 
             assertThat(added.statusCode()).isEqualTo(409);
@@ -348,9 +490,9 @@ class HarvestPlanItemIntegrationTests {
             String item = add(spinach, "IN_SEASON", 2, crate);
             BrowserSession kitchen = loggedIn(colleague(Role.KITCHEN));
 
-            assertThat(kitchen.put(item(item), itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(403);
-            assertThat(kitchen.put(item(item), itemJson("IN_SEASON", 9, crate, null)).statusCode()).isEqualTo(403);
-            assertThat(kitchen.put(item(item), itemJson("IN_SEASON", 2, crate, "Note")).statusCode()).isEqualTo(403);
+            assertThat(kitchen.patch(item(item), itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(403);
+            assertThat(kitchen.patch(item(item), itemJson("IN_SEASON", 9, crate, null)).statusCode()).isEqualTo(403);
+            assertThat(kitchen.patch(item(item), itemJson("IN_SEASON", 2, crate, "Note")).statusCode()).isEqualTo(403);
             JsonNode only = onlyItem();
             assertThat(only.get("status").asString()).isEqualTo("IN_SEASON");
             assertThat(only.get("containerCount").asInt()).isEqualTo(2);
@@ -371,7 +513,7 @@ class HarvestPlanItemIntegrationTests {
         void adminWithoutGardenerCannotChangeAddOrRemove() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            assertThat(adminBrowser.put(item(item), itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(403);
+            assertThat(adminBrowser.patch(item(item), itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(403);
             assertThat(adminBrowser.post(items(), addJson(kale, "NEW", 1, crate, null)).statusCode()).isEqualTo(403);
             assertThat(adminBrowser.delete(item(item)).statusCode()).isEqualTo(403);
         }
@@ -381,7 +523,7 @@ class HarvestPlanItemIntegrationTests {
             BrowserSession gardenerAdmin = loggedIn(colleague(Role.GARDENER, Role.ADMIN));
             String item = idOf(gardenerAdmin.post(items(), addJson(spinach, "NEW", 1, crate, null)));
 
-            assertThat(gardenerAdmin.put(item(item), itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(200);
+            assertThat(gardenerAdmin.patch(item(item), itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(200);
             assertThat(gardenerAdmin.delete(item(item)).statusCode()).isEqualTo(204);
         }
 
@@ -389,7 +531,7 @@ class HarvestPlanItemIntegrationTests {
         void changeWithoutCsrfTokenIsRejected() throws Exception {
             String item = add(spinach, "IN_SEASON", 2, crate);
 
-            assertThat(gardenerBrowser.putWithCsrfHeader(item(item), itemJson("PAUSE", null, null, null), null)
+            assertThat(gardenerBrowser.patchWithCsrfHeader(item(item), itemJson("PAUSE", null, null, null), null)
                             .statusCode())
                     .isEqualTo(403);
             assertThat(gardenerBrowser.postWithCsrfHeader(items(), addJson(kale, "NEW", 1, crate, null), null)
@@ -429,10 +571,10 @@ class HarvestPlanItemIntegrationTests {
         void changingAnItemByIdInAnotherOrganisationAnswers404() throws Exception {
             String theirs = PLANS + "/" + theirPlan + "/items/" + theirItem;
 
-            assertThat(gardenerBrowser.put(theirs, itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(404);
+            assertThat(gardenerBrowser.patch(theirs, itemJson("PAUSE", null, null, null)).statusCode()).isEqualTo(404);
             assertThat(gardenerBrowser.delete(theirs).statusCode()).isEqualTo(404);
             // Their item through our plan id is not found either.
-            assertThat(gardenerBrowser.put(item(theirItem), itemJson("PAUSE", null, null, null)).statusCode())
+            assertThat(gardenerBrowser.patch(item(theirItem), itemJson("PAUSE", null, null, null)).statusCode())
                     .isEqualTo(404);
             assertThat(gardenerBrowser.delete(item(theirItem)).statusCode()).isEqualTo(404);
             assertThat(get(otherGardener, PLANS + "/" + theirPlan).get("items").get(0).get("status").asString())
@@ -465,7 +607,7 @@ class HarvestPlanItemIntegrationTests {
             String item = add(spinach, "IN_SEASON", 2, crate);
             String week31 = idOf(gardenerBrowser.post(PLANS, "{\"isoYear\":2030,\"isoWeek\":31}"));
 
-            assertThat(gardenerBrowser.put(PLANS + "/" + week31 + "/items/" + item, itemJson("PAUSE", null, null, null))
+            assertThat(gardenerBrowser.patch(PLANS + "/" + week31 + "/items/" + item, itemJson("PAUSE", null, null, null))
                             .statusCode())
                     .isEqualTo(404);
         }
@@ -517,6 +659,10 @@ class HarvestPlanItemIntegrationTests {
                 + "}";
     }
 
+    private static String quantityJson(int count, String containerId) {
+        return "{\"containerCount\":" + count + ",\"containerId\":\"" + containerId + "\"}";
+    }
+
     private static String addJson(String cropId, String status, Integer count, String containerId, String note) {
         return "{\"cropId\":\"" + cropId + "\"," + itemJson(status, count, containerId, note).substring(1);
     }
@@ -532,6 +678,14 @@ class HarvestPlanItemIntegrationTests {
                 "/api/v1/crops",
                 "{\"name\":\"" + name + "\",\"categoryId\":\"" + categoryId + "\",\"containerIds\":[\"" + containers
                         + "\"]}"));
+    }
+
+    private void unlinkCrateFromSpinach() throws Exception {
+        HttpResponse<String> changed = adminBrowser.put(
+                "/api/v1/crops/" + spinach,
+                "{\"name\":\"Spinach\",\"categoryId\":\"" + category + "\",\"containerIds\":[\"" + halfCrate
+                        + "\"]}");
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
     }
 
     private JsonNode get(BrowserSession browser, String path) throws Exception {

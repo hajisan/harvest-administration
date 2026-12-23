@@ -72,7 +72,9 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
      */
     static HarvestPlanItem added(
             HarvestPlan plan, UUID cropId, Set<UUID> cropContainerIds, PlanItemDetails details) {
-        rejectContainerOfAnotherCrop(details, cropContainerIds, null);
+        if (details.hasQuantity()) {
+            rejectContainerOfAnotherCrop(details.containerId(), cropContainerIds, null);
+        }
         HarvestPlanItem item = new HarvestPlanItem(
                 plan.getOrganisationId(),
                 plan.getId(),
@@ -93,16 +95,23 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
     }
 
     /**
-     * Sets status, quantity and note (US-HL-02). A newly chosen container must be one of the crop's
-     * (AC4). The item's current container may stay, even if it has since been unlinked from the
-     * crop, so the gardener can change the status of a copied item without choosing again.
+     * Sets what is in the change and leaves the rest (US-HL-02, #175). A newly chosen container must
+     * be one of the crop's (AC4). The item's current container may stay, even if it has since been
+     * unlinked from the crop, so the gardener can change the number on a copied item without
+     * choosing again.
      */
-    void change(PlanItemDetails details, Set<UUID> cropContainerIds) {
-        rejectContainerOfAnotherCrop(details, cropContainerIds, containerId);
-        status = details.status();
-        containerCount = details.containerCount();
-        containerId = details.containerId();
-        note = details.note();
+    void change(SingleItemChange change, Set<UUID> cropContainerIds) {
+        if (change.setsQuantity()) {
+            rejectContainerOfAnotherCrop(change.containerId(), cropContainerIds, containerId);
+            containerCount = change.containerCount();
+            containerId = change.containerId();
+        }
+        if (change.setsStatus()) {
+            status = change.status();
+        }
+        if (change.setsNote()) {
+            note = change.note().isEmpty() ? null : change.note();
+        }
     }
 
     /**
@@ -131,8 +140,8 @@ class HarvestPlanItem extends OrganisationOwnedEntity {
     }
 
     private static void rejectContainerOfAnotherCrop(
-            PlanItemDetails details, Set<UUID> cropContainerIds, UUID currentContainerId) {
-        if (details.hasQuantity() && !canUse(details.containerId(), cropContainerIds, currentContainerId)) {
+            UUID container, Set<UUID> cropContainerIds, UUID currentContainerId) {
+        if (!canUse(container, cropContainerIds, currentContainerId)) {
             throw new InvalidValueException(CONTAINER_NOT_FOR_CROP);
         }
     }

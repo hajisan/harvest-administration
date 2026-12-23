@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -169,14 +168,17 @@ class HarvestPlanController {
                 .toList();
     }
 
-    @PutMapping("/{planId}/items/{itemId}")
+    @PatchMapping("/{planId}/items/{itemId}")
     @Operation(
             operationId = "changeHarvestPlanItem",
-            summary = "Set a crop's status, quantity and note on a week's harvest plan")
+            summary = "Change a crop's status, quantity or note on a week's harvest plan",
+            description = "Only what is sent is changed. An empty note removes the note. A field that is missing or null"
+                    + " is not changed.")
     @ApiResponse(responseCode = "200", description = OK)
     @ApiResponse(
             responseCode = "400",
-            description = "A field is missing or invalid, or a newly chosen container is not one of the crop's.",
+            description = "Nothing is sent, a field is invalid, only one of containerCount and containerId is sent, or"
+                    + " a newly chosen container is not one of the crop's.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = NOT_GARDENER, content = @Content)
     @ApiResponse(
@@ -191,8 +193,8 @@ class HarvestPlanController {
             @AuthenticationPrincipal AuthenticatedUser gardener,
             @PathVariable UUID planId,
             @PathVariable UUID itemId,
-            @Valid @RequestBody HarvestPlanItemRequest request) {
-        return HarvestPlanItemResponse.from(service.changeItem(gardener, planId, itemId, request.details()));
+            @Valid @RequestBody ChangeHarvestPlanItemRequest request) {
+        return HarvestPlanItemResponse.from(service.changeItem(gardener, planId, itemId, request.change()));
     }
 
     @PatchMapping("/{planId}/items/batch")

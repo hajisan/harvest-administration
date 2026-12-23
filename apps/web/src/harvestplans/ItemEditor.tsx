@@ -8,7 +8,7 @@ import { Field } from '../ui/Field'
 import { StatusPicker } from '../ui/StatusPicker'
 import { Stepper } from '../ui/Stepper'
 import { weekLabel } from '../weeks/dateText'
-import type { HarvestPlanItem, HarvestPlanItemInput } from './harvestPlansApi'
+import type { HarvestPlanItem, HarvestPlanItemChange } from './harvestPlansApi'
 import { containerInText, quantityLabel, statusOptions } from './planText'
 
 /** At most as long as the API allows (US-HL-02). */
@@ -25,8 +25,10 @@ interface Props {
   previousWeek: number
   /** The crop on last week's plan, `null` when it was not on it, `undefined` while not known. */
   lastWeek: HarvestPlanItem | null | undefined
-  value: HarvestPlanItemInput
-  onChange(next: HarvestPlanItemInput, timing: SaveTiming): void
+  /** The crop as the gardener sees it, with the changes that are not saved yet. */
+  value: HarvestPlanItem
+  /** Called with only what the gardener changed (#175). */
+  onChange(change: HarvestPlanItemChange, timing: SaveTiming): void
 }
 
 /**
@@ -50,7 +52,7 @@ export function ItemEditor({
   const chosen = value.containerId ? containers.get(value.containerId) : undefined
 
   function chooseContainer(id: string) {
-    onChange({ ...value, containerId: id, containerCount: value.containerCount ?? 1 }, 'now')
+    onChange({ containerId: id, containerCount: value.containerCount ?? 1 }, 'now')
   }
 
   return (
@@ -59,7 +61,7 @@ export function ItemEditor({
         label={`Status i uge ${week}`}
         options={statusOptions}
         value={value.status}
-        onChange={(status) => onChange({ ...value, status }, 'now')}
+        onChange={(status) => onChange({ status }, 'now')}
       />
       {choices.length === 0 ? (
         <p className="app-plan-hint">
@@ -79,13 +81,15 @@ export function ItemEditor({
           onChange={chooseContainer}
         />
       )}
-      <NoteToKitchens note={value.note} onSave={(note) => onChange({ ...value, note }, 'now')} />
+      <NoteToKitchens note={value.note} onSave={(note) => onChange({ note }, 'now')} />
       {chosen && value.containerCount !== undefined && (
         <Stepper
           label={`Antal × ${containerInText(chosen)}`}
           last={lastWeekText(previousWeek, lastWeek, containers)}
           value={value.containerCount}
-          onChange={(containerCount) => onChange({ ...value, containerCount }, 'soon')}
+          onChange={(containerCount) =>
+            onChange({ containerCount, containerId: chosen.id }, 'soon')
+          }
         />
       )}
     </>
@@ -104,43 +108,52 @@ function lastWeekText(
 
 interface NoteProps {
   note: string | undefined
-  onSave(note: string | undefined): void
+  /** An empty note removes it. */
+  onSave(note: string): void
+}
+
+/** What is typed, and the note as it was when the field was opened. */
+interface NoteDraft {
+  opened: string
+  text: string
 }
 
 /** The note to the kitchens as a closed button that opens a field with "Gem note" (AC6). */
 function NoteToKitchens({ note, onSave }: NoteProps) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useState<NoteDraft | null>(null)
 
   if (draft === null) {
     return note ? (
       <div className="app-plan-note">
         <span className="label">Note til køkkenet</span>
         <p>{note}</p>
-        <Button onClick={() => setDraft(note)}>Ret note</Button>
+        <Button onClick={() => setDraft({ opened: note, text: note })}>Ret note</Button>
       </div>
     ) : (
-      <Button className="app-plan-note-add" onClick={() => setDraft('')}>
+      <Button className="app-plan-note-add" onClick={() => setDraft({ opened: '', text: '' })}>
         Tilføj note til køkkenet
       </Button>
     )
   }
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  function save(event: FormEvent<HTMLFormElement>, { opened, text }: NoteDraft) {
     event.preventDefault()
-    const trimmed = draft?.trim()
-    onSave(trimmed ? trimmed : undefined)
+    const trimmed = text.trim()
+    // Compared with the note that was opened, not the newest: another gardener may have changed it
+    // meanwhile, and a note that was not edited here must not overwrite theirs (#175).
+    if (trimmed !== opened) onSave(trimmed)
     setDraft(null)
   }
 
   return (
-    <form className="app-plan-note" onSubmit={save}>
+    <form className="app-plan-note" onSubmit={(event) => save(event, draft)}>
       <Field
         label="Note til køkkenet"
-        value={draft}
+        value={draft.text}
         maxLength={MAX_NOTE_LENGTH}
         autoComplete="off"
         autoFocus
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => setDraft({ ...draft, text: event.target.value })}
       />
       <span className="app-actions">
         <Button type="submit" variant="primary">

@@ -737,6 +737,10 @@ so that **the kitchens know what they can order**.
 7. *Given* a harvest plan for an open week, *when* I add a crop that is not archived and not already on the plan, *then* it appears on the list with the status and quantity I choose. *When* I remove a crop from the plan, *then* it disappears from the list and is kept as deleted with who and when (BR-10). `KITCHEN` cannot add or remove crops (403).
 8. *Given* a closed week, *when* I add, change or remove a crop through the API, *then* the request is rejected (409), and the page shows the lock banner without edit controls.
 
+**Notes**
+
+- Decided 2026-12-23 (#175): only what the gardener changed on a crop is saved. The status, the quantity (number and container together) and the note are kept apart, so two gardeners with the same crop open do not overwrite each other's changes. If both change the same one, the last change stands. An empty note removes the note. A quantity can be replaced but not removed: a crop that is not harvested is set to "Pause" or "Finished".
+
 ### US-HL-03 Walk the field by category on a phone
 
 **Area:** Harvest plan · **Priority:** Must · **Requirements:** F-HL-04, F-HL-08

@@ -604,8 +604,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set a crop's status, quantity and note on a week's harvest plan */
-        put: operations["changeHarvestPlanItem"];
+        put?: never;
         post?: never;
         /**
          * Remove a crop from a week's harvest plan
@@ -614,7 +613,11 @@ export interface paths {
         delete: operations["removeHarvestPlanItem"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a crop's status, quantity or note on a week's harvest plan
+         * @description Only what is sent is changed. An empty note removes the note. A field that is missing or null is not changed.
+         */
+        patch: operations["changeHarvestPlanItem"];
         trace?: never;
     };
     "/api/v1/harvest-plans/{planId}/ordered-crops": {
@@ -1282,6 +1285,27 @@ export interface components {
         ChangeActiveRequest: {
             active: boolean;
         };
+        /** @description Only what is changed is sent. At least one field is required. */
+        ChangeHarvestPlanItemRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId. Both missing: the quantity is not changed.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers, or the one the item already has. Sent together with containerCount. Both missing: the quantity is not changed.
+             */
+            containerId?: string;
+            /** @description The new note to the kitchens. Empty: the note is removed. Missing: not changed. */
+            note?: string;
+            /**
+             * @description The new status. Missing: not changed.
+             * @enum {string}
+             */
+            status?: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
         ChangeHarvestPlanItemsRequest: {
             /**
              * Format: int32
@@ -1688,23 +1712,6 @@ export interface components {
         FreeRequest: {
             /** @description True marks the weighing free, false undoes it. */
             free: boolean;
-        };
-        HarvestPlanItemRequest: {
-            /**
-             * Format: int32
-             * @description Number of containers. Sent together with containerId, or neither.
-             * @example 3
-             */
-            containerCount?: number;
-            /**
-             * Format: uuid
-             * @description One of the crop's containers. Sent together with containerCount, or neither.
-             */
-            containerId?: string;
-            /** @description A note to the kitchens. Empty or missing means no note. */
-            note?: string;
-            /** @enum {string} */
-            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
         };
         HarvestPlanItemResponse: {
             /**
@@ -4898,74 +4905,6 @@ export interface operations {
             };
         };
     };
-    changeHarvestPlanItem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                planId: string;
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HarvestPlanItemRequest"];
-            };
-        };
-        responses: {
-            /** @description OK. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HarvestPlanItemResponse"];
-                };
-            };
-            /** @description A field is missing or invalid, or a newly chosen container is not one of the crop's. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Not logged in. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not a gardener, or the CSRF token is missing. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such harvest plan or item in the organisation. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The week is closed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     removeHarvestPlanItem: {
         parameters: {
             query?: never;
@@ -5009,6 +4948,74 @@ export interface operations {
                 };
             };
             /** @description The week is closed, or kitchens have ordered the crop. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeHarvestPlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"];
+                };
+            };
+            /** @description Nothing is sent, a field is invalid, only one of containerCount and containerId is sent, or a newly chosen container is not one of the crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or item in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The week is closed. */
             409: {
                 headers: {
                     [name: string]: unknown;

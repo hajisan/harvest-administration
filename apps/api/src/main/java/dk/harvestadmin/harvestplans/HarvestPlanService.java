@@ -175,13 +175,16 @@ class HarvestPlanService {
                 .toList());
     }
 
-    /** Sets a crop's status, quantity and note on the plan (US-HL-02 AC1, AC4 and AC6). */
+    /**
+     * Sets a crop's status, quantity or note on the plan (US-HL-02 AC1, AC4 and AC6). Only what is in
+     * the change is set, so another gardener's change to the rest is kept (#175).
+     */
     @Transactional
     @PreAuthorize("hasRole('GARDENER')")
     public HarvestPlanItem changeItem(
-            AuthenticatedUser gardener, UUID planId, UUID itemId, PlanItemDetails details) {
+            AuthenticatedUser gardener, UUID planId, UUID itemId, SingleItemChange change) {
         HarvestPlanItem item = openItem(gardener, planId, itemId);
-        item.change(details, crops.choice(gardener, item.getCropId()).containerIds());
+        item.change(change, crops.choice(gardener, item.getCropId()).containerIds());
         return item;
     }
 

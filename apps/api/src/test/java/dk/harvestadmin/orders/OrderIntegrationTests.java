@@ -190,7 +190,7 @@ class OrderIntegrationTests {
         void changingThePlansContainerKeepsTheLinesAndRecountsWhatIsLeft() throws Exception {
             save(kitchenA, spinachItem, WEDNESDAY, lineJson(null, 1, halfCrate, null));
 
-            HttpResponse<String> changed = gardenerBrowser.put(
+            HttpResponse<String> changed = gardenerBrowser.patch(
                     item(spinachItem), itemJson("IN_SEASON", 6, halfCrate, null));
             assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
 
@@ -313,7 +313,7 @@ class OrderIntegrationTests {
         void aPausedOrFinishedCropCannotBeOrderedOrChangedButItsLinesCanBeCancelled(String status) throws Exception {
             String lineId =
                     save(kitchenA, spinachItem, THURSDAY, lineJson(null, 2, crate, null)).get("lines").get(0).get("id").asString();
-            assertThat(gardenerBrowser.put(item(spinachItem), itemJson(status, 4, crate, null)).statusCode())
+            assertThat(gardenerBrowser.patch(item(spinachItem), itemJson(status, 4, crate, null)).statusCode())
                     .isEqualTo(200);
 
             JsonNode row = onlyCrop(week(kitchenA, WEEK_31));

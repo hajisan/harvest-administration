@@ -9,7 +9,7 @@ import type { Crop, CropsApi } from '../crops/cropsApi'
 import type {
   HarvestPlan,
   HarvestPlanItem,
-  HarvestPlanItemInput,
+  HarvestPlanItemChange,
   HarvestPlansApi,
   HarvestPlanWeek,
   NewHarvestPlanItem,
@@ -80,15 +80,15 @@ function fakeHarvestPlansApi(initial: HarvestPlan[] = []): HarvestPlansApi {
     addItems: vi.fn(async (planId: string, newItems: NewHarvestPlanItem[]) => {
       const added = newItems.map((input) => ({
         id: `${input.cropId}-added`,
-        cropId: input.cropId,
         ...withoutEmpty(input),
       }))
       update(planId, (items) => [...items, ...added])
       return { ok: true as const, value: added }
     }),
-    changeItem: vi.fn(async (planId: string, itemId: string, input: HarvestPlanItemInput) => {
+    changeItem: vi.fn(async (planId: string, itemId: string, change: HarvestPlanItemChange) => {
       const found = [...plans.values()].flatMap((p) => p.items).find((i) => i.id === itemId)
-      const changed = { id: itemId, cropId: found?.cropId ?? '', ...withoutEmpty(input) }
+      if (!found) return { ok: false as const, reason: 'not-found' as const }
+      const changed = withChange(found, change)
       update(planId, (items) => items.map((i) => (i.id === itemId ? changed : i)))
       return { ok: true as const, value: changed }
     }),
@@ -107,11 +107,16 @@ function fakeHarvestPlansApi(initial: HarvestPlan[] = []): HarvestPlansApi {
   }
 }
 
+/** As the API saves: what is not sent is not touched, and an empty note removes the note (#175). */
+function withChange(item: HarvestPlanItem, change: HarvestPlanItemChange): HarvestPlanItem {
+  const changed = { ...item, ...withoutEmpty(change) }
+  if (changed.note === '') delete changed.note
+  return changed
+}
+
 /** As the API answers: missing values are left out. */
-function withoutEmpty(input: HarvestPlanItemInput) {
-  return Object.fromEntries(
-    Object.entries(input).filter(([, value]) => value !== undefined),
-  ) as HarvestPlanItemInput
+function withoutEmpty<T extends object>(input: T): T {
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as T
 }
 
 function fakeAuthApi(user: CurrentUser): AuthApi {
@@ -326,9 +331,26 @@ function openWeek50() {
   ])
 }
 
+/** Holds the answers to `changeItem` back until the test gives them, in the order they were sent. */
+function heldAnswers(api: HarvestPlansApi) {
+  const save = api.changeItem
+  const answers: (() => void)[] = []
+  api.changeItem = vi.fn(
+    (...args: Parameters<HarvestPlansApi['changeItem']>) =>
+      new Promise<Awaited<ReturnType<HarvestPlansApi['changeItem']>>>((resolve) => {
+        answers.push(() => void save(...args).then(resolve))
+      }),
+  )
+  return { answerNext: () => answers.shift()?.(), save }
+}
+
 async function openCrop(name: string) {
   await userEvent.click(within(await cropList()).getByRole('button', { name: new RegExp(name) }))
   return screen.findByRole('region', { name })
+}
+
+function weekWithANote(note: string) {
+  return fakeHarvestPlansApi([plan(50, [{ ...item('a', spinach.id, 'IN_SEASON', 3), note }])])
 }
 
 function row(name: string) {
@@ -347,12 +369,7 @@ describe('status and quantity per crop (US-HL-02)', () => {
 
     await userEvent.click(within(detail).getByRole('radio', { name: 'Sidste gang' }))
 
-    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
-      status: 'LAST_TIME',
-      containerCount: 3,
-      containerId: 'crate',
-      note: undefined,
-    })
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', { status: 'LAST_TIME' })
     expect(within(detail).getByRole('radio', { name: 'Sidste gang' })).toBeChecked()
     await waitFor(() =>
       expect(within(row('Spinat')).getByText('Sidste gang').closest('.hv-badge')).toHaveClass(
@@ -406,10 +423,8 @@ describe('status and quantity per crop (US-HL-02)', () => {
     await userEvent.click(within(containers).getByRole('radio', { name: /Halv kasse/ }))
 
     expect(api.changeItem).toHaveBeenLastCalledWith('plan-50', 'a', {
-      status: 'IN_SEASON',
       containerCount: 3,
       containerId: 'half-crate',
-      note: undefined,
     })
     await waitFor(() => expect(row('Spinat')).toHaveTextContent('3 × halv kasse'))
   })
@@ -426,10 +441,8 @@ describe('status and quantity per crop (US-HL-02)', () => {
     expect(within(quantity).getByText('5')).toBeInTheDocument()
     await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(1))
     expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
-      status: 'IN_SEASON',
       containerCount: 5,
       containerId: 'crate',
-      note: undefined,
     })
     expect(row('Spinat')).toHaveTextContent('5 × kasse')
   })
@@ -465,12 +478,7 @@ describe('status and quantity per crop (US-HL-02)', () => {
     await userEvent.type(within(detail).getByLabelText('Note til køkkenet'), 'Kun små blade')
     await userEvent.click(within(detail).getByRole('button', { name: 'Gem note' }))
 
-    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
-      status: 'IN_SEASON',
-      containerCount: 3,
-      containerId: 'crate',
-      note: 'Kun små blade',
-    })
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', { note: 'Kun små blade' })
     expect(within(detail).getByText('Kun små blade')).toBeInTheDocument()
     expect(within(detail).getByRole('button', { name: 'Ret note' })).toBeInTheDocument()
   })
@@ -513,6 +521,135 @@ describe('status and quantity per crop (US-HL-02)', () => {
     expect(within(detail).getByRole('radio', { name: /^Kasse/ })).toBeChecked()
     expect(api.changeItem).toHaveBeenCalledTimes(1)
     expect(row('Spinat')).toHaveTextContent('3 × kasse')
+  })
+
+  it('#175: a quantity from an old screen keeps the pause another gardener has set', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+    await api.changeItem('plan-50', 'a', { status: 'PAUSE' })
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Flere' }))
+
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(2))
+    const now = await api.week(2026, 50)
+    expect(now.ok && now.value.plan?.items[0]).toMatchObject({ status: 'PAUSE', containerCount: 4 })
+  })
+
+  it('#175: a status chosen while a number waits sends both at once, and neither is lost', async () => {
+    const api = openWeek50()
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Flere' }))
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Sidste gang' }))
+
+    // Well within the stepper's pause of 500 ms, so the status took the number with it.
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(1), { timeout: 200 })
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', {
+      status: 'LAST_TIME',
+      containerCount: 4,
+      containerId: 'crate',
+    })
+    await waitFor(() => expect(row('Spinat')).toHaveTextContent('4 × kasse'))
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(api.changeItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('#175: the answer shows another gardener’s change, but not over a number that still waits', async () => {
+    const api = openWeek50()
+    const { answerNext, save } = heldAnswers(api)
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Pause' }))
+    await save('plan-50', 'a', {
+      containerCount: 9,
+      containerId: 'half-crate',
+      note: 'Fra en kollega',
+    })
+    await userEvent.click(within(detail).getByRole('button', { name: 'Flere' }))
+    answerNext()
+
+    expect(await within(detail).findByText('Fra en kollega')).toBeInTheDocument()
+    expect(within(detail).getByRole('radio', { name: 'Pause' })).toBeChecked()
+    const quantity = within(detail).getByRole('group', { name: 'Antal × kasse' })
+    expect(within(quantity).getByText('4')).toBeInTheDocument()
+
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(2))
+    expect(api.changeItem).toHaveBeenLastCalledWith('plan-50', 'a', {
+      containerCount: 4,
+      containerId: 'crate',
+    })
+  })
+
+  it('#175: the answer does not undo a change that is sent but not answered', async () => {
+    const api = openWeek50()
+    const { answerNext } = heldAnswers(api)
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: /Halv kasse/ }))
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Slut' }))
+    answerNext()
+
+    await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(2))
+    expect(api.changeItem).toHaveBeenLastCalledWith('plan-50', 'a', { status: 'FINISHED' })
+    expect(within(detail).getByRole('radio', { name: 'Slut' })).toBeChecked()
+    expect(within(detail).getByRole('radio', { name: /Halv kasse/ })).toBeChecked()
+    answerNext()
+    await waitFor(() => expect(within(row('Spinat')).getByText('Slut')).toBeInTheDocument())
+  })
+
+  it('#175: emptying the note removes it, and nothing else is sent', async () => {
+    const api = weekWithANote('Vores note')
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Ret note' }))
+    await userEvent.clear(within(detail).getByLabelText('Note til køkkenet'))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Gem note' }))
+
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', { note: '' })
+    expect(
+      await within(detail).findByRole('button', { name: 'Tilføj note til køkkenet' }),
+    ).toBeInTheDocument()
+  })
+
+  it('#175: "Gem note" without edits keeps the note another gardener wrote meanwhile', async () => {
+    const api = weekWithANote('x')
+    const { answerNext, save } = heldAnswers(api)
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('radio', { name: 'Pause' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Ret note' }))
+    await save('plan-50', 'a', { note: 'y' })
+    answerNext()
+    // The answer to the status has reached the screen, and it holds the note "y".
+    await waitFor(() => expect(within(row('Spinat')).getByText('Pause')).toBeInTheDocument())
+    expect(within(detail).getByLabelText('Note til køkkenet')).toHaveValue('x')
+    await userEvent.click(within(detail).getByRole('button', { name: 'Gem note' }))
+
+    expect(within(detail).getByText('y')).toBeInTheDocument()
+    expect(api.changeItem).toHaveBeenCalledTimes(1)
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'a', { status: 'PAUSE' })
+  })
+
+  it('#175: a number that was never sent is not shown when removing the crop is refused', async () => {
+    const api = openWeek50()
+    api.removeItem = vi.fn(async () => ({ ok: false as const, reason: 'has-orders' as const }))
+    renderPlan(api)
+    const detail = await openCrop('Spinat')
+
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern fra høstlisten' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Flere' }))
+    await userEvent.click(within(detail).getByRole('button', { name: 'Fjern spinat' }))
+
+    await screen.findByText('Afgrøden har bestillinger. Sæt den på Slut i stedet.')
+    expect(api.changeItem).not.toHaveBeenCalled()
+    const quantity = within(detail).getByRole('group', { name: 'Antal × kasse' })
+    expect(within(quantity).getByText('3')).toBeInTheDocument()
   })
 
   it('AC7: a second tap on "Fjern" does not remove the crop twice', async () => {
@@ -565,7 +702,6 @@ describe('status and quantity per crop (US-HL-02)', () => {
 
     await waitFor(() =>
       expect(api.changeItem).toHaveBeenLastCalledWith('plan-50', 'kale-added', {
-        status: 'IN_SEASON',
         containerId: 'crate',
         containerCount: 1,
       }),
@@ -717,12 +853,7 @@ describe('walk the field by category on a phone (US-HL-03)', () => {
     const detail = await openCrop('Rucola')
     await userEvent.click(within(detail).getByRole('radio', { name: 'Pause' }))
 
-    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'c', {
-      status: 'PAUSE',
-      containerCount: 2,
-      containerId: 'crate',
-      note: undefined,
-    })
+    expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'c', { status: 'PAUSE' })
   })
 
   it('AC1: going back from a crop on a phone keeps the chosen category', async () => {
@@ -750,10 +881,8 @@ describe('walk the field by category on a phone (US-HL-03)', () => {
     // Well within the stepper's pause of 500 ms, so only switching category can have sent it.
     await waitFor(() => expect(api.changeItem).toHaveBeenCalledTimes(1), { timeout: 200 })
     expect(api.changeItem).toHaveBeenCalledWith('plan-50', 'c', {
-      status: 'IN_SEASON',
       containerCount: 3,
       containerId: 'crate',
-      note: undefined,
     })
     expect(screen.queryByRole('region', { name: 'Rucola' })).not.toBeInTheDocument()
   })

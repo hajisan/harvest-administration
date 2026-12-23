@@ -27,7 +27,7 @@ import {
   type ChangeItemsFailure,
   type HarvestPlan,
   type HarvestPlanItem,
-  type HarvestPlanItemInput,
+  type HarvestPlanItemChange,
   type HarvestPlansApi,
   type HarvestPlansFailure,
   type HarvestPlanWeek,
@@ -782,14 +782,10 @@ function PlanList({
   )
 }
 
-/** The item as the API takes it back: the fields the gardener sets. */
-function inputOf(item: HarvestPlanItem): HarvestPlanItemInput {
-  return {
-    status: item.status,
-    containerCount: item.containerCount,
-    containerId: item.containerId,
-    note: item.note,
-  }
+/** The item with a change that is not saved yet, as the API will save it: an empty note is none. */
+function withChange(item: HarvestPlanItem, change: HarvestPlanItemChange): HarvestPlanItem {
+  const changed = { ...item, ...change }
+  return { ...changed, note: changed.note || undefined }
 }
 
 /** "Kål, sæson uge 36–12", or the category alone when no weeks are expected (LineHeader). */
@@ -821,21 +817,23 @@ interface EditableItemProps {
 
 /**
  * A crop on an open week's plan. Every change is saved at once, a stepper tap after a short pause,
- * one request after the other, so the last change wins (US-HL-02, US-HL-03 AC2). If saving fails,
- * the values go back to what was last saved.
+ * one request after the other, so the last change wins (US-HL-02, US-HL-03 AC2). Only what was changed
+ * is sent (#175). The screen shows the item as last saved, which may hold another gardener's change,
+ * with the changes that are not answered yet on top. If saving fails, those are dropped, so the
+ * values go back to what was last saved.
  */
 function EditableItem(props: EditableItemProps) {
   const { plan, item, master, previousWeek, lastWeek } = props
   const crop = master.crops.get(item.cropId)
-  const [value, setValue] = useState<HarvestPlanItemInput>(() => inputOf(item))
+  const [unanswered, setUnanswered] = useState<HarvestPlanItemChange[]>([])
+  const value = unanswered.reduce(withChange, item)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
-  const saved = useRef(inputOf(item))
   const queue = useRef<Promise<void>>(Promise.resolve())
   // Raised when a save fails, so the changes waiting behind it are not sent.
   const generation = useRef(0)
   const removing = useRef(false)
   const [removeBusy, setRemoveBusy] = useState(false)
-  const waiting = useRef<{ timer: number; input: HarvestPlanItemInput } | null>(null)
+  const waiting = useRef<{ timer: number; change: HarvestPlanItemChange } | null>(null)
   // The latest props for requests that finish after a re-render, or after the editor is closed.
   const latest = useRef(props)
   useEffect(() => {
@@ -843,22 +841,22 @@ function EditableItem(props: EditableItemProps) {
   })
 
   const send = useCallback(
-    (input: HarvestPlanItemInput) => {
+    (change: HarvestPlanItemChange) => {
       const sentIn = generation.current
       queue.current = queue.current.then(async () => {
         // A change made before a failed one builds on it, so it is dropped with it.
         if (sentIn !== generation.current) return
         const { api, onSaved, onSaveFailed } = latest.current
-        const result = await api.changeItem(plan.id, item.id, input)
+        const result = await api.changeItem(plan.id, item.id, change)
         if (result.ok) {
-          saved.current = inputOf(result.value)
           onSaved(result.value)
+          setUnanswered((changes) => changes.filter((other) => other !== change))
           return
         }
         generation.current += 1
         if (waiting.current) window.clearTimeout(waiting.current.timer)
         waiting.current = null
-        setValue(saved.current)
+        setUnanswered([])
         onSaveFailed(result.reason)
       })
       latest.current.onSending(queue.current)
@@ -873,24 +871,33 @@ function EditableItem(props: EditableItemProps) {
       if (!pending) return
       window.clearTimeout(pending.timer)
       waiting.current = null
-      send(pending.input)
+      send(pending.change)
     },
     [send],
   )
 
-  function change(next: HarvestPlanItemInput, timing: SaveTiming) {
-    setValue(next)
-    if (waiting.current) window.clearTimeout(waiting.current.timer)
+  /** Takes the stepper's waiting change, so it is not sent by its timer. */
+  function takeWaiting(): HarvestPlanItemChange | undefined {
+    const pending = waiting.current
+    if (pending) window.clearTimeout(pending.timer)
     waiting.current = null
+    return pending?.change
+  }
+
+  function change(next: HarvestPlanItemChange, timing: SaveTiming) {
+    // A waiting quantity goes with the next change, so neither is lost.
+    const held = takeWaiting()
+    const merged = { ...held, ...next }
+    setUnanswered((changes) => [...changes.filter((other) => other !== held), merged])
     if (timing === 'now') {
-      send(next)
+      send(merged)
       return
     }
     const timer = window.setTimeout(() => {
       waiting.current = null
-      send(next)
+      send(merged)
     }, STEPPER_PAUSE_MS)
-    waiting.current = { timer, input: next }
+    waiting.current = { timer, change: merged }
   }
 
   async function remove() {
@@ -898,14 +905,15 @@ function EditableItem(props: EditableItemProps) {
     if (!crop || removing.current) return
     removing.current = true
     setRemoveBusy(true)
-    if (waiting.current) window.clearTimeout(waiting.current.timer)
-    waiting.current = null
+    const neverSent = takeWaiting()
     await queue.current
     const result = await props.api.removeItem(plan.id, item.id)
     if (result.ok) {
       props.onRemoved(item, crop)
       return
     }
+    // The crop stays, so the screen must not show a number that was never sent.
+    setUnanswered((changes) => changes.filter((other) => other !== neverSent))
     removing.current = false
     setRemoveBusy(false)
     setConfirmingRemove(false)

@@ -4,7 +4,7 @@ import dk.harvestadmin.common.InvalidValueException;
 import java.util.UUID;
 
 /**
- * What the gardener sets on a crop of the week's plan (US-HL-02): its status, the quantity as
+ * What a crop gets when it is added to the week's plan (US-HL-02): its status, the quantity as
  * number × container (D5 in docs/design/data-model.md) and a note to the kitchens. The quantity is
  * optional but comes in pairs. A blank note is no note.
  */
@@ -19,7 +19,13 @@ record PlanItemDetails(HarvestPlanItemStatus status, Integer containerCount, UUI
         }
         requireValidQuantity(containerCount, containerId);
         note = note == null || note.isBlank() ? null : note.strip();
-        if (note != null && note.length() > MAX_NOTE_LENGTH) {
+        if (note != null) {
+            requireValidNote(note);
+        }
+    }
+
+    static void requireValidNote(String note) {
+        if (note.length() > MAX_NOTE_LENGTH) {
             throw new InvalidValueException("A note has at most " + MAX_NOTE_LENGTH + " characters");
         }
     }
