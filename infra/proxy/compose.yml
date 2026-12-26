@@ -1,0 +1,37 @@
+# The proxy in front of stage and prod: HTTPS and the only open ports (ADR-0008). Start it before the
+# environments, because it creates the networks they share with it. See infra/README.md.
+name: harvest-proxy
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Keep the volume: Let's Encrypt limits how often new ones are issued.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - stage-edge
+      - prod-edge
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  stage-edge:
+    name: harvest-stage-edge
+  prod-edge:
+    name: harvest-prod-edge
+
+volumes:
+  caddy-data:
+  caddy-config:

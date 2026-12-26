@@ -1,0 +1,73 @@
+# The user GitHub Actions logs in as. It can start one script and nothing else: see "What the deploy
+# user can do" in infra/README.md. It is not in the group docker, because that is the same as root.
+- name: Create the group deploy
+  ansible.builtin.group:
+    name: deploy
+    gid: "{{ deploy_uid }}"
+
+- name: Create the user deploy, without a password or files of its own
+  ansible.builtin.user:
+    name: deploy
+    uid: "{{ deploy_uid }}"
+    group: deploy
+    # SSH starts the script through this shell. The key file decides that it is only the script.
+    shell: /bin/sh
+    home: /var/lib/harvest-deploy
+    create_home: false
+    password: "*"
+
+- name: Create the folders, which the user cannot write to
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/var/lib/harvest-deploy, /etc/ssh/authorized_keys.d]
+
+- name: Create the folder for the deploy logs
+  ansible.builtin.file:
+    path: /var/log/harvest
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Keep the deploy logs from growing without limit
+  ansible.builtin.copy:
+    src: logrotate
+    dest: /etc/logrotate.d/harvest
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Rotate logs every day, also after a restart
+  ansible.builtin.systemd_service:
+    name: logrotate.timer
+    state: started
+    enabled: true
+
+- name: Install the deploy script
+  ansible.builtin.copy:
+    src: harvest-deploy
+    dest: /usr/local/sbin/harvest-deploy
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Let the user run the script for stage and prod as root, and nothing else
+  ansible.builtin.copy:
+    src: sudoers
+    dest: /etc/sudoers.d/deploy
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Allow one key per environment
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: /etc/ssh/authorized_keys.d/deploy
+    owner: root
+    group: root
+    mode: "0644"

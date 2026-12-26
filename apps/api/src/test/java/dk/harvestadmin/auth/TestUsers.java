@@ -22,6 +22,11 @@ public class TestUsers {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /** The user as they are after login, for tests outside this package that call a service directly. */
+    public static AuthenticatedUser authenticated(AppUser user) {
+        return new AuthenticatedUser(user);
+    }
+
     /** A new, active user with a unique e-mail and the password {@link #PASSWORD}. */
     public AppUser create(String name, Role... roles) {
         UUID organisationId = jdbc.sql("INSERT INTO organisation (name) VALUES ('Test Farm') RETURNING id")

@@ -1,0 +1,2 @@
+# Sets the integration tests' TestClock before every test (#141).
+org.springframework.test.context.TestExecutionListener=dk.harvestadmin.FixedTimeListener

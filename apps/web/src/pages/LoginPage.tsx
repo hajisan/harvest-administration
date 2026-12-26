@@ -1,8 +1,16 @@
+import { CircleX, Info, LockKeyhole, TriangleAlert, WifiOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import type { LoginFailure } from '../auth/authApi'
 import { useAuth, type LogoutNotice } from '../auth/AuthContext'
+import { passwordUncertainText } from '../auth/passwordText'
 import { landingPageFor } from '../auth/startPage'
+import { Banner } from '../ui/Banner'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import type { Glyph } from '../ui/Icon'
+import { PasswordField } from '../ui/PasswordField'
+import { Stalks } from '../ui/Stalks'
 
 const failureText: Record<LoginFailure, string> = {
   'wrong-credentials': 'Forkert e-mail eller adgangskode.',
@@ -10,13 +18,25 @@ const failureText: Record<LoginFailure, string> = {
   unavailable: 'Der er ingen forbindelse til serveren. Prøv igen.',
 }
 
+const failureIcon: Record<LoginFailure, Glyph> = {
+  'wrong-credentials': CircleX,
+  blocked: CircleX,
+  unavailable: WifiOff,
+}
+
 const noticeText: Record<LogoutNotice, string> = {
   'session-ended': 'Du er blevet logget ud. Log ind igen.',
   'own-roles-changed': 'Dine roller er ændret. Log ind igen.',
 }
 
+const noticeIcon: Record<LogoutNotice, Glyph> = {
+  'session-ended': LockKeyhole,
+  'own-roles-changed': Info,
+}
+
+/** The login card: the product's name over the stalks, because this is where one finds one's way. */
 export function LoginPage() {
-  const { user, logIn, notice } = useAuth()
+  const { user, logIn, notice, passwordUncertain } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -40,17 +60,23 @@ export function LoginPage() {
   }
 
   return (
-    <main className="login">
-      <h1>Høstadministration</h1>
-      {notice && (
-        <p role="status" className="notice">
-          {noticeText[notice]}
-        </p>
-      )}
-      <form onSubmit={handleSubmit} className="form">
-        <label className="field">
-          <span>E-mail</span>
-          <input
+    <main className="app-login">
+      <div className="app-login-card">
+        <Stalks />
+        <h1 className="title-1">Høst</h1>
+        {notice && (
+          <Banner tone="info" icon={noticeIcon[notice]}>
+            {noticeText[notice]}
+          </Banner>
+        )}
+        {passwordUncertain && (
+          <Banner tone="warn" icon={TriangleAlert}>
+            {passwordUncertainText}
+          </Banner>
+        )}
+        <form onSubmit={handleSubmit} className="app-form">
+          <Field
+            label="E-mail"
             type="email"
             name="email"
             autoComplete="username"
@@ -59,27 +85,25 @@ export function LoginPage() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>Adgangskode</span>
-          <input
-            type="password"
+          <PasswordField
+            label="Adgangskode"
             name="password"
             autoComplete="current-password"
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-        </label>
-        {failure && (
-          <p role="alert" className="alert">
-            {failureText[failure]}
-          </p>
-        )}
-        <button type="submit" className="button button-primary" disabled={submitting}>
-          {submitting ? 'Logger ind …' : 'Log ind'}
-        </button>
-      </form>
+          {failure && (
+            <Banner tone="danger" icon={failureIcon[failure]}>
+              {failureText[failure]}
+            </Banner>
+          )}
+          <Button type="submit" variant="primary" large block disabled={submitting}>
+            {submitting ? 'Logger ind …' : 'Log ind'}
+          </Button>
+          <p className="app-form-hint">Glemt adgangskode? Kontakt en administrator.</p>
+        </form>
+      </div>
     </main>
   )
 }

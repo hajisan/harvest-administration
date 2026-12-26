@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  * {@code ConcurrentSessionFilter} (see {@link SecurityConfig}).
  */
 @Component
-class UserSessions {
+public class UserSessions {
 
     private final SessionRegistry sessionRegistry;
 
@@ -23,7 +23,7 @@ class UserSessions {
         this.sessionRegistry = sessionRegistry;
     }
 
-    void endAllSessionsOf(UUID userId) {
+    public void endAllSessionsOf(UUID userId) {
         sessionsOf(userId).forEach(SessionInformation::expireNow);
     }
 

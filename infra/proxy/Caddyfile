@@ -1,0 +1,32 @@
+# app.<domain> is prod and stage.<domain> is stage. Caddy gets and renews the certificates itself.
+# For the domain localhost it issues them from its own local authority.
+{
+	# HTTP/3 needs UDP on port 443, which is not open.
+	servers {
+		protocols h1 h2
+	}
+}
+
+# The web app and the API on one host, so they share the session cookie (ADR-0008).
+(environment) {
+	@api path /api /api/*
+	handle @api {
+		# The API trusts these headers, so none of them may come from the client. Caddy replaces
+		# X-Forwarded-For, -Proto and -Host with its own values, but passes these two on.
+		reverse_proxy {args[0]}-api:8080 {
+			header_up -X-Forwarded-Port
+			header_up -Forwarded
+		}
+	}
+	handle {
+		reverse_proxy {args[0]}-web:8080
+	}
+}
+
+app.{$DOMAIN} {
+	import environment prod
+}
+
+stage.{$DOMAIN} {
+	import environment stage
+}

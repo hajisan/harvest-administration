@@ -4,12 +4,20 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Called by the deploys to stage and prod, which run every job whatever has changed.
+  workflow_call:
+    inputs:
+      everything:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# A new push to a pull request or main stops the run before it. A deploy's run is a group of its own,
+# so nothing stops it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.everything && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,10 +30,14 @@ jobs:
     outputs:
       api: ${{ steps.filter.outputs.api }}
       web: ${{ steps.filter.outputs.web }}
+      images: ${{ steps.filter.outputs.images }}
+      server: ${{ steps.filter.outputs.server }}
+      workflows: ${{ steps.filter.outputs.workflows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        if: ${{ !inputs.everything }}
         with:
           filters: |
             api:
@@ -35,11 +47,23 @@ jobs:
               - 'apps/web/**'
               - 'apps/api/openapi.json'
               - '.github/workflows/ci.yml'
+            images:
+              - 'apps/api/**'
+              - 'apps/web/**'
+              - 'infra/deploy/**'
+              - 'infra/proxy/**'
+              - '.github/workflows/ci.yml'
+            server:
+              - 'infra/**'
+              - '.github/scripts/**'
+              - '.github/workflows/ci.yml'
+            workflows:
+              - '.github/workflows/**'
 
   api:
     name: API (mvn verify)
     needs: changes
-    if: needs.changes.outputs.api == 'true'
+    if: inputs.everything || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -72,7 +96,7 @@ jobs:
   web:
     name: Web (lint, test, build)
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: inputs.everything || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -98,11 +122,76 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Builds both production images without pushing them, and runs stage and prod with them behind the
+  # proxy. So an update of a base image, PostgreSQL or Caddy is tried before it is merged.
+  images:
+    name: Images (build and check)
+    needs: changes
+    if: inputs.everything || needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The passwords are random for the run and are never printed.
+      - run: infra/deploy/check.sh
+
+  # Terraform and Ansible, checked without any access to the real server. No job here has a secret.
+  server-lint:
+    name: Server (Terraform and lint)
+    needs: changes
+    if: inputs.everything || needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.9
+      - run: terraform fmt -check -diff
+        working-directory: infra/terraform
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+        working-directory: infra/terraform
+      - run: terraform validate
+        working-directory: infra/terraform
+      - run: pipx install uv==0.10.7
+      - run: uv run --locked ansible-galaxy collection install -r requirements.yml
+        working-directory: infra/ansible
+      - run: uv run --locked ansible-lint
+        working-directory: infra/ansible
+      - run: shellcheck .github/scripts/*.sh infra/deploy/check.sh infra/ansible/check.sh infra/ansible/roles/*/files/harvest-deploy infra/ansible/roles/*/files/*.sh
+
+  # Runs the playbook twice against a throwaway container and tries what the deploy keys can do.
+  server-check:
+    name: Server (Ansible check)
+    needs: changes
+    if: inputs.everything || needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pipx install uv==0.10.7
+      - run: uv run --locked ansible-galaxy collection install -r requirements.yml
+        working-directory: infra/ansible
+      # The SSH keys and passwords are made for the run and are never printed.
+      - run: infra/ansible/check.sh
+
+  workflows:
+    name: Workflows (actionlint)
+    needs: changes
+    if: inputs.everything || needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
   # Single required check for branch protection. Skipped jobs count as passed,
   # failed or cancelled ones do not.
   ci:
     name: CI result
-    needs: [api, web]
+    needs: [api, web, images, server-lint, server-check, workflows]
     if: always()
     runs-on: ubuntu-latest
     steps:

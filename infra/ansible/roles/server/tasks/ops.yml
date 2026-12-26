@@ -1,0 +1,27 @@
+- name: Create the group ops
+  ansible.builtin.group:
+    name: ops
+    gid: "{{ server_ops_uid }}"
+
+- name: Create the user ops, without a password
+  ansible.builtin.user:
+    name: ops
+    uid: "{{ server_ops_uid }}"
+    group: ops
+    shell: /bin/bash
+    password: "*"
+
+- name: Allow the operator's key, and only that
+  ansible.posix.authorized_key:
+    user: ops
+    key: "{{ lookup('ansible.builtin.file', ops_public_key_file | expanduser) }}"
+    exclusive: true
+
+- name: Let ops use sudo without a password, because it has none
+  ansible.builtin.copy:
+    content: "ops ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: /etc/sudoers.d/ops
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s

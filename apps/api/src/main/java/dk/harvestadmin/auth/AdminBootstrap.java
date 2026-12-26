@@ -18,6 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Does nothing if any user exists or the settings are missing. The password is hashed and never
  * logged.
+ *
+ * <p>The password is temporary (US-AU-06): it sits in the environment, where more people and
+ * systems can read it than a password the administrator chose. So the administrator must choose
+ * their own at the first login, as a user created by an administrator must (US-AU-03). After that
+ * the bootstrap password no longer works, even if the variable is still set, because this only
+ * runs while no users exist.
  */
 @Component
 @EnableConfigurationProperties(BootstrapAdminProperties.class)
@@ -52,7 +58,7 @@ class AdminBootstrap implements ApplicationRunner {
                 .param(properties.organisationName())
                 .query(UUID.class)
                 .single();
-        AppUser admin = users.save(new AppUser(
+        AppUser admin = users.save(AppUser.withTemporaryPassword(
                 organisationId,
                 properties.adminName(),
                 properties.adminEmail(),

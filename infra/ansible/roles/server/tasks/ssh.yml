@@ -1,0 +1,60 @@
+- name: Check that ops can log in with the key and use sudo
+  ansible.builtin.command: sudo -n true
+  become: false
+  changed_when: false
+  vars: &new_login_as_ops
+    ansible_user: ops
+    # A new login each time, never a connection that is already open.
+    ansible_ssh_args: -o ControlMaster=no -o ControlPath=none
+
+- name: Close SSH for root and passwords
+  block:
+    - name: Write the SSH settings
+      ansible.builtin.copy:
+        src: sshd.conf
+        # Before the image's own files: the first value of a setting wins.
+        dest: /etc/ssh/sshd_config.d/10-harvest.conf
+        owner: root
+        group: root
+        mode: "0644"
+      register: server_sshd
+
+    - name: Check the whole SSH configuration before it is used
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+    - name: Reload SSH
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+      when: server_sshd is changed # noqa: no-handler
+
+    # A refused login makes the server "unreachable", which `rescue` does not catch. So it is ignored
+    # here and turned into an ordinary failure by the next task.
+    - name: Check that ops can still log in
+      ansible.builtin.command: sudo -n true
+      become: false
+      changed_when: false
+      ignore_unreachable: true
+      register: server_login
+      vars: *new_login_as_ops
+
+    - name: Undo the settings if ops cannot
+      ansible.builtin.fail:
+        msg: ops could not log in with the new SSH settings.
+      when: server_login.unreachable | default(false)
+  rescue:
+    # The connection of this run is still open, also when a new one is refused.
+    - name: Remove the SSH settings again
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/10-harvest.conf
+        state: absent
+
+    - name: Reload SSH without them
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+    - name: Stop
+      ansible.builtin.fail:
+        msg: The new SSH settings did not work and were removed. Root can still log in with the key.

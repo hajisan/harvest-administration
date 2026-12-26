@@ -1,295 +1,3156 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color: #1d1d1b;
-  background: #ffffff;
+/*
+ * App-level layout and the few additions the design system does not cover. The components
+ * themselves are the hv- classes in styles/components.css. Colours come from styles/tokens.css only.
+ */
+
+/* Pages: the page header with the content under it (Layout in the design system). */
+
+.app-page {
+  display: block;
+  min-width: 0;
 }
 
-body {
-  margin: 0;
-}
-
-main {
-  padding: 1.5rem;
-  max-width: 40rem;
-}
-
-/* Touch first (ADR-0007): targets at least 48 px high, 16 px text so iOS does not zoom on focus. */
-
-.loading {
-  padding: 1.5rem;
-}
-
-.login {
-  margin: 0 auto;
-  padding-top: 3rem;
-  max-width: 26rem;
-}
-
-.form {
+.app-page-body {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-4);
+  margin: 0 var(--space-4) var(--space-4);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  font-weight: 600;
+.app-page-body:empty {
+  display: none;
 }
 
-.field input {
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 400;
-  min-height: 3rem;
-  padding: 0 0.75rem;
-  border: 1px solid #8a8a85;
-  border-radius: 0.5rem;
+.app-page > .hv-empty,
+.app-page .app-split {
+  margin: 0 var(--space-4) var(--space-4);
 }
 
-.field input:focus-visible {
-  outline: 3px solid #2f5d3a;
-  outline-offset: 1px;
-}
-
-.button {
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 600;
-  min-height: 3rem;
-  padding: 0 1.25rem;
-  border: 1px solid #2f5d3a;
-  border-radius: 0.5rem;
-  background: #ffffff;
-  color: #2f5d3a;
-  cursor: pointer;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.button-primary {
-  background: #2f5d3a;
-  color: #ffffff;
-}
-
-.button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.alert {
+.hv-pagehead h2 {
   margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  background: #f6dada;
-}
-
-.app-header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid #dddddd;
-}
-
-.app-name {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
   font-weight: 700;
 }
 
-.user-name {
-  margin-left: auto;
+/*
+ * On an iPad the header is one line, so it has one height everywhere. The date and the controls
+ * always stay whole. Only a title that cannot fit is shortened with "…" (PageHeader then sets the
+ * full title as its title attribute).
+ */
+.hv-pagehead .hv-pagehead-title {
+  flex-wrap: nowrap;
+}
+
+.hv-pagehead-title > h1,
+.hv-pagehead-title > h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hv-pagehead-title > .hv-pagehead-context,
+.hv-pagehead-title > .hv-week,
+.hv-pagehead-title > .hv-period {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/*
+ * The phone header (PageHeader in the design system, "På telefon"): the title on line 1 and the
+ * context on line 2. The settings pages' h2 looks like the h1. PageHeader makes the title fit with
+ * a smaller font, so it is never cut off.
+ */
+.hv-pagehead-phone h2 {
+  font-size: 26px;
+  line-height: 32px;
+  white-space: nowrap;
+}
+
+.hv-pagehead-phone .hv-pagehead-title > h1,
+.hv-pagehead-phone .hv-pagehead-title > h2 {
+  max-width: 100%;
+  text-overflow: clip;
+}
+
+.hv-period .app-period-year {
+  min-width: 64px;
+}
+
+/* The add menu sits at the right edge of the header, so it opens to the left. */
+.app-menu-end .hv-menu {
+  left: auto;
+  right: 0;
+}
+
+/* The add menu's items are buttons: the design system's menuitem look without the button's own. */
+.hv-menu button[role='menuitem'] {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+}
+
+.hv-menu [role='menuitem']:active {
+  background: var(--surface-variant);
+}
+
+.app-pagehead-week {
+  font-size: 17px;
+  color: var(--on-surface);
+}
+
+.app-muted {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+}
+
+/* Login and the first own password: a card in the middle, where one finds one's way. */
+
+.app-login {
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5) var(--space-4);
+  background: var(--background);
+}
+
+.app-login-card {
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-login-card h1 {
+  margin: 0;
+}
+
+/* Forms: fields with space-5 between them, actions at the end. */
+
+.app-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: 0;
+}
+
+.app-form h3 {
+  margin: 0;
+}
+
+.app-card {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-4);
+}
+
+/* A short text in a form instead of a field, e.g. why "Tæller som" cannot be chosen. */
+.app-form-hint {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+
+.app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A chip with only "½" on it is still at least as wide as it is high. */
+.app-chips .hv-chip {
+  min-width: var(--tap-lg);
+}
+
+.app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.app-input-unit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+/* A button inside the field at its end: the eye in a password field. The text stops before it. */
+.app-input-action {
+  position: relative;
+  display: block;
+}
+
+.app-input-action .hv-input {
+  padding-right: calc(var(--tap) + var(--space-1));
+}
+
+.app-input-action .hv-icon-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.hv-select,
+.hv-input {
+  font-family: inherit;
+}
+
+.app-group-label {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.app-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.app-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-check-label .hv-cicon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.hv-check:disabled,
+.hv-btn:disabled {
+  cursor: default;
+}
+
+.hv-check:disabled .hv-check-box {
+  opacity: 0.6;
+}
+
+/* A dropdown keeps the phone's own picker: the select lies invisibly over the menu button (decided in issue 112). */
+.app-select {
+  display: block;
+}
+
+.app-select .hv-menu-btn {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.app-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.app-select:focus-within .hv-menu-btn {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-select select[aria-invalid='true'] + .hv-menu-btn,
+.app-select:has(select[aria-invalid='true']) .hv-menu-btn {
+  border-color: var(--error);
+}
+
+/* Confirmations of a delete stay on the page, next to what is deleted. */
+.app-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-variant);
+}
+
+.app-confirm p {
+  margin: 0;
+}
+
+/* List and detail (Layout in the design system): list-pane on the left, the rest on the right. */
+
+.app-split {
+  display: grid;
+  grid-template-columns: var(--list-pane) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.app-split-list {
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.app-list-top {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+}
+
+/* A filter with a button next to it. */
+.app-list-top-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-list-top-row .hv-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-list-top-row .hv-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.app-split-detail,
+.app-split-hint {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-split-hint {
+  color: var(--on-surface-variant);
+}
+
+.app-split-back {
+  display: none;
+}
+
+.app-list-empty {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  color: var(--on-surface-muted);
+  font-size: 15px;
+}
+
+/* The row is a button that opens the thing in the detail panel. */
+button.hv-row {
+  width: 100%;
+  font: inherit;
+  color: var(--on-surface);
+  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+}
+
+.hv-row[aria-current='true'] {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 2px var(--on-surface);
+  border-radius: var(--radius-md);
+  border-bottom-color: transparent;
+}
+
+.hv-row-main > .hv-badge {
+  max-width: 100%;
+}
+
+.app-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.app-detail h2,
+.app-detail h3 {
+  margin: 0;
+}
+
+.app-detail-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.app-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.app-detail-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+@media (max-width: 899px) {
+  .app-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-split[data-chosen='true'] .app-split-list,
+  .app-split[data-chosen='false'] .app-split-hint {
+    display: none;
+  }
+
+  .app-split-back {
+    display: inline-flex;
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* Settings pages: the page header and the content in the column right of the settings menu. */
+
+.app-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.app-settings-page .hv-pagehead {
+  margin: 0;
+}
+
+/*
+ * On a phone the header and the row under it reach the screen's edges, as in the PageHeader
+ * preview, so a long title such as "Kategorier og plantefamilier" stands whole in 17 px at 320 px.
+ */
+.app-settings-page .hv-pagehead-phone,
+.app-settings-page .hv-pagehead-row {
+  margin: 0 calc(-1 * var(--space-4));
+}
+
+.app-settings-page .hv-pagehead-phone + .hv-pagehead-row {
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.app-settings-form {
+  max-width: 560px;
+}
+
+/* Container icons: the drawings on their plate in lists, and in the icon tiles. */
+
+.app-container-icon {
+  display: inline-flex;
+}
+
+.hv-cplate .hv-cicon,
+.hv-tile .hv-cicon {
+  width: 28px;
+  height: 28px;
+}
+
+/* Customer prices on Priser (US-PR-03): CustomerFilter's variant with full names, no «Alle». */
+
+.app-custfilter-named {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+
+.app-custfilter-named button {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.app-customer-prices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Price periods in the price list (US-PR-01). */
+
+.app-periods {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.app-period {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-period-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.app-period-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-period-text .figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.cert-number {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Loading: a line about what is fetched and grey rows in the shape of the list (Loading). */
+
+.app-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.app-skel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.app-skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app-skel-title {
+  width: 62%;
+  height: 14px;
+}
+
+.app-skel-sub {
+  width: 30%;
+  height: 10px;
+}
+
+.app-skel-end {
+  width: 64px;
+  height: 14px;
+}
+
+/* Empty state: the icon in a round surface (EmptyState in the design system). */
+
+.app-empty-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-variant);
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-empty-icon .hv-icon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+
+/*
+ * Toast: hv-toast-dock places it at the bottom left over the list. Here it is fixed to the screen. On
+ * a phone it is under the top bar instead of over the bottom navigation, so it does not cover the end
+ * of the list (decided in issue 162). The text and the cross share a line, and «Fortryd» is under them.
+ */
+
+.app-toast-dock {
+  position: fixed;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: max(28px, env(safe-area-inset-bottom));
+  z-index: 30;
+  pointer-events: none;
+}
+
+.app-toast-dock .hv-toast {
+  pointer-events: auto;
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+}
+
+.app-toast-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.app-toast-dock .hv-icon-btn {
+  color: var(--on-primary);
+}
+
+.app-toast-dock .hv-icon-btn:active {
+  background: var(--on-primary-overlay);
+}
+
+.app-toast-dock .hv-toast :focus-visible {
+  outline-color: var(--secondary);
+}
+
+.app-toast-dock .hv-btn {
+  grid-column: 1;
+  justify-self: start;
+  margin-bottom: var(--space-2);
+}
+
+@media (max-width: 899px) {
+  .app-toast-dock {
+    top: calc(var(--topbar) + var(--space-2));
+    right: var(--space-4);
+    bottom: auto;
+    left: var(--space-4);
+    width: auto;
+  }
+}
+
+/* App shell (docs/design/navigation.md): top bar, bottom navigation on phones, settings layout. */
+
+.app-shell-with-bottomnav {
+  /* Room for the fixed bottom navigation, so it never covers the last content. */
+  padding-bottom: calc(60px + var(--space-4) + env(safe-area-inset-bottom));
+}
+
+.hv-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+
+/* A long farm name is shortened instead of pushing the tabs and the profile out of the bar. */
+.hv-brand {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* On phones the user's name matters more than the app name, which is on the login page anyway. */
-@media (max-width: 30rem) {
-  .app-name {
-    display: none;
-  }
-
-  .user-name {
-    margin-left: 0;
-    margin-right: auto;
-  }
+/* On a phone the tabs are at the bottom, so nothing in the middle pushes the end to the right. */
+.hv-topbar-end {
+  margin-left: auto;
 }
 
-/* Links between the pages of a user with several roles. Own row, and wraps on narrow phones. */
-.app-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  padding: 0.5rem 1.5rem;
-  border-bottom: 1px solid #dddddd;
+/* The gear stands on the overlay while settings are open (TopBar in the design system). */
+.hv-topbar .hv-icon-btn-quiet[aria-current='page'] {
+  background: var(--on-primary-overlay);
 }
 
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 3rem;
-  padding: 0 1rem;
-  border-radius: 0.5rem;
-  color: #2f5d3a;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
+.app-shell-banner {
+  padding: var(--space-4) var(--space-6) 0;
 }
 
-.nav-link.active {
-  background: #e3ede5;
+.app-bottomnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
 }
 
-.notice {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  background: #fbf1d4;
-}
-
-.login .notice {
-  margin-bottom: 1.25rem;
-}
-
-.user-card .field small {
-  margin-top: 0.25rem;
-}
-
-.section-heading {
+.app-profile {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
 }
 
-.section-heading h2 {
-  margin: 0;
+.app-profile .hv-pmenu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
+  max-width: calc(100vw - 2 * var(--space-4));
 }
 
-.panel {
-  margin-bottom: 1.5rem;
-  padding: 1.25rem;
-  border: 1px solid #dddddd;
-  border-radius: 0.75rem;
-}
-
-.panel h2 {
-  margin: 0;
-}
-
-.field small {
-  font-weight: 400;
-  color: #55554f;
-}
-
-.choices {
+.app-profile-who {
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-profile-who span {
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+
+/* Menu items are buttons when they act rather than navigate, e.g. "Log ud". Same look as links. */
+.hv-pmenu button[role='menuitem'] {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 0 10px;
   border: 0;
-}
-
-.choices legend {
-  margin-bottom: 0.375rem;
-  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-surface);
   font-weight: 600;
-}
-
-.choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-height: 3rem;
-  padding: 0 1rem;
-  border: 1px solid #8a8a85;
-  border-radius: 0.5rem;
+  font-size: 17px;
+  text-align: left;
   cursor: pointer;
 }
 
-.choice input {
-  width: 1.375rem;
-  height: 1.375rem;
-  margin: 0;
-  accent-color: #2f5d3a;
+.hv-pmenu button[role='menuitem']:active {
+  background: var(--surface-variant);
 }
 
-.choice:has(input:checked) {
-  border-color: #2f5d3a;
-  background: #e3ede5;
+.app-settings {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  padding: var(--space-5) var(--space-6);
+  max-width: var(--content-max);
 }
 
-.choice:has(input:disabled) {
-  cursor: default;
-  opacity: 0.7;
+.app-settings-content {
+  padding: 0;
+  min-width: 0;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+.app-setmenu h1 {
+  margin: 6px 12px;
 }
 
-.button-danger {
-  border-color: #9b2c2c;
-  background: #9b2c2c;
-  color: #ffffff;
+@media (max-width: 899px) {
+  .app-settings {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
+  }
 }
 
-.user-list {
+/* LineHeader on Høstliste and Priser: a neutral disc, never green (LineHeader in the design system). */
+.app-disc-neutral {
+  background: var(--surface-variant);
+  color: var(--on-surface);
+}
+
+/* Values shown as text, e.g. in a closed week: the label as on a Field, the value under it. */
+.app-facts {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-5);
+  margin: 0;
+}
+
+.app-facts div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.app-facts dt {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.app-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Høstliste: the organic certification number under the page header (PageHeader in the design system). */
+.app-pagehead-cert {
+  margin: calc(-1 * var(--space-2)) var(--space-4) var(--space-3) var(--space-5);
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+}
+
+/* The phone header has no margin, so the number gets its own space under it, or under its row. */
+.hv-pagehead-phone + .app-pagehead-cert,
+.hv-pagehead-phone + .hv-pagehead-row + .app-pagehead-cert {
+  margin: var(--space-3) var(--space-4);
+}
+
+/* The empty state's one action, with the failure banner over it when creating failed. */
+.app-empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* Høstliste (US-HL-02): a short text in the middle column, e.g. a crop without containers. */
+.app-plan-hint {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+
+/* The note to the kitchens: the closed button, or the note with "Ret note", or the open field. */
+.app-plan-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.app-plan-note p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-plan-note .hv-field {
+  align-self: stretch;
+}
+
+.app-plan-note-add {
+  align-self: flex-start;
+}
+
+/* Crops to choose among, as list rows that reach the edges of the middle column (US-HL-07). */
+.app-crop-picker {
+  margin: 0 calc(-1 * var(--space-5));
+}
+
+/* A group heading that collapses its rows: 48 px, with a chevron before the name. */
+.hv-list-group.app-fold {
+  width: 100%;
+  min-height: var(--tap);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  font-family: inherit;
+  text-align: left;
+  border-width: 0 0 1px;
+}
+
+button.app-fold {
+  cursor: pointer;
+}
+
+.app-fold-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-fold-chosen {
+  color: var(--on-surface);
+  font-weight: 700;
+}
+
+/*
+ * The heading in two lines with a button for the whole category (US-HL-04). Both are at least 48 px
+ * with a gap between them, so each can be hit with gloves on.
+ */
+.hv-list-group.app-fold-split {
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+}
+
+.app-fold-open {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-4);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+
+button.app-fold-open {
+  cursor: pointer;
+}
+
+.app-fold-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-fold-text .app-fold-label {
+  flex: none;
+  color: var(--on-surface);
+}
+
+.app-fold-count {
+  font-weight: 400;
+}
+
+.app-fold-split .hv-btn {
+  flex: none;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
+
+/* Several crops are chosen in the list itself, so the picker's rows already reach its edges. */
+.app-change-crops .app-crop-picker {
+  margin: 0;
+}
+
+.app-change-crops .app-split-list .hv-field {
+  padding: var(--space-3) var(--space-4);
+}
+
+.app-change-crops .app-list-top .hv-field {
+  padding: 0;
+}
+
+.app-change-crops .app-split-list > .app-plan-hint {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.app-change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.app-change-crops .hv-seg {
+  align-self: flex-start;
+}
+
+/* On an iPad what the crops get stays on screen while the long list scrolls. */
+@media (min-width: 900px) {
+  .app-change-crops .app-split-detail {
+    box-sizing: border-box;
+    position: sticky;
+    top: calc(var(--topbar) + var(--space-4));
+    max-height: calc(100dvh - var(--topbar) - 130px);
+    overflow-y: auto;
+  }
+}
+
+/* The chosen crops. Focus rests on the list only when a row it was in has gone. */
+.app-chosen-crops:focus {
+  outline: none;
+}
+
+.app-chosen-crops .hv-row {
+  padding-block: var(--space-2);
+  cursor: default;
+}
+
+.app-chosen-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  font-weight: 700;
+}
+
+.app-add-crops .app-list-empty {
+  margin: 0;
+  border-bottom: 0;
+}
+
+/* On an iPad the overview stays on screen while the long list scrolls, and scrolls by itself. */
+@media (min-width: 900px) {
+  .app-add-crops .app-split-list {
+    position: sticky;
+    top: calc(var(--topbar) + var(--space-4));
+    max-height: calc(100dvh - var(--topbar) - 130px);
+    overflow-y: auto;
+  }
+}
+
+/*
+ * CustomerTag for a customer that could not be found, shown as «–». Every customer has its own
+ * colour (US-MD-07), so this is only a fallback, neutral like the disc in LineHeader.
+ */
+.hv-cust.app-cust-neutral {
+  background: var(--surface-variant);
+  color: var(--on-surface);
+}
+
+.app-cust-neutral .hv-cust-letter {
+  background: var(--surface);
+  color: var(--on-surface);
+}
+
+.app-cust-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sheet: fixed over the page, a centred form sheet from 700 px, from the bottom on a phone. */
+.app-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.app-sheet {
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+  padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+}
+
+.app-sheet-title {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 700px) {
+  .app-scrim {
+    align-items: center;
+    padding: var(--space-6);
+  }
+}
+
+/*
+ * Vejning on an iPad (Layout in the design system): the list on the left, the line being weighed in
+ * the middle and the input column, 360 px, on the right.
+ */
+.app-weigh {
+  display: grid;
+  grid-template-columns: var(--list-pane) minmax(0, 1fr) 360px;
+  gap: var(--space-4);
+  align-items: start;
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.app-weigh-hint {
+  grid-column: 2 / -1;
+}
+
+.app-weigh-line,
+.app-weigh-input {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-weigh-choices .hv-containers {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-weighpad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Said over the save button, so it is seen just before the weighing is saved. */
+.app-weighpad-end .hv-badge {
+  align-self: flex-start;
+}
+
+.app-weighpad-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@media (max-width: 899px) {
+  .app-weigh {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-weigh-hint {
+    display: none;
+  }
+}
+
+/* Vejning's list (US-VE-04): the customer and «Vejet 2 af 3» on line 2, the time before a weighing. */
+/* Two classes, so the flex row wins over the one-line `.hv-row-sub` further down. */
+.hv-row-sub.app-weigh-row-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.app-weigh-row-sub .hv-badge {
+  flex: 0 0 auto;
+}
+
+.app-weigh-time {
+  flex: 0 0 auto;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-weigh-time {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+/* A weighing on the device has «venter» under its time (SyncStatus in the design system). */
+.app-weigh-waiting {
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* Why a weighing must be corrected, on a line of its own under the badge. */
+.app-weigh-reason {
+  flex: 1 0 100%;
+  color: var(--on-surface);
+  white-space: normal;
+}
+
+/* «Vejet i dag» gathers what is done: a tick in the status colour before the label. */
+.app-list-group-done .app-list-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-list-group-done .hv-icon {
+  color: var(--success);
+}
+
+.app-weigh-close-line {
+  align-self: flex-start;
+}
+
+/* A save button while the save is on its way keeps its colour, unlike other aria-disabled buttons. */
+.hv-btn.app-btn-saving[aria-disabled='true'] {
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
+  color: var(--on-primary);
+  cursor: default;
+}
+
+.app-btn-saving-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-btn-saving-text .hv-spinner {
+  border-color: var(--on-primary-overlay);
+  border-top-color: var(--on-primary);
+}
+
+/* The sheet scrolls, so its parts keep their height instead of shrinking (the container row would
+   shrink to nothing, as it scrolls sideways). */
+.app-weighing-sheet > * {
+  flex-shrink: 0;
+}
+
+/* Dialog (Dialog in the design system): icon and text side by side, the buttons under them. */
+.app-dialog {
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+}
+
+.app-dialog-body {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.app-dialog-text,
+.app-dialog-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.app-dialog-details p {
+  color: var(--on-surface-variant);
+}
+
+.app-dialog-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.user-card {
+.app-dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+@media (max-width: 699px) {
+  .app-dialog {
+    width: 100%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+  }
+
+  .app-dialog .hv-sheet-actions .hv-btn {
+    flex: 1;
+  }
+}
+
+/* The weighing sheet on a phone (WeighingSheet in the design system): compact, keys of 48 px. */
+.app-weighing-sheet {
+  max-width: none;
+  padding: 14px var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  gap: 10px;
+}
+
+.app-weighing-sheet-part {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
-  padding: 1rem;
-  border: 1px solid #dddddd;
-  border-radius: 0.75rem;
+  gap: 10px;
 }
 
-.user-card-inactive {
-  background: #f4f4f2;
+.app-weighing-sheet .hv-linehead .hv-cust-letter {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  font-size: 17px;
 }
 
-.user-summary {
+.app-weighing-sheet .hv-linehead h2 {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.app-weighing-sheet .hv-linehead p {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.app-weighing-sheet .app-weighpad {
+  gap: 10px;
+}
+
+.app-weighing-sheet .hv-weight-field {
+  height: 52px;
+  font-size: 26px;
+}
+
+.app-weighing-sheet .hv-caret {
+  height: 26px;
+}
+
+.app-weighing-sheet .hv-weight-net output {
+  font-size: 36px;
+  line-height: 40px;
+}
+
+.app-weighing-sheet .hv-key {
+  height: var(--tap);
+}
+
+/* Containers as one horizontal row of small cards with drawing and name. */
+.app-container-row {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+
+.app-container-tile.hv-tile {
+  flex: 0 0 auto;
+  width: auto;
+  height: var(--tap);
+  padding: 0 12px;
+  gap: var(--space-2);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Text only screen readers read, e.g. the customer's name behind a letter disc. */
+.app-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ListRow: line 2 is one line, shortened with "…" (ListRow in the design system). */
+.hv-row-sub {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * Bestilling (US-BE-01): the week grid on an iPad, as on the approved boards. The design system's
+ * hv-wg cells are 64 × 52 px with one number. The boards have larger cells with several lines,
+ * the kitchen's own in bold and the other kitchen's muted with its letter.
+ */
+.app-order-card {
+  margin: 0 var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.app-order-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.app-order-grid th,
+.app-order-grid td {
+  border-bottom: 1px solid var(--divider);
+  vertical-align: top;
+  text-align: left;
+}
+
+.app-order-grid td + td,
+.app-order-grid th + td,
+.app-order-grid thead th + th {
+  border-left: 1px solid var(--divider);
+}
+
+.app-order-crop-head {
+  width: 26%;
+}
+
+.app-order-grid thead th {
+  padding: var(--space-3) var(--space-4);
+  font-weight: 700;
+}
+
+.app-order-crop-head .hv-row-sub {
+  font-weight: 400;
+}
+
+.app-order-grid thead th.app-order-day-head {
+  padding: var(--space-3);
+}
+
+.app-order-day-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* US-BE-02 AC3: how busy the day is, under the date as on the board. */
+.app-order-day-head .hv-busy {
+  margin-top: var(--space-2);
+  font-weight: 400;
+}
+
+.app-order-day-head svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--on-surface-muted);
+}
+
+.app-order-group th {
+  padding: var(--space-2) var(--space-4);
+  background: var(--background);
+  color: var(--on-surface-variant);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.app-order-crop-cell {
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  font-weight: 400;
+}
+
+.app-order-crop,
+.app-order-crop-main {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-order-crop-main {
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+
+.app-order-crop-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.app-order-crop-title {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-order-crop-sub .app-order-price {
+  margin-left: var(--space-2);
+  font-size: 15px;
+}
+
+.app-order-crop-sub .app-order-price,
+.app-order-crop-left {
+  color: var(--on-surface-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-order-crop-sub {
+  color: var(--on-surface-variant);
+}
+
+.app-order-grid tr[data-orderable='false'] .app-order-crop-title {
+  color: var(--on-surface-variant);
+}
+
+.app-order-grid tr[data-orderable='false'] td,
+.app-order-grid tr[data-orderable='false'] th {
+  background: var(--background);
+}
+
+.app-order-cell {
+  padding: 0;
+}
+
+.app-order-cell-btn {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+button.app-order-cell-btn {
+  cursor: pointer;
+}
+
+button.app-order-cell-btn:active {
+  background: var(--surface-variant);
+}
+
+button.app-order-cell-btn[aria-pressed='true'] {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 2px var(--on-surface);
+}
+
+.app-order-cell-lines {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-2);
 }
 
-.user-email {
+/*
+ * A long container such as «1 × 3 L kondibøtte» breaks inside the cell instead of running out of it
+ * (manual test, finding 6). The other kitchen's disc stays in front of the first line.
+ */
+.app-order-own,
+.app-order-other {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
   overflow-wrap: anywhere;
-  color: #55554f;
+  font-variant-numeric: tabular-nums;
 }
 
-.tags {
+.app-order-other .hv-cust {
+  flex: none;
+}
+
+.app-order-own {
+  font-weight: 700;
+}
+
+.app-order-other {
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+
+.hv-cust.app-cust-letter-only {
+  padding: 0;
+  background: transparent;
+}
+
+/* Without the tag's surface, a neutral disc needs its own surface. A customer's colour is kept. */
+.app-cust-neutral.app-cust-letter-only .hv-cust-letter {
+  background: var(--surface-variant);
+}
+
+.app-order-foot {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  margin-top: 0.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin: 0 var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
-.tag {
-  padding: 0.125rem 0.625rem;
-  border-radius: 999px;
-  background: #e3ede5;
-  font-size: 0.875rem;
+.app-order-card + .app-order-foot {
+  margin-top: 0;
 }
 
-.tag-temporary {
-  background: #fbf1d4;
+.app-order-card:has(+ .app-order-foot) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
-.tag-inactive {
-  background: #e4e4e0;
+.app-order-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  color: var(--on-surface-variant);
+}
+
+.app-order-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-order-legend-item b {
+  color: var(--on-surface);
+}
+
+.app-order-legend-bar {
+  flex: none;
+  width: 40px;
+}
+
+.app-order-legend-bar .hv-busy-bar {
+  width: 60%;
+}
+
+.app-order-delivered {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.app-order-delivered b {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-order-note {
+  margin: 0;
+}
+
+/* The panel for one cell: one row per line, with the container, the number, a note and remove. */
+.app-order-sheet-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.app-order-sheet-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-order-sheet-sub,
+.app-order-left {
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-order-left-over {
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.app-order-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.app-order-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.app-order-line-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-order-line-row .hv-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-order-line-row .hv-stepper button {
+  width: var(--tap);
+  height: var(--tap);
+}
+
+.app-order-line-text {
+  flex: 1;
+  font-weight: 700;
+}
+
+.app-order-line-note,
+.app-order-hint {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+
+.hv-icon-btn.app-order-note-warn {
+  background: var(--warning-container);
+  color: var(--warning);
+  box-shadow: inset 0 0 0 2px var(--on-surface);
+}
+
+.app-order-over {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.app-order-actions {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.app-order-actions .hv-btn-primary {
+  margin-left: auto;
+  min-width: 180px;
+}
+
+/*
+ * The sheet on a phone (manual test, finding 9): one line does not have room for the container, the
+ * stepper, the note and the bin with 48 px tap targets. The container and the bin stand on the first
+ * row and the stepper and the note on the second, so the container's name is shown in full. The
+ * number is small, as on the phone board. «Tilføj til torsdag» moves under «Tilføj beholder» when
+ * the two do not fit side by side. Decided with the product owner on US-BE-02.
+ */
+@media (max-width: 899px) {
+  .app-order-line-row:has(.hv-stepper) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'container bin'
+      'count note';
+    row-gap: var(--space-2);
+  }
+
+  .app-order-line-row:has(.hv-stepper) > .hv-field {
+    grid-area: container;
+  }
+
+  .app-order-line-row:has(.hv-stepper) > .hv-stepper {
+    grid-area: count;
+  }
+
+  .app-order-line-row:has(.hv-stepper) > .hv-icon-btn:nth-child(3) {
+    grid-area: note;
+  }
+
+  .app-order-line-row:has(.hv-stepper) > .hv-icon-btn:last-child {
+    grid-area: bin;
+  }
+
+  .app-order-line-row .hv-stepper output {
+    min-width: 32px;
+    font-size: 19px;
+    line-height: 24px;
+  }
+
+  .app-order-actions {
+    flex-wrap: wrap;
+  }
+
+  .app-order-actions .hv-btn-primary {
+    flex-grow: 1;
+  }
+}
+
+/* Bestilling on a phone: the week's days as cards, then the chosen day's crops as a list. */
+.app-order-days {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-3);
+}
+
+.app-order-day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-height: var(--tap-lg);
+  /* Less room on the right, so the lock fits beside the date on a phone of 390 px. */
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.app-order-day:active {
+  background: var(--surface-variant);
+}
+
+.app-order-day[aria-pressed='true'] {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 2px var(--on-surface);
+}
+
+.app-order-day-name {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* The lock of a day that can no longer be ordered stands by the date: the card is too narrow for it
+   by the weekday. On the narrowest phones it wraps under the date rather than leaving the card. */
+.app-order-day-number {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-order-day-number svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--on-surface-muted);
+}
+
+/* On a day card the number stands under the bar, as on the phone board (US-BE-02 AC3). */
+.app-order-day .hv-busy {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  align-self: stretch;
+  text-align: start;
+}
+
+.app-order-day .hv-busy-track {
+  flex: none;
+  min-width: 0;
+}
+
+.app-order-day-head-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-variant);
+}
+
+.app-order-day-head-row h2 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+}
+
+.app-order-day-list {
+  margin: 0;
+  padding-bottom: 96px;
+  background: var(--surface);
+}
+
+.app-order-row-sub {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-order-row-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  font-weight: 400;
+}
+
+.app-order-row-end .app-order-cell-lines {
+  align-items: flex-end;
+}
+
+@media (max-width: 899px) {
+  .app-order-foot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--divider);
+    border-radius: 0;
+    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    z-index: 10;
+  }
+
+  .app-order-delivered {
+    margin-left: 0;
+  }
+
+  /* Above the bottom navigation, which is 60 px high like the toast dock counts it. */
+  .app-shell-with-bottomnav .app-order-foot {
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    padding-bottom: var(--space-3);
+  }
+}
+
+/*
+ * Dagens høst on an iPad (the design board for Dagens høst): the day's lines on the left, the
+ * chosen line in the middle and the day's progress, 360 px, on the right, like Vejning.
+ */
+.app-harvest {
+  display: grid;
+  grid-template-columns: var(--list-pane) minmax(0, 1fr) 360px;
+  gap: var(--space-4);
+  align-items: start;
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.app-harvest-detail,
+.app-harvest-today {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-harvest-today h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 32px;
+}
+
+.app-harvest-total {
+  margin: 0;
+  font-size: 19px;
+  line-height: 28px;
+  color: var(--on-surface-variant);
+}
+
+.app-harvest-total > span {
+  margin-right: var(--space-2);
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 60px;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.app-harvest-mark-text {
+  flex-shrink: 0;
+}
+
+.app-harvest-mark-cust {
+  min-width: 0;
+}
+
+/* The container on its plate with the ordered quantity under it, as in the weighing flow. */
+.app-harvest-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-variant);
+}
+
+.app-harvest-container .app-container-icon {
+  width: 128px;
+  height: 128px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.app-harvest-container .hv-cicon {
+  width: 72px;
+  height: 72px;
+}
+
+.app-harvest-ordered {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.app-harvest-container .hv-row-sub {
+  margin: 0;
+}
+
+.app-harvest-note-box {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
+.app-harvest-note-box p {
+  margin: var(--space-1) 0 0;
+}
+
+/* The group heading with the customer's disc and name on the left, "2 af 4" on the right. */
+.app-harvest-group {
+  align-items: center;
+}
+
+.app-harvest-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--on-surface);
+}
+
+/* The customer's disc on the group heading, in the customer's colour (`hv-disc-<colour>`). */
+.app-harvest-group .hv-cust-letter {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
+/* The kitchen's note on line 2 on a phone, shortened with "…". */
+.app-harvest-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.app-harvest-note > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-harvest-phone,
+.app-harvest-empty {
+  margin: 0 var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.app-harvest-phone .hv-list + .hv-list {
+  margin-top: 0;
+}
+
+/*
+ * A row that is ticked off (CheckRow): the Checkbox's box before a ListRow. As one button it is both,
+ * and .hv-check would take the row's padding away.
+ */
+button.hv-row.app-check-row {
+  width: 100%;
+  min-height: var(--tap-xl);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-size: inherit;
+}
+
+.app-check-row-split .hv-row {
+  padding: 0;
+  gap: 0;
+}
+
+.app-check-row-box {
+  align-self: stretch;
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+
+.app-check-row-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-xl);
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (max-width: 899px) {
+  .app-harvest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-harvest-empty {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+/*
+ * A popover over the page (PricePanel in the design system): next to what opened it on an iPad and a
+ * computer, from the bottom over a scrim on a phone. Popover.tsx places it.
+ */
+.app-popover {
+  position: fixed;
+  z-index: 21;
+  max-height: calc(100dvh - var(--space-5));
+  overflow-y: auto;
+}
+
+.app-popover-sheet {
+  width: 100%;
+  max-height: calc(100dvh - var(--space-6));
+  overflow-y: auto;
+  padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+}
+
+/* The list of missing prices as a sheet on a phone, like hv-price-panel-sheet. */
+.app-missing-sheet {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: var(--space-3) var(--space-3) var(--space-5);
+}
+
+.app-missing-title {
+  padding: 6px 10px 4px;
+  font-size: 15px;
+}
+
+.app-missing-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-missing-crop {
+  font-size: 17px;
+}
+
+.app-missing-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+}
+
+.app-price-panel {
+  display: contents;
+}
+
+.app-price-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.app-price-panel-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 17px;
+}
+
+.app-price-panel-note {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--on-surface-variant);
+}
+
+.app-price-panel-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.app-price-panel-row > .hv-field:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-price-panel-row .app-input-unit .hv-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-price-panel-label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* «Uge 50» is a word and a number, so it is smaller than a stepper's plain count (the board). */
+.hv-stepper output.app-price-panel-week {
+  min-width: 64px;
+  font-size: 19px;
+  line-height: 24px;
+}
+
+.app-price-panel-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* A banner with a button that does something about it: «Sæt pris». */
+.app-banner-with-action {
+  align-items: center;
+}
+
+.app-banner-text {
+  flex: 1;
+}
+
+.app-banner-line {
+  display: block;
+}
+
+.app-banner-action {
+  min-height: 40px;
+  background: var(--surface);
+}
+
+/* Overblik (US-OV-01): centred like every office page, the period choice over the key figures. */
+.app-page-body.app-overview {
+  margin-inline: max(var(--space-4), calc((100% - var(--content-max)) / 2));
+}
+.app-overview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.app-overview-dates {
+  /* On a line of its own under the choice, so the fields' labels and errors move nothing. */
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.app-overview-dates .hv-field {
+  flex: 1 1 140px;
+  max-width: 220px;
+  min-width: 0;
+}
+
+/* Overblik per crop (US-OV-02): search and category filter over the table, in one white panel. */
+.app-crop-totals {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+.app-crop-totals-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+}
+.app-crop-totals-top .hv-field {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+.app-crop-totals-empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--on-surface-variant);
+}
+/* On a phone the table is wider than the screen: it scrolls sideways, and the crop stays put. */
+.app-crop-totals-scroll {
+  overflow-x: auto;
+}
+.app-crop-table th[scope='row'] {
+  font-weight: 600;
+  text-align: left;
+}
+.app-crop-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 140px;
+  box-shadow: inset -1px 0 0 var(--divider);
+}
+.app-crop-table tbody th:first-child {
+  background: var(--surface);
+}
+.app-crop-table th.num {
+  text-align: right;
+}
+.app-crop-table th .hv-cust {
+  white-space: nowrap;
+}
+.app-crop-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.app-crop-cell small {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+}
+.app-crop-kg {
+  font-weight: 700;
+}
+.app-crop-amount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The colour picker in CustomerTag: the chosen tag with the colour's name next to it. */
+.app-tag-picker {
+  gap: var(--space-2);
+}
+
+.app-tag-picker-chosen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/*
+ * «Vejet i dag» (US-VE-02): the row opens the weighing to be corrected. The open button lies over
+ * the whole row, and «Mangler pris» stays a button of its own above it.
+ */
+.app-weighed-row {
+  position: relative;
+  background: var(--surface);
+}
+
+.app-weighed-row[data-current='true'] {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 2px var(--on-surface);
+  border-radius: var(--radius-md);
+  border-bottom-color: transparent;
+}
+
+.app-weighed-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-weighed-row .hv-badge-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.app-weighed-row > .hv-icon {
+  flex: 0 0 auto;
+  color: var(--on-surface-variant);
+}
+
+/* Correcting a weighing (US-VE-02): the crop and the customer over the containers. */
+.app-weigh-correct-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.app-weigh-delete {
+  align-self: flex-start;
+}
+
+/* The delete button on a row of «Vejet tidligere i dag» (WeighingHistory): 44 px. */
+.app-history-delete.hv-icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+}
+
+.app-sheet-text {
+  margin: 0;
+}
+
+/* The amount of a line without a weighing before it is saved (US-MO-04), as a statement's total row. */
+.app-unweighed-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--on-surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * «Overblik» and «Månedsopgørelse» under the page header (US-OV-01, US-MO-01). The style guide has
+ * no component for them: they follow the boards, with the line under the chosen tab in `primary`.
+ */
+.app-subtabs {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 max(var(--space-4), calc((100% - var(--content-max)) / 2)) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  overflow-x: auto;
+}
+.app-subtab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 4px solid transparent;
+  margin-bottom: -1px;
+}
+.app-subtab[aria-current='page'] {
+  color: var(--on-surface);
+  border-bottom-color: var(--primary);
+}
+.app-subtab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/*
+ * Månedsopgørelse (US-MO-01): the statement as a document on the left, the customer and the month
+ * on the right, as on the board. The customer list is not a component in the style guide.
+ */
+.app-page-body.app-statement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--space-4);
+}
+.app-statement-doc,
+.app-statement-side {
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.app-statement-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-5);
+}
+.app-statement-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 38px;
+  color: var(--on-surface);
+}
+.app-statement-sub {
+  margin: var(--space-1) 0 0;
+  font-size: 17px;
+  color: var(--on-surface-variant);
+}
+.app-statement-farm {
+  text-align: right;
+}
+.app-statement-farm-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--on-surface);
+}
+.app-statement-cert {
+  margin: var(--space-1) 0 0;
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+.app-statement-scroll {
+  overflow-x: auto;
+}
+.app-statement-table th.num {
+  text-align: right;
+}
+.app-statement-crop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-statement-side-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+.app-statement-customers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-statement-customer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-lg);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--on-surface);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.app-statement-customer[aria-checked='true'] {
+  background: var(--primary-container);
+  border-color: var(--on-surface);
+  box-shadow: inset 0 0 0 1px var(--on-surface);
+}
+.app-statement-customer:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.app-statement-customer:disabled {
+  cursor: default;
+  background: var(--surface-variant);
+  color: var(--on-surface-variant);
+}
+.app-statement-customer:disabled .hv-cust-letter {
+  opacity: 0.6;
+}
+.app-statement-customer-name {
+  flex: 1;
+  min-width: 0;
+}
+.app-statement-customer-note {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+.app-statement-month {
+  justify-content: space-between;
+}
+@media (max-width: 899px) {
+  .app-page-body.app-statement {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-statement-side {
+    order: -1;
+  }
+  .app-statement-doc,
+  .app-statement-side {
+    padding: var(--space-4);
+  }
+  .app-statement-title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .app-statement-farm {
+    text-align: left;
+  }
+}
+
+/* The delivery fee's amounts from their dates in the organisation settings (US-PR-07). */
+
+.app-fee-rates {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--on-surface-variant);
+}
+
+/*
+ * The delivery fee switches in Vejning's header (US-PR-07): after the day in the title part on an
+ * iPad, pushed to the right as in the PageHeader preview, and in the row under the header on a phone.
+ */
+.app-delivery-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.hv-pagehead-title .app-delivery-switches {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+/*
+ * The page's name is never cut off for the switches (PageHeader README): with more switches than
+ * fit on one line, they stand under each other instead.
+ */
+.hv-pagehead-title:has(.app-delivery-switches) h1 {
+  flex-shrink: 0;
+}
+
+/* «Leveringsdage» under the month on Månedsopgørelse (US-PR-07), as on the design board. */
+
+.app-delivery-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.app-statement-side-hint {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+
+.app-delivery-day-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-delivery-day-list .hv-check + .hv-check {
+  box-shadow: inset 0 1px 0 var(--divider);
+}
+
+/* The delivery fee lines under the crop lines, a group of their own like «Andet» on the board. */
+
+.app-statement-table .app-statement-group th,
+.app-record-table .app-statement-group th {
+  padding-top: var(--space-5);
+  font-weight: 700;
+  color: var(--on-surface);
+  background: transparent;
+}
+
+/*
+ * «Andet»: the lines without a weighing (US-MO-04), as on the board. The line's text opens it to be
+ * changed, with where it was registered under it, and «Tilføj linje» ends the group.
+ */
+.app-statement-line-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-statement-line-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.app-statement-line-source {
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+.app-statement-add-row td {
+  border-bottom: 0;
+}
+.app-statement-add {
+  margin-top: var(--space-4);
+}
+
+/*
+ * Høstopgørelse (US-OV-05): laid out like Månedsopgørelse, the record on the left and the period
+ * and «Udskriv» on the right. The style guide has no board for it: the week tables follow
+ * StatementTable, with the categories as group rows like «Levering» on Månedsopgørelse.
+ */
+.app-record-made {
+  margin: var(--space-1) 0 0;
+  font-size: 15px;
+  color: var(--on-surface-variant);
+}
+.app-record-period {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.app-record-period .hv-period {
+  justify-content: space-between;
+}
+.app-record-period .app-overview-dates .hv-field {
+  max-width: none;
+}
+.app-record-summary,
+.app-record-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-record-section-title {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--on-surface);
+}
+.app-record-section-dates {
+  margin-left: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--on-surface-variant);
+}
+.app-record-table td:first-child {
+  white-space: nowrap;
+}
+.app-record-table th.num {
+  text-align: right;
+}
+.app-record-table th.app-record-outside {
+  color: var(--on-surface-muted);
+}
+.app-record-table tfoot .num {
+  font-size: 17px;
+}
+.app-record-print-only,
+.app-record-printout {
+  display: none;
+}
+.app-record-section-farm {
+  margin: 0;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+}
+
+/*
+ * Printing Høstopgørelse (US-OV-05 AC2) and Månedsopgørelse (US-MO-02 AC3): A4 portrait and only the
+ * document, without the navigation, buttons and messages. A page that prints has app-print-page.
+ */
+.app-printout {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body:has(.app-print-page) {
+    background: var(--surface);
+  }
+  body:has(.app-print-page) .hv-topbar,
+  body:has(.app-print-page) .app-bottomnav,
+  body:has(.app-print-page) .app-shell-banner,
+  body:has(.app-print-page) .app-toast-dock,
+  .app-print-page .app-scrim,
+  .app-print-page .hv-pagehead,
+  .app-print-page .app-subtabs,
+  .app-print-page .app-statement-side {
+    display: none;
+  }
+  body:has(.app-print-page) .app-shell-with-bottomnav {
+    padding-bottom: 0;
+  }
+}
+
+/*
+ * Månedsopgørelse on paper: StatementPrintout takes the place of the page. The heights that
+ * statementPrint.ts counts with follow the sizes here.
+ */
+@media print {
+  .app-print-page:has(.app-printout) .app-page-body {
+    display: none;
+  }
+  .app-printout {
+    display: block;
+    font-size: 10pt;
+    line-height: 1.35;
+    color: var(--on-surface);
+  }
+  .app-printout p {
+    margin: 0;
+  }
+  .app-printout-page + .app-printout-page {
+    break-before: page;
+  }
+  .app-printout-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8mm;
+    margin-bottom: 5mm;
+  }
+  .app-printout-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20pt;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .app-printout-farm {
+    text-align: right;
+  }
+  .app-printout-farm-name {
+    font-weight: 700;
+  }
+  /* A border and not a colour, because browsers leave backgrounds out when they print. */
+  .app-printout-notice {
+    margin-bottom: 5mm;
+    padding: 2mm 3mm;
+    border: 1.5pt solid var(--on-surface);
+  }
+  .app-printout-notice-title {
+    font-weight: 700;
+  }
+  .app-printout-page-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 8mm;
+    padding: 1mm 0;
+    font-size: 9pt;
+  }
+  .app-printout-page-number {
+    white-space: nowrap;
+  }
+  .app-printout-table + .app-printout-page-line {
+    break-before: avoid;
+  }
+  .app-printout-table {
+    table-layout: fixed;
+    font-size: 9pt;
+    line-height: 1.3;
+  }
+  .app-printout-table th {
+    padding: 1mm 1.5mm;
+    font-size: 8pt;
+  }
+  .app-printout-table th.num {
+    text-align: right;
+  }
+  .app-printout-table th:nth-child(2) {
+    width: 14%;
+  }
+  .app-printout-table th:nth-child(3) {
+    width: 22%;
+  }
+  .app-printout-table th:nth-child(4) {
+    width: 20%;
+  }
+  .app-printout-table td {
+    padding: 1mm 1.5mm;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .app-printout-table tr {
+    break-inside: avoid;
+  }
+  .app-printout-table .app-printout-group th {
+    padding-top: 3mm;
+    font-size: 9pt;
+    font-weight: 700;
+    color: var(--on-surface);
+    background: transparent;
+    break-after: avoid;
+  }
+  .app-printout-source {
+    display: block;
+    font-size: 8pt;
+    color: var(--on-surface-variant);
+  }
+  /* The total is the last row. As a table's foot, Chromium repeats it if the page runs over. */
+  .app-printout-table tfoot {
+    display: table-row-group;
+  }
+  .app-printout-table tfoot tr {
+    break-before: avoid;
+  }
+  .app-printout-table tfoot .num {
+    padding-left: 0;
+    font-size: 10pt;
+  }
+}
+
+/*
+ * The record on paper: each week and customer starts a page, as each weekly tab in the spreadsheet
+ * is printed. A week too long for one page has a table per page in app-record-printout instead of the
+ * one on the screen. The heights that harvestRecordPrint.ts counts with follow the sizes here.
+ */
+@media print {
+  .app-record .app-record-screen-only {
+    display: none;
+  }
+  .app-record .app-page-body.app-statement {
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+  /* A block, because Safari does not break pages inside a flex container. */
+  .app-record .app-statement-doc {
+    display: block;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .app-record .app-statement-head,
+  .app-record .app-record-summary {
+    margin-bottom: var(--space-2);
+  }
+  .app-record .app-statement-scroll {
+    overflow: visible;
+  }
+  .app-record .app-statement-title {
+    font-size: 20pt;
+    line-height: 1.2;
+  }
+  .app-record .app-statement-sub,
+  .app-record .app-statement-farm-name {
+    font-size: 11pt;
+  }
+  .app-record .app-record-made,
+  .app-record .app-statement-cert {
+    font-size: 10pt;
+  }
+  .app-record .app-record-print-only,
+  .app-record .app-record-printout {
+    display: block;
+  }
+  .app-record .app-record-section {
+    break-before: page;
+  }
+  .app-record .app-record-section:has(+ .app-record-printout) {
+    display: none;
+  }
+  .app-record .app-record-section-title {
+    margin: 0;
+    font-size: 14pt;
+    line-height: 1.3;
+  }
+  .app-record .app-record-section-dates {
+    font-size: 10pt;
+  }
+  .app-record .app-record-table {
+    font-size: 9pt;
+  }
+  .app-record .app-record-table th {
+    font-size: 8pt;
+    padding: 1mm 1.5mm;
+  }
+  .app-record .app-record-table td {
+    padding: 1mm 1.5mm;
+  }
+  .app-record .app-record-table tfoot .num {
+    font-size: 9pt;
+  }
+  /* Fixed columns, so the pages of a week line up, and a long name wraps and does not shrink the sheet. */
+  .app-record .app-record-week-table {
+    table-layout: fixed;
+    line-height: 1.3;
+  }
+  .app-record .app-record-week-table th.num {
+    box-sizing: border-box;
+    width: 16.5mm;
+  }
+  .app-record .app-record-week-table th.num:last-child {
+    width: 20mm;
+  }
+  .app-record .app-record-week-table .num {
+    padding-left: 0;
+  }
+  .app-record .app-record-week-table td {
+    vertical-align: top;
+  }
+  .app-record .app-record-week-table td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .app-record .app-record-section-farm {
+    padding: 0;
+    font-size: 13px;
+  }
+  .app-record .app-record-continues {
+    margin: 0;
+    line-height: 1.3;
+  }
+  .app-record .app-record-table thead {
+    display: table-header-group;
+  }
+  /* The total is the last row. As a table's foot, Chromium repeats it if the page runs over. */
+  .app-record .app-record-table tfoot {
+    display: table-row-group;
+  }
+  .app-record .app-record-table tfoot tr {
+    break-before: avoid;
+  }
+  .app-record .app-record-table tr {
+    break-inside: avoid;
+  }
+  .app-record .app-statement-group th {
+    padding-top: 3mm;
+    break-after: avoid;
+  }
+}
+
+/*
+ * Ny prisperiode (US-PR-06): the screen's one primary button, fixed at the bottom under the list
+ * and the detail like Bestilling's foot, above the bottom navigation on a phone.
+ */
+.app-period-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3) var(--space-5);
+  margin: 0 var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+}
+
+.app-period-foot .hv-banner {
+  flex-basis: 100%;
+}
+
+@media (max-width: 899px) {
+  .app-period-foot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--divider);
+    border-radius: 0;
+    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  }
+
+  .app-period-foot .hv-btn {
+    flex: 1;
+  }
+
+  .app-shell-with-bottomnav .app-period-foot {
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    padding-bottom: var(--space-3);
+  }
+
+  /* «Vis valgte» keeps its size, and the button that adds gets the rest of the one line. */
+  .app-add-crops-foot .hv-btn {
+    padding-inline: var(--space-3);
+    white-space: nowrap;
+  }
+
+  .app-add-crops-foot .hv-btn:not(.hv-btn-primary) {
+    flex: 0 0 auto;
+  }
+
+  /* Room under the list, so the fixed foot never covers the last crop. */
+  .app-page:has(.app-period-foot) .app-split {
+    margin-bottom: 96px;
+  }
+}
+
+/*
+ * Motion («Tilstande og bevægelse» in the design system): what lies over the page moves in on
+ * --duration-enter and out on --duration-exit, only as the answer to an action. Presence.tsx keeps
+ * what has closed while it moves out. A sheet slides up from the bottom on a phone and fades in on an
+ * iPad, the toast slides from the edge it is at, and menus and popovers fade in by what opened them.
+ * With prefers-reduced-motion nothing moves (components.css), and what closes is gone at once.
+ */
+.app-presence {
+  display: contents;
+}
+
+.app-scrim {
+  animation: app-fade var(--duration-enter) ease-out;
+}
+
+.hv-menu,
+.hv-pmenu,
+.app-popover {
+  --from: 0 calc(-1 * var(--space-1));
+  animation: app-fade-and-move var(--duration-enter) ease-out;
+}
+
+.app-toast-dock .hv-toast {
+  --from: 0 var(--space-5);
+  animation: app-fade-and-move var(--duration-enter) ease-out;
+}
+
+@media (max-width: 899px) {
+  .app-toast-dock .hv-toast {
+    --from: 0 calc(-1 * var(--space-5));
+  }
+}
+
+@media (max-width: 699px) {
+  .app-scrim > * {
+    --from: 0 100%;
+    animation: app-move var(--duration-enter) ease-out;
+  }
+}
+
+/*
+ * The same way out, and it stays there until Presence removes it. These are animations of their own,
+ * because one that has ended does not start again when only its direction changes.
+ */
+[data-leaving] .app-scrim {
+  animation: app-fade-out var(--duration-exit) ease-in forwards;
+}
+
+[data-leaving] .hv-menu,
+[data-leaving] .hv-pmenu,
+[data-leaving] .app-popover,
+.app-toast-dock [data-leaving] .hv-toast {
+  animation: app-fade-and-move-out var(--duration-exit) ease-in forwards;
+}
+
+@media (max-width: 699px) {
+  [data-leaving] .app-scrim > * {
+    animation: app-move-out var(--duration-exit) ease-in forwards;
+  }
+}
+
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes app-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes app-move {
+  from {
+    translate: var(--from);
+  }
+}
+
+@keyframes app-move-out {
+  to {
+    translate: var(--from);
+  }
+}
+
+@keyframes app-fade-and-move {
+  from {
+    opacity: 0;
+    translate: var(--from);
+  }
+}
+
+@keyframes app-fade-and-move-out {
+  to {
+    opacity: 0;
+    translate: var(--from);
+  }
 }

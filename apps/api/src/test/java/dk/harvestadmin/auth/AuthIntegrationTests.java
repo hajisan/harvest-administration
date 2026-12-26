@@ -3,7 +3,9 @@ package dk.harvestadmin.auth;
 import static dk.harvestadmin.auth.BrowserSession.loginJson;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
+import jakarta.servlet.ServletContext;
 import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,7 +20,7 @@ import org.springframework.context.annotation.Import;
  * US-AU-01 against the running application and a real PostgreSQL database. Requests go over
  * HTTP with cookies, as from the web app, so the whole security filter chain is exercised.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuthIntegrationTests {
 
@@ -29,6 +31,9 @@ class AuthIntegrationTests {
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private ServletContext servletContext;
 
     private BrowserSession browser;
 
@@ -68,6 +73,12 @@ class AuthIntegrationTests {
                     .findFirst()
                     .orElseThrow();
             assertThat(sessionCookie).contains("HttpOnly").contains("Secure").contains("SameSite=Lax");
+        }
+
+        /** US-OF-02: a session lasts a working day without requests, e.g. weighing without a connection. */
+        @Test
+        void aSessionLastsTwelveHoursWithoutRequests() {
+            assertThat(servletContext.getSessionTimeout()).as("minutes").isEqualTo(12 * 60);
         }
 
         @Test

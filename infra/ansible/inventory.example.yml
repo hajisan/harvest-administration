@@ -1,0 +1,13 @@
+# Copy to a folder outside the repository and fill in. See infra/README.md.
+harvest:
+  hosts:
+    server:
+      # The IPv4 address from `terraform output`.
+      ansible_host: 192.0.2.10
+      # The domain without app. or stage.
+      domain: example.com
+      # Public keys only, the files that end in .pub.
+      ops_public_key_file: ~/.ssh/harvest-ops.pub
+      deploy_public_key_files:
+        stage: ~/.ssh/harvest-deploy-stage.pub
+        prod: ~/.ssh/harvest-deploy-prod.pub

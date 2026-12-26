@@ -1,0 +1,4 @@
+# Managed by Ansible (infra/ansible). A key starts its command, whatever the client asks for.
+{% for environment_name in ['stage', 'prod'] %}
+restrict,command="sudo -n /usr/local/sbin/harvest-deploy {{ environment_name }}" {{ lookup('ansible.builtin.file', deploy_public_key_files[environment_name] | expanduser) }}
+{% endfor %}

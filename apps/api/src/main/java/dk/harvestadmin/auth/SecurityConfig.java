@@ -4,6 +4,7 @@ import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
 import org.springframework.security.web.authentication.logout.CookieClearingLogoutHandler;
@@ -55,8 +57,13 @@ import org.springframework.security.web.session.SessionInformationExpiredStrateg
  *   <li>Every login is recorded in a session registry, so an administrator can end a user's
  *       sessions (deactivation, role change, password reset). An ended session is logged out on
  *       its next request.
- *   <li>Roles are checked twice: by URL here, and with {@code @PreAuthorize} on the service
- *       methods, so a new endpoint that forgets the URL rule is still protected.
+ *   <li>What the offline queue sends says who made it, and is refused when another user is logged in
+ *       (see {@link RegisteredByFilter}).
+ *   <li>By URL, everything that is not public requires a login and at least one role, except
+ *       reading who one is and choosing a password, which only require a login. Only user
+ *       administration also has its role checked by URL. Every other role check is
+ *       {@code @PreAuthorize} on the service methods. A new endpoint that forgets it is open to
+ *       every role, and the access table in the tests ({@code AccessTable}) catches that.
  * </ul>
  */
 @Configuration
@@ -71,7 +78,13 @@ public class SecurityConfig {
         this.secureCookies = secureCookies;
     }
 
+    /**
+     * The rules for every HTTP request. Only in the web application: the operator's
+     * {@code --recover-admin} command starts without a web server, where there are no requests to
+     * protect and Spring Security cannot build a filter chain (#85).
+     */
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             CookieCsrfTokenRepository csrfTokenRepository,
@@ -101,6 +114,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .addFilter(endedSessionFilter(sessionRegistry, logoutHandler))
+                // After the checks of login, CSRF and URL, so those answer first.
+                .addFilterAfter(new RegisteredByFilter(), AuthorizationFilter.class)
                 // The API never redirects after login, so rejected requests need not be remembered
                 // (remembering them would create a session for anonymous callers).
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))

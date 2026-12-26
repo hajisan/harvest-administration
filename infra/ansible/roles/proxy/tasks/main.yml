@@ -1,0 +1,32 @@
+- name: Create the proxy's folder
+  ansible.builtin.file:
+    path: /opt/harvest/proxy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy the proxy's files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../proxy/{{ item }}"
+    dest: /opt/harvest/proxy/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [compose.yml, Caddyfile]
+  register: proxy_files
+
+- name: Write the proxy's .env
+  ansible.builtin.copy:
+    content: "DOMAIN={{ domain }}\n"
+    dest: /opt/harvest/proxy/.env
+    owner: root
+    group: root
+    mode: "0600"
+
+# It also creates the networks the environments use. A changed Caddyfile is only read by a new
+# container, because the file is mounted.
+- name: Start the proxy
+  community.docker.docker_compose_v2:
+    project_src: /opt/harvest/proxy
+    recreate: "{{ 'always' if proxy_files is changed else 'auto' }}"

@@ -12,3 +12,4 @@ Format: Michael Nygard's ADR template (Status, Context, Decision, Consequences).
 | [0006](0006-authentication-spring-security-sessions.md) | Authentication: Spring Security with server-side sessions | Accepted |
 | [0007](0007-frontend-react-typescript-pwa.md) | Frontend: React and TypeScript as a PWA | Accepted |
 | [0008](0008-hosting-and-deployment.md) | Hosting and deployment: one VM at Hetzner with Docker Compose | Accepted |
+| [0009](0009-backend-architecture-package-by-feature.md) | Backend architecture: package by feature | Accepted |
