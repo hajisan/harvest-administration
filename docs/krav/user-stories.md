@@ -64,6 +64,7 @@ Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-H
 | US-MO-02 | [#41](https://github.com/hajisan/harvest-administration/issues/41) | Export the monthly statement | Monthly statement | Should | F-MO-04 |
 | US-MO-03 | [#42](https://github.com/hajisan/harvest-administration/issues/42) | Send an invoice from the system | Monthly statement | Could | F-MO-05 |
 | US-MO-04 | [#106](https://github.com/hajisan/harvest-administration/issues/106) | Register lines without a weighing | Monthly statement | Should | F-MO-06 |
+| US-MO-05 | [#187](https://github.com/hajisan/harvest-administration/issues/187) | Keep a sent monthly statement as a locked version | Monthly statement | Could | D4 |
 | US-IM-01 | [#43](https://github.com/hajisan/harvest-administration/issues/43) | Import the 2026 spreadsheet data | Import | Must | F-IM-01, F-IM-02, F-IM-03 |
 | US-HL-01 | [#44](https://github.com/hajisan/harvest-administration/issues/44) | Create the week's harvest plan from last week | Harvest plan | Must | F-HL-01 |
 | US-HL-02 | [#45](https://github.com/hajisan/harvest-administration/issues/45) | Set status and quantity per crop | Harvest plan | Must | F-HL-02, F-HL-03 |
@@ -84,7 +85,7 @@ Most Should stories belong to Feature freeze. US-MD-06, US-PR-08, US-OV-03, US-H
 | US-FB-01 | [#143](https://github.com/hajisan/harvest-administration/issues/143) | Report a bug or a wish from the app | Feedback | Should | NFR Supportability |
 | US-ON-01 | [#146](https://github.com/hajisan/harvest-administration/issues/146) | Know what to do first on an empty page | Onboarding | Could | NFR Usability |
 
-Total: 28 Must, 22 Should, 6 Could.
+Total: 28 Must, 22 Should, 7 Could.
 
 ## Stories
 
@@ -614,7 +615,7 @@ so that **the documentation is at least as good as the spreadsheet's**.
 
 **Note:** Each week and customer starts a new page on paper. A week with too many crops for one page is split over several, each with the farm, the customer, the week and the days at the top, and with the week's total on the last one only (#177).
 
-**Note:** Content to be confirmed with the farm and the organic inspection. Data is kept for at least five years (to be confirmed with the organic inspection).
+**Note:** Whether the content is enough for the organic inspection is still open, to be confirmed with the farm and the inspection. Data is kept for at least five years, which is confirmed in the authority's guidance on organic farming (Vejledning om økologisk jordbrugsproduktion, 2025, chapter 8).
 
 ### US-MO-01 Monthly statement per customer
 
@@ -685,6 +686,34 @@ so that **everything the customer is invoiced for is on the monthly statement wi
 6. A line without weighing counts in kr. only, not in kg.
 7. *Given* a missing text, a quantity below 1 or a negative price per piece, *when* I save, *then* the line is rejected with a clear message.
 8. *Given* I am `KITCHEN`, *when* I try to add, change or remove a line without weighing through the API, *then* the request is rejected (403). *Given* I am `GARDENER` without `ADMIN`, *then* I can add lines dated today or yesterday and change or remove lines from Vejning dated today or yesterday, and other requests are rejected (403). `ADMIN` can add, change and remove any line. The date of a line from Vejning is the day it was registered on the device, also when it is sent later from the offline queue (US-OF-05). *Given* a customer or a line in another organisation, *when* I add a line for it or change or remove it by id, *then* the request answers 404, and lines from another organisation are never returned (US-AU-04).
+
+### US-MO-05 Keep a sent monthly statement as a locked version
+
+**Area:** Monthly statement · **Priority:** Could · **Requirements:** D4 and "Statement versions" in `docs/design/data-model.md` · **Depends on:** US-MO-01 · **Related:** US-MO-02, US-MO-03
+
+As the **head gardener (admin)**,
+I want **a monthly statement to be saved as a locked version when it is sent**,
+so that **I can always see what the customer was invoiced for, also when something in the month is corrected later**.
+
+**Acceptance criteria**
+
+1. *Given* a month that has not been sent, *when* I open the statement, *then* it is a draft, calculated when it is shown.
+2. *Given* a draft, *when* I mark it as sent, *then* its lines, totals and the organic certification number are saved as version 1, with who sent it and when.
+3. *Given* a sent version, *when* a weighing, a line without a weighing, a delivery fee, the fee amount or a crop's name changes, *then* the version still shows the lines and totals it was sent with.
+4. *Given* a sent month where a weighing, a line without a weighing or a delivery fee has changed, *when* I open the statement, *then* I can see that it differs from the latest version, and I can create a new version.
+5. *Given* two versions of the same month, *when* I compare them, *then* I see which lines and totals differ.
+6. *Given* a sent version, *then* it cannot be changed or deleted, neither in the app nor through the API.
+7. *Given* I am `KITCHEN`, or `GARDENER` without `ADMIN`, *when* I send a statement or request a version through the API, *then* the request is rejected (403). A version in another organisation is not found (404) (US-AU-04).
+
+**To be decided before work starts**
+
+- What counts as sending: a button after the export (US-MO-02), or the invoice being sent (US-MO-03).
+- Whether a statement can be sent while weighings in the month have no price.
+
+**Notes**
+
+- The planned tables are `monthly_statement` and `statement_line` in `docs/design/data-model.md`. They are not built.
+- An export (US-MO-02) of a sent month should use the saved version, and an invoice (US-MO-03) should be based on one.
 
 ### US-IM-01 Import the 2026 spreadsheet data
 
