@@ -1,0 +1,31 @@
+# Prepares one environment. Starting it is the deploy's job, because it needs a version.
+- name: "Create the folder of {{ environment_name }}"
+  ansible.builtin.file:
+    path: /opt/harvest/{{ environment_name }}
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Copy the Compose file of {{ environment_name }}"
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../deploy/compose.yml"
+    dest: /opt/harvest/{{ environment_name }}/compose.yml
+    owner: root
+    group: root
+    mode: "0644"
+
+# On the server and not in a template, so the database password never leaves the server. It prints
+# the names of the lines it adds, never a value.
+- name: "Add what is missing in .env of {{ environment_name }}"
+  ansible.builtin.script:
+    cmd: complete-env.sh {{ environment_name }}
+  register: environment_env
+  changed_when: environment_env.stdout | length > 0
+
+- name: "Let only root read .env of {{ environment_name }}"
+  ansible.builtin.file:
+    path: /opt/harvest/{{ environment_name }}/.env
+    owner: root
+    group: root
+    mode: "0600"

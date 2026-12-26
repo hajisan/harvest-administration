@@ -1,0 +1,20 @@
+# Sets up the server that Terraform created (ADR-0008). Can be run again at any time: it changes only
+# what differs. `--tags stage` or `--tags prod` updates one environment and nothing else.
+- name: Set up the server
+  hosts: harvest
+  become: true
+  roles:
+    - role: server
+      tags: [server]
+    - role: docker
+      tags: [docker]
+    - role: deploy
+      tags: [deploy]
+    - role: proxy
+      tags: [proxy]
+    - role: environment
+      environment_name: stage
+      tags: [stage]
+    - role: environment
+      environment_name: prod
+      tags: [prod]

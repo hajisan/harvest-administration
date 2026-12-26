@@ -1,0 +1,6 @@
+# Fixed ids, so files have the same owner on a new server. Not 1001: the API and web containers run
+# as 1001, and a user with that id would own what they write to a mounted folder.
+server_ops_uid: 2000
+server_swap_file: /swapfile
+server_swap_mb: 2048
+server_in_container: "{{ ansible_facts['virtualization_type'] in ['docker', 'container', 'podman'] }}"
