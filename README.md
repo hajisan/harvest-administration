@@ -11,7 +11,7 @@ Web app (MVP) for a small organic market garden: register weighed harvest per cu
 ```
 apps/api/    Spring Boot 4 REST API (Java 21, Maven, PostgreSQL, Flyway)
 apps/web/    React + TypeScript + Vite PWA
-infra/       Docker Compose for local development (deployment comes later)
+infra/       Docker Compose for local development, and for stage and prod on the server
 docs/        ADRs, design and requirements
 ```
 
