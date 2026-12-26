@@ -1,0 +1,100 @@
+# One environment on the server: PostgreSQL, the API and the web app. stage and prod both run this
+# file, each from its own folder with its own .env (ADR-0008). See infra/README.md.
+#
+# No service publishes a port. Only the proxy (infra/proxy) is reachable from outside.
+name: harvest-${ENVIRONMENT:?Set ENVIRONMENT to stage or prod}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+      start_interval: 1s
+    mem_limit: 384m
+    logging: *logging
+
+  api:
+    image: ghcr.io/hajisan/harvest-administration-api:${APP_VERSION:?Set APP_VERSION}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      DATABASE_USERNAME: ${POSTGRES_USER}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      # The proxy ends HTTPS and says in X-Forwarded-* who called and how. Without this, the API
+      # takes every request for plain HTTP from the proxy and leaves out Strict-Transport-Security.
+      # Safe only because the API has no published port and the proxy replaces what a client sends.
+      # Never add `ports` to this service.
+      SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: web-server
+      # The heap is fixed, so the rest of the container's memory is room for classes, threads and
+      # buffers. Out of memory ends the process, and Docker starts it again.
+      JAVA_TOOL_OPTIONS: -Xmx384m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
+      # First organisation and administrator, created only while the database has no users.
+      BOOTSTRAP_ORGANISATION_NAME: ${BOOTSTRAP_ORGANISATION_NAME:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    networks:
+      data:
+      edge:
+        aliases:
+          - ${ENVIRONMENT}-api
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+      start_interval: 2s
+    mem_limit: 1g
+    logging: *logging
+
+  web:
+    image: ghcr.io/hajisan/harvest-administration-web:${APP_VERSION}
+    restart: unless-stopped
+    networks:
+      edge:
+        aliases:
+          - ${ENVIRONMENT}-web
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 64m
+    logging: *logging
+
+networks:
+  # Only the API and the database, with no way out.
+  data:
+    internal: true
+  # Shared with the proxy, which creates it. One per environment, so stage cannot reach prod.
+  edge:
+    name: harvest-${ENVIRONMENT}-edge
+    external: true
+
+volumes:
+  db-data:

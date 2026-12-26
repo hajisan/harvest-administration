@@ -1,0 +1,92 @@
+name: Deploy stage
+
+# A push to stage, which is a merged pull request from main (ADR-0008). See "From main to prod" in
+# infra/README.md.
+on:
+  push:
+    branches: [stage]
+
+# Each job asks for what it needs.
+permissions: {}
+
+# One run at a time, and never stopped halfway. The next one waits.
+concurrency:
+  group: deploy-stage
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      everything: true
+
+  images:
+    name: Build and push the images
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version="$(.github/scripts/version.sh)"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Log in to the registry
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+        env:
+          TOKEN: ${{ github.token }}
+      - run: .github/scripts/images.sh publish "$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+
+  # The only job that can read the environment's secrets.
+  deploy:
+    name: Deploy
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: stage
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/deploy.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.images.outputs.version }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+
+  # Only marked images can be deployed to prod.
+  mark:
+    name: Mark the images as tried in stage
+    needs: [images, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to the registry
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+        env:
+          TOKEN: ${{ github.token }}
+      - run: .github/scripts/images.sh mark "$VERSION"
+        env:
+          VERSION: ${{ needs.images.outputs.version }}

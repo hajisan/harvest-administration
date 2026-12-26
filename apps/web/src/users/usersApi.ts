@@ -1,5 +1,6 @@
 import type { Client } from 'openapi-fetch'
 import { apiClient } from '../api/client'
+import { attempt, type ApiResult, type CommonFailure } from '../api/attempt'
 import type { components, paths } from '../api/schema'
 
 export type User = components['schemas']['UserResponse']
@@ -7,70 +8,83 @@ export type NewUser = components['schemas']['CreateUserRequest']
 type Role = User['roles'][number]
 
 /**
- * Why a request failed. `session-ended` means the API answered 401: the session timed out or an
- * administrator ended it, so the user must log in again.
+ * Why a user request failed. The 409s are named after what each request conflicts with.
+ * `last-admin` means the change would leave the farm without an active administrator (#91).
  */
 export type UsersFailure =
+  | CommonFailure
   | 'email-taken'
-  | 'invalid'
   | 'own-admin-access'
+  | 'last-admin'
   | 'own-password'
-  | 'not-found'
-  | 'forbidden'
-  | 'session-ended'
-  | 'unavailable'
+  | 'cannot-link-customer'
 
-export type UsersResult<T> = { ok: true; value: T } | { ok: false; reason: UsersFailure }
+export type UsersResult<T> = ApiResult<T, UsersFailure>
 
-/** Statuses that mean the same for every request. A 409 depends on the request, see the callers. */
-function commonFailure(status: number): UsersFailure {
-  if (status === 401) return 'session-ended'
-  if (status === 403) return 'forbidden'
-  if (status === 404) return 'not-found'
-  if (status === 400) return 'invalid'
-  return 'unavailable'
+/** The API's text for the last administrator, in apps/api LastActiveAdminException. */
+const LAST_ACTIVE_ADMIN = 'The organisation must keep at least one active administrator'
+
+/** Every request answers with the same failure type, so callers can handle them alike. */
+function request<T>(
+  send: () => Promise<{ data?: T; response: Response }>,
+  conflict?: UsersFailure,
+): Promise<UsersResult<T>> {
+  return attempt(send, conflict)
 }
 
-async function attempt<T>(
-  request: () => Promise<{ data?: T; response: Response }>,
-  conflict: UsersFailure = 'unavailable',
+/**
+ * A request that removes a user's admin access. Its 409 means either an administrator acting on
+ * themselves or the last active administrator, told apart by the API's text.
+ */
+async function adminAccessRequest<T>(
+  send: () => Promise<{ data?: T; error?: { detail?: string }; response: Response }>,
 ): Promise<UsersResult<T>> {
-  try {
-    const { data, response } = await request()
-    if (data !== undefined) return { ok: true, value: data }
-    return {
-      ok: false,
-      reason: response.status === 409 ? conflict : commonFailure(response.status),
-    }
-  } catch {
-    return { ok: false, reason: 'unavailable' }
-  }
+  let detail: string | undefined
+  const result = await attempt(async () => {
+    const answer = await send()
+    detail = answer.error?.detail
+    return answer
+  }, 'own-admin-access')
+  return !result.ok && result.reason === 'own-admin-access' && detail === LAST_ACTIVE_ADMIN
+    ? { ok: false, reason: 'last-admin' }
+    : result
 }
 
 /** User administration for administrators (US-AU-02, US-AU-03). */
 export function createUsersApi(client: Client<paths>) {
   return {
-    list: () => attempt(() => client.GET('/api/v1/users')),
+    list: () => request(() => client.GET('/api/v1/users')),
 
     create: (user: NewUser) =>
-      attempt(() => client.POST('/api/v1/users', { body: user }), 'email-taken'),
+      request(() => client.POST('/api/v1/users', { body: user }), 'email-taken'),
 
     changeRoles: (id: string, roles: Role[]) =>
-      attempt(
-        () => client.PUT('/api/v1/users/{id}/roles', { params: { path: { id } }, body: { roles } }),
-        'own-admin-access',
+      adminAccessRequest(() =>
+        client.PUT('/api/v1/users/{id}/roles', { params: { path: { id } }, body: { roles } }),
       ),
 
     changeActive: (id: string, active: boolean) =>
-      attempt(
+      adminAccessRequest(() =>
+        client.PUT('/api/v1/users/{id}/active', { params: { path: { id } }, body: { active } }),
+      ),
+
+    /**
+     * Links a kitchen user to the customer they order for, or removes the link with `null`. A 409
+     * means the user is not a kitchen user or the customer is archived.
+     */
+    linkToCustomer: (id: string, customerId: string | null) =>
+      request(
         () =>
-          client.PUT('/api/v1/users/{id}/active', { params: { path: { id } }, body: { active } }),
-        'own-admin-access',
+          client.PUT('/api/v1/users/{id}/customer', {
+            params: { path: { id } },
+            body: { customerId: customerId ?? undefined },
+          }),
+        'cannot-link-customer',
       ),
 
     /** Sets a new temporary password. The user is logged out and must choose their own. */
     resetPassword: (id: string, temporaryPassword: string) =>
-      attempt(
+      request(
         () =>
           client.PUT('/api/v1/users/{id}/password', {
             params: { path: { id } },

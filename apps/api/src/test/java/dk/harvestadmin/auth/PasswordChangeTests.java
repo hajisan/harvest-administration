@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import dk.harvestadmin.users.ResetPasswordRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

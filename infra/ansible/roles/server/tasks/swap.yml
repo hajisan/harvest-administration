@@ -1,0 +1,41 @@
+# Room for a short peak, e.g. an import next to both environments on a server with 4 GB memory.
+- name: Create the swap file
+  ansible.builtin.command:
+    cmd: fallocate -l {{ server_swap_mb }}M {{ server_swap_file }}
+    creates: "{{ server_swap_file }}"
+  register: server_swap
+
+- name: Let only root read the swap file
+  ansible.builtin.file:
+    path: "{{ server_swap_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Format the swap file
+  ansible.builtin.command: mkswap {{ server_swap_file }}
+  when: server_swap is changed # noqa: no-handler
+  changed_when: true
+
+- name: Use the swap file after a restart
+  ansible.posix.mount:
+    path: none
+    src: "{{ server_swap_file }}"
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Prefer memory, and use swap only when it is short
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "10"
+    sysctl_file: /etc/sysctl.d/90-harvest.conf
+    # In a container (check.sh) memory belongs to the machine around it.
+    reload: "{{ not server_in_container }}"
+
+- name: Use the swap file now
+  ansible.builtin.command: swapon {{ server_swap_file }}
+  when:
+    - not server_in_container
+    - ansible_facts['swaptotal_mb'] == 0
+  changed_when: true

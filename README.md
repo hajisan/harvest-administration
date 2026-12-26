@@ -11,7 +11,7 @@ Web app (MVP) for a small organic market garden: register weighed harvest per cu
 ```
 apps/api/    Spring Boot 4 REST API (Java 21, Maven, PostgreSQL, Flyway)
 apps/web/    React + TypeScript + Vite PWA
-infra/       Docker Compose for local development (deployment comes later)
+infra/       Docker Compose for local development, and for stage and prod on the server
 docs/        ADRs, design and requirements
 ```
 
@@ -44,7 +44,9 @@ BOOTSTRAP_ADMIN_EMAIL=gardener@example.com
 BOOTSTRAP_ADMIN_PASSWORD=choose-a-local-password
 ```
 
-The administrator gets the roles `GARDENER` and `ADMIN`. Once a user exists, the variables are ignored and can be removed.
+The administrator gets the roles `GARDENER` and `ADMIN`. The bootstrap password is temporary: at the first login the administrator must choose their own password before they can do anything else, and after that the bootstrap password no longer works. Once a user exists, the variables are ignored and can be removed.
+
+If the only administrator forgets their password, the operator recovers it on the server: see "Recover the administrator's password" in [`infra/README.md`](infra/README.md#recover-the-administrators-password).
 
 Stop with `docker compose -f infra/docker-compose.yml down`. Add `-v` to delete the database volume as well.
 
@@ -63,13 +65,13 @@ docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
 | API | http://localhost:8080 | http://localhost:18080 |
 | PostgreSQL | `localhost:5432` | `localhost:55432` |
 
-- Log in with `verify-admin@example.com` and `verify-admin-password` (roles `GARDENER` and `ADMIN`, organisation "Example Farm").
+- Log in with `verify-admin@example.com` and `verify-admin-password` (roles `GARDENER` and `ADMIN`, organisation "Example Farm"). The password is temporary like any bootstrap password, so the first login after a start goes to "Skift adgangskode". Choose `verify-admin-chosen-password` there, and use it for every later login until the stack is restarted.
 - The database lives in memory (`tmpfs`), so it is empty every time the stack starts, and the administrator above is created again. Nothing from an earlier run is left.
 - Always pass `-p harvest-verify`. Compose reads `infra/.env` from the folder of the compose file, and a `COMPOSE_PROJECT_NAME` there would otherwise win over the name in the file and make the two stacks collide.
 - The web container has its own `node_modules` in an anonymous volume, apart from the host's and the dev stack's. `down -v` removes it.
 - The API is ready when `curl http://localhost:18080/actuator/health` answers `UP`. The web container runs `npm ci` first, so it takes a little longer.
 
-Browser checks use Playwright outside the repository, in `~/.cache/harvest-playwright`, at iPad size (820×1180) and phone size (390×844). See `CLAUDE.md`.
+Browser checks use Playwright outside the repository, in `~/.cache/harvest-playwright`, at iPad size in landscape (1180×820) and phone size (390×844). See `CLAUDE.md`.
 
 ## API (`apps/api`)
 
@@ -115,7 +117,14 @@ Commit both files. CI fails if either one is out of date.
 Versions follow [Semantic Versioning](https://semver.org/) and are derived from [Conventional Commits](https://www.conventionalcommits.org/) by [release-please](https://github.com/googleapis/release-please). The API and the web app share one version.
 
 1. Every merge to `main` updates an open release PR with the next version and the CHANGELOG. Before 1.0.0, `feat` and breaking changes bump the minor version and `fix` bumps the patch version.
-2. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
-3. The tagged commit is promoted `main` → `stage` → `prod` with pull requests.
+2. The release PR is merged when a version is shown or evaluated, e.g. at a meeting with the garden. Until then it stays open and collects the changes merged to `main`, so it is not merged after each feature PR.
+3. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
+4. The tagged commit is promoted with a pull request from `main` to `stage`, which deploys it (ADR-0008). `prod` is updated from `stage` the same way, with the images that were tried in `stage`, and after an approval.
 
-The release PR is opened by GitHub Actions, so CI does not run on it. The repository admin can merge it without the CI check (it only changes the CHANGELOG and version numbers).
+The flow for a release is: merge the release PR → tag → PR `main` → `stage` → try it → PR `stage` → `prod` → approve. See "Deploy from GitHub" in [`infra/README.md`](infra/README.md#deploy-from-github), also for going back to an earlier version.
+
+Pull requests to `main` are squash-merged, and those to `stage` and `prod` get a merge commit. With a squash merge, the commit on `main` gets only the PR title as its message. The PR description is not part of the commit, so the title alone decides the version bump and the CHANGELOG line.
+
+Version 1.0.0 is released at hand-in. Just before, a pull request sets `"release-as": "1.0.0"` for the package `.` in `release-please-config.json`, and the release PR then proposes 1.0.0. After 1.0.0 is released, a new pull request removes the line again, because release-please would otherwise keep proposing 1.0.0.
+
+release-please opens and updates the release PR with the repository secret `RELEASE_PLEASE_TOKEN`, so CI runs on it like on any other PR and it is merged without bypassing the `CI result` check. The token is a fine-grained personal access token for this repository only, with read and write access to Contents and Pull requests. When it expires, create a new one and replace the secret. Without the secret the workflow falls back to `GITHUB_TOKEN`: the release PR is still kept up to date, but GitHub waits for an approval before CI runs on it.

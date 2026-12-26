@@ -15,7 +15,12 @@ jobs:
     steps:
       # Keeps a release PR open with the next version and CHANGELOG, based on
       # Conventional Commits since the last tag. Merging it tags the release.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # A pull request opened with GITHUB_TOKEN does not start CI without an approval, so
+          # the required "CI result" check would be missing (#57). RELEASE_PLEASE_TOKEN is a
+          # fine-grained token for this repository only. Without it, the release PR is still
+          # kept up to date, only without CI.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}

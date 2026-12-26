@@ -2,6 +2,7 @@ package dk.harvestadmin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.auth.TestUsers;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,7 +16,7 @@ import org.springframework.context.annotation.Import;
  * Starts the whole application against a real PostgreSQL container, so Flyway, JPA and the
  * security filter chain run as they will in production.
  */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HealthCheckIntegrationTests {
 

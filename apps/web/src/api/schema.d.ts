@@ -75,6 +75,938 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories in the user's organisation, sorted by name */
+        get: operations["list_7"];
+        put?: never;
+        /** Create a category */
+        post: operations["create_7"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a category
+         * @description Crops in it keep it under the new name.
+         */
+        put: operations["rename_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/containers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Containers in the user's organisation, sorted by name */
+        get: operations["list_6"];
+        put?: never;
+        /**
+         * Create a container with its tare and icon
+         * @description It may count as a fraction of another container, e.g. a half crate as 0.5 crate.
+         */
+        post: operations["create_6"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/containers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a container's name, icon, tare and the container it counts as
+         * @description Old weighings keep the tare they were weighed with. Without countsAs the container counts as no other container.
+         */
+        put: operations["change_3"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crop-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Default prices in the user's organisation, the oldest first per crop */
+        get: operations["list_5"];
+        put?: never;
+        /**
+         * Set a price from Monday of an ISO week
+         * @description The price is valid until the next price of the crop starts. The price valid on that Monday ends the day before.
+         */
+        post: operations["create_5"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crop-prices/new-period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a new price period from Monday of an ISO week
+         * @description Each price is created as a single new price is: valid until the crop's next price starts, and the crop's price valid on that Monday ends the day before. All prices are saved or none.
+         */
+        post: operations["startPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crop-prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One default price */
+        get: operations["get"];
+        /**
+         * Correct the price of a period
+         * @description The period stays the same.
+         */
+        put: operations["changePrice"];
+        post?: never;
+        /**
+         * Delete a price
+         * @description The price before it, if it ended the day before, takes over the deleted period.
+         */
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Crops in the user's organisation, sorted by name and variety */
+        get: operations["list_4"];
+        put?: never;
+        /** Create a crop */
+        post: operations["create_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crops/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a crop
+         * @description Replaces every value, including the containers.
+         */
+        put: operations["change_2"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crops/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a crop that is no longer grown
+         * @description It keeps its history.
+         */
+        post: operations["archive_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crops/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make an archived crop available again */
+        post: operations["restore_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer prices in the user's organisation, the oldest first per crop and customer */
+        get: operations["listCustomerPrices"];
+        put?: never;
+        /**
+         * Give a customer its own price from Monday of an ISO week
+         * @description Without toYear and toWeek the price is valid until the customer's next price for the crop starts. With them it ends on Sunday of that week, and the default price applies again. The customer's price valid on that Monday ends the day before.
+         */
+        post: operations["createCustomerPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One customer price */
+        get: operations["getCustomerPrice"];
+        /**
+         * Correct the price of a customer price period
+         * @description The period stays the same.
+         */
+        put: operations["changeCustomerPrice"];
+        post?: never;
+        /**
+         * Delete a customer price
+         * @description The customer's price before it, if it ended the day before, takes over the deleted period. Otherwise the default price applies.
+         */
+        delete: operations["deleteCustomerPrice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customers in the user's organisation, sorted by name */
+        get: operations["list_3"];
+        put?: never;
+        /** Create a customer */
+        post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a customer's name, whether it is invoiced, whether it can be charged a delivery fee, and the colour of its tag */
+        put: operations["change_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a customer the garden no longer delivers to
+         * @description It keeps its history.
+         */
+        post: operations["archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an archived customer available again
+         * @description It keeps its tag colour if no active customer has taken it, else it gets the first free one.
+         */
+        post: operations["restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fee-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The delivery fee's amounts, each from a date, in date order */
+        get: operations["rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fee-rates/{validFrom}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the delivery fee's amount from a date
+         * @description Deliveries from the date use it until the next amount starts, also deliveries whose fee was set before. An amount from the same date is replaced. Returns all amounts.
+         */
+        put: operations["setRate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customers with the delivery fee set on a day */
+        get: operations["setOn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-fees/{customerId}/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the delivery fee for a customer and day
+         * @description From Vejning, the day is the day on the device, today or yesterday. The fee only counts on a day with weighings for the customer. Setting it again changes nothing.
+         */
+        put: operations["set"];
+        post?: never;
+        /**
+         * Remove the delivery fee for a customer and day
+         * @description It is kept as removed with who and when. Removing a fee that is not set changes nothing.
+         */
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Harvest plans in the user's organisation, the newest week first */
+        get: operations["listHarvestPlans"];
+        put?: never;
+        /**
+         * Create a week's harvest plan
+         * @description A copy of the week before: the same crops, statuses and quantities, without archived crops. Empty if the week before has no plan.
+         */
+        post: operations["createHarvestPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/weeks/{isoYear}/{isoWeek}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An ISO week with its harvest plan, if it has one
+         * @description Says whether the week is closed and whether a new plan would copy the week before.
+         */
+        get: operations["getHarvestPlanWeek"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One harvest plan with its items */
+        get: operations["getHarvestPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{planId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a crop to a week's harvest plan
+         * @description With its status, quantity as number × container, and note to the kitchens.
+         */
+        post: operations["addHarvestPlanItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{planId}/items/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add several crops to a week's harvest plan at once
+         * @description All of them or none. If some are archived or already on the plan, the 409 answer lists them.
+         */
+        post: operations["addHarvestPlanItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a status or a quantity on several crops of a week's harvest plan at once
+         * @description Only what is sent is changed. Crops that cannot use the container are not changed and are listed in the answer. If a crop is no longer on the plan, none are changed.
+         */
+        patch: operations["changeHarvestPlanItems"];
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{planId}/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a crop from a week's harvest plan
+         * @description The item is kept, marked deleted with who removed it and when.
+         */
+        delete: operations["removeHarvestPlanItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a crop's status, quantity or note on a week's harvest plan
+         * @description Only what is sent is changed. An empty note removes the note. A field that is missing or null is not changed.
+         */
+        patch: operations["changeHarvestPlanItem"];
+        trace?: never;
+    };
+    "/api/v1/harvest-plans/{planId}/ordered-crops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The crops on a week's harvest plan that kitchens have ordered */
+        get: operations["listOrderedCrops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/monthly-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A customer's monthly statement as it stands now
+         * @description One line per crop and price with net weight, price per kg and amount, and the total. Each weighing counts in the month of its date, and each weighing's amount is rounded to øre before the amounts are added up, so the lines add up to the total.
+         */
+        get: operations["statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/items/{itemId}/days/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the kitchen's own lines for a crop on a day
+         * @description Lines with an id are changed, lines without one are added, and the kitchen's own lines that are left out are cancelled. Ordering more than the plan is allowed. A crop that cannot be ordered this week only allows cancelling.
+         */
+        put: operations["saveOrderCell"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/weeks/{isoYear}/{isoWeek}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An ISO week as the kitchen orders in it
+         * @description The days Monday to Saturday and whether each is open, the harvest plan's crops with both kitchens' lines and what is left to order, and what has been delivered to the kitchen's customer so far.
+         */
+        get: operations["getOrderWeek"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organisation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's own farm with its name and organic certification number */
+        get: operations["own"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organisation/organic-cert-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enter, change or remove the farm's organic certification number */
+        put: operations["changeOrganicCertNumber"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overview/crops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net weight and amount per crop and customer from one day to another
+         * @description Only crops with weighings in the period. A crop with several prices in the period is one line. Counted as the totals per customer, so a customer's crops add up to its total.
+         */
+        get: operations["crops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overview/harvest-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net weight per crop and day, per week and customer, from one day to another
+         * @description Both days are included, and each weighing counts on its own date, so a week at the edge of the period only has its days inside it. Counted as the totals per customer and per crop, so the grams are the same. Weighings missing a price or marked free count in the weight, deleted ones do not.
+         */
+        get: operations["harvestRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overview/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net weight and amount per customer and in total from one day to another
+         * @description Both days are included, and each weighing counts on its own date, so a week across a month end is split between the months. Each weighing's amount is rounded to øre before the amounts are added up. A weighing missing a price counts in grams, not in kr.
+         */
+        get: operations["totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plant-families": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plant families in the user's organisation, sorted by name */
+        get: operations["list_2"];
+        put?: never;
+        /** Create a plant family */
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plant-families/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a plant family
+         * @description Crops in it keep it under the new name.
+         */
+        put: operations["rename"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seasons in the user's organisation with their dates in a year, in the order they start */
+        get: operations["list_1"];
+        put?: never;
+        /** Create a season */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a season's name and weeks */
+        put: operations["change"];
+        post?: never;
+        /** Delete a season */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The kitchens' order lines for a day and whether each is harvested */
+        get: operations["getTodaysHarvest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/lines/{lineId}/closed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Close a partly weighed order line, or reopen it
+         * @description A closed line counts as weighed although less was weighed than ordered, e.g. when less was harvested. Only a line with weighings can be closed.
+         */
+        put: operations["setClosed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/lines/{lineId}/harvested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an order line harvested, or undo the mark
+         * @description The mark stores no quantity: what is weighed is what is invoiced. Only lines for today or yesterday can be marked.
+         */
+        put: operations["setHarvested"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/lines/{lineId}/weighings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a weighing on a harvested order line
+         * @description The weighing gets the line's crop, customer and day. The tare and the price per kg valid on the day are copied onto it, as for a weighing without an order. Sent again with the same idempotencyKey, the weighing made on the line with it is answered with 200, also if the line has been closed since, and nothing is saved.
+         */
+        post: operations["weighLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-harvest/to-weigh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The day's harvested order lines that are not weighed in full
+         * @description Each line with how much of the ordered container is weighed and the weighings made on it. Lines not harvested, and lines weighed in full or closed, are left out.
+         */
+        get: operations["getLinesToWeigh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unweighed-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lines registered in Vejning on a day, in the order they were registered */
+        get: operations["linesRegisteredInVejningOn"];
+        put?: never;
+        /**
+         * Register a line without a weighing
+         * @description It counts in the monthly statement's kr. for the month of its day, by quantity times price per piece, and never in its kg. Sent again with the same idempotencyKey, the line registered with it is answered with 200, as it was saved, and nothing is saved.
+         */
+        post: operations["registerLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unweighed-lines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a line without a weighing
+         * @description The customer, the text, the quantity and the price per piece. The day never changes.
+         */
+        put: operations["changeLine"];
+        post?: never;
+        /**
+         * Remove a line without a weighing
+         * @description It no longer counts, and is kept as removed with who and when.
+         */
+        delete: operations["removeLine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -103,6 +1035,26 @@ export interface paths {
         get?: never;
         /** Deactivate or reactivate a user */
         put: operations["changeActive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/customer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link a kitchen user to the customer they order for
+         * @description Only users with the KITCHEN role can be linked. A missing or null customerId removes the link.
+         */
+        put: operations["linkToCustomer"];
         post?: never;
         delete?: never;
         options?: never;
@@ -147,12 +1099,232 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/weighings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Weighings in the user's organisation on a day, the newest first */
+        get: operations["onDay"];
+        put?: never;
+        /**
+         * Register a weighing
+         * @description The net weight is the gross weight minus the containers' tare and must be above 0 g. The tare and the price per kg valid on the day are copied onto the weighing. Without a valid price the weighing is saved and marked MISSING. Sent again with the same idempotencyKey, the weighing registered with it is answered with 200, as it was saved, and nothing is saved.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/missing-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weighings missing a price, grouped by crop
+         * @description Both from the scale and imported from the spreadsheet. The crop with the oldest weighing comes first, and each crop's weighings are the oldest first. A price created for the crop gives it to the weighings on the days it covers.
+         */
+        get: operations["missingPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct a weighing
+         * @description The values before are kept in the weighing's history with who changed them and when. The day cannot be changed. Keeping the container keeps the tare it was weighed with. A new crop or customer gets the price valid on the weighing's day, else the weighing keeps its price.
+         */
+        put: operations["correct"];
+        post?: never;
+        /**
+         * Delete a weighing
+         * @description It no longer counts in any total, but is kept as deleted with who and when, and can be restored.
+         */
+        delete: operations["deleteWeighing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/free": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a weighing missing a price free on purpose, or undo the mark
+         * @description A free weighing counts as 0 kr. and is no longer missing a price. Undoing it makes it missing a price again.
+         */
+        put: operations["setFree"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A weighing's history
+         * @description Its registration and every correction, new price, deletion and restore, in order, with the name of who made each and when. Also for a deleted weighing.
+         */
+        get: operations["history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted weighing
+         * @description It counts again.
+         */
+        post: operations["restoreWeighing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/weighings/{id}/valid-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a weighing missing a price the default price valid on its day
+         * @description For a weighing missing a price on a day the crop has a price, e.g. one imported from a spreadsheet row without a price.
+         */
+        post: operations["useValidPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddHarvestPlanItemRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers. Sent together with containerCount, or neither.
+             */
+            containerId?: string;
+            /**
+             * Format: uuid
+             * @description A crop that is not archived and not on the plan.
+             */
+            cropId: string;
+            /** @description A note to the kitchens. Empty or missing means no note. */
+            note?: string;
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        AddHarvestPlanItemsRequest: {
+            /** @description Each crop once. */
+            items: components["schemas"]["AddHarvestPlanItemRequest"][];
+        };
+        CategoryRequest: {
+            name: string;
+        };
+        CategoryResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         ChangeActiveRequest: {
             active: boolean;
+        };
+        /** @description Only what is changed is sent. At least one field is required. */
+        ChangeHarvestPlanItemRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId. Both missing: the quantity is not changed.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers, or the one the item already has. Sent together with containerCount. Both missing: the quantity is not changed.
+             */
+            containerId?: string;
+            /** @description The new note to the kitchens. Empty: the note is removed. Missing: not changed. */
+            note?: string;
+            /**
+             * @description The new status. Missing: not changed.
+             * @enum {string}
+             */
+            status?: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        ChangeHarvestPlanItemsRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers. Sent together with containerId and without status, which is then not changed.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container of the quantity. Crops that cannot use it are not changed.
+             */
+            containerId?: string;
+            /** @description Crops on the plan, each once. */
+            cropIds: string[];
+            /**
+             * @description The new status. Sent alone: the quantity is then not changed.
+             * @enum {string}
+             */
+            status?: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -161,12 +1333,213 @@ export interface components {
         ChangeRolesRequest: {
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
         };
+        ClosedRequest: {
+            /** @description True closes the line, so it counts as weighed. False reopens it. */
+            closed: boolean;
+        };
+        /** @description The container this one counts as a fraction of (US-BE-01 AC14). */
+        ContainerCountsAs: {
+            /**
+             * Format: uuid
+             * @description Another container in the organisation that counts as none.
+             */
+            containerId: string;
+            /**
+             * Format: int32
+             * @description Denominator of the fraction, e.g. 3 in 1/3. Stored reduced: 2/4 becomes 1/2.
+             * @example 3
+             */
+            denominator: number;
+            /**
+             * Format: int32
+             * @description Numerator of the fraction, e.g. 1 in 1/3.
+             * @example 1
+             */
+            numerator: number;
+        };
+        ContainerRequest: {
+            /** @description Leave out when the container counts as no other container. */
+            countsAs?: components["schemas"]["ContainerCountsAs"];
+            /** @enum {string} */
+            icon: "CRATE" | "LOW_CRATE" | "BUCKET" | "TUB" | "BAG";
+            name: string;
+            /**
+             * Format: int32
+             * @description Empty weight in grams.
+             */
+            tareGrams: number;
+        };
+        ContainerResponse: {
+            /** @description Missing when the container counts as no other container. */
+            countsAs?: components["schemas"]["ContainerCountsAs"];
+            /** @enum {string} */
+            icon: "CRATE" | "LOW_CRATE" | "BUCKET" | "TUB" | "BAG";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int32
+             * @description Empty weight in grams.
+             */
+            tareGrams: number;
+        };
+        CreateHarvestPlanRequest: {
+            /**
+             * Format: int32
+             * @description ISO 8601 week. Week 53 only in years that have it.
+             * @example 50
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             * @example 2026
+             */
+            isoYear: number;
+        };
         CreateUserRequest: {
             /** Format: email */
             email: string;
             name: string;
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
             temporaryPassword: string;
+        };
+        CropCustomerResponse: {
+            /** Format: uuid */
+            customerId: string;
+            totals: components["schemas"]["TotalsResponse"];
+        };
+        CropLineResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /** @description Only the customers the crop was weighed for. */
+            customers: components["schemas"]["CropCustomerResponse"][];
+            /** @description All customers together. */
+            total: components["schemas"]["TotalsResponse"];
+        };
+        CropPriceRequest: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the price starts in, on its Monday. Week 53 only in years that have it.
+             * @example 20
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week the price starts in.
+             * @example 2026
+             */
+            fromYear: number;
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 100
+             */
+            pricePerKg: number;
+        };
+        CropPriceResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validFrom.
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validFrom's week.
+             */
+            fromYear: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Kroner per kg.
+             * @example 100
+             */
+            pricePerKg: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validTo.
+             */
+            toWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validTo's week.
+             */
+            toYear?: number;
+            /**
+             * Format: date
+             * @description First day the price is valid.
+             */
+            validFrom: string;
+            /**
+             * Format: date
+             * @description Last day the price is valid. Missing when it is valid until a new price starts.
+             */
+            validTo?: string;
+        };
+        CropRequest: {
+            /** Format: uuid */
+            categoryId: string;
+            /** @description Containers the crop can be chosen in. May be empty. */
+            containerIds?: string[];
+            /**
+             * Format: int32
+             * @description ISO week the crop is expected from. Given together with expectedToWeek.
+             */
+            expectedFromWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO week the crop is expected until. May be lower than expectedFromWeek.
+             */
+            expectedToWeek?: number;
+            /** @example Kale */
+            name: string;
+            /** Format: uuid */
+            plantFamilyId?: string;
+            /** @example Red Russian */
+            variety?: string;
+        };
+        CropResponse: {
+            /** @description No longer grown. Hidden from choices. */
+            archived: boolean;
+            /** Format: uuid */
+            categoryId: string;
+            /** @description The only containers the crop can be chosen in. */
+            containerIds: string[];
+            /** Format: int32 */
+            expectedFromWeek?: number;
+            /** Format: int32 */
+            expectedToWeek?: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            plantFamilyId?: string;
+            variety?: string;
+        };
+        CropTotalsResponse: {
+            /** @description Only crops with weighings in the period, archived ones included. Not sorted: the crop's name and category come from the crops. */
+            crops: components["schemas"]["CropLineResponse"][];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        CropsNotAddedResponse: {
+            /** @description The crops that cannot be added. Missing when the week is closed. */
+            crops?: components["schemas"]["RejectedCrop"][];
+            detail: string;
+            /** Format: int32 */
+            status: number;
+        };
+        CropsNotChangedResponse: {
+            detail: string;
+            /** @description The crops that are no longer on the plan. Missing when the week is closed. */
+            removedCropIds?: string[];
+            /** Format: int32 */
+            status: number;
         };
         CurrentUserResponse: {
             email: string;
@@ -177,9 +1550,629 @@ export interface components {
             name: string;
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
         };
+        CustomerPriceRequest: {
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the price starts in, on its Monday. Week 53 only in years that have it.
+             * @example 20
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week the price starts in.
+             * @example 2026
+             */
+            fromYear: number;
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 90
+             */
+            pricePerKg: number;
+            /**
+             * Format: int32
+             * @description The last ISO 8601 week, up to and including its Sunday. After it the default price applies.
+             * @example 30
+             */
+            toWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the last week. Give it with toWeek, or leave both out to keep the price until the customer's next price starts.
+             * @example 2026
+             */
+            toYear?: number;
+        };
+        CustomerPriceResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validFrom.
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validFrom's week.
+             */
+            fromYear: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Kroner per kg.
+             * @example 90
+             */
+            pricePerKg: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 week of validTo.
+             */
+            toWeek?: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of validTo's week.
+             */
+            toYear?: number;
+            /**
+             * Format: date
+             * @description First day the price is valid.
+             */
+            validFrom: string;
+            /**
+             * Format: date
+             * @description Last day the price is valid. Missing when it is valid until a new price starts.
+             */
+            validTo?: string;
+        };
+        CustomerRequest: {
+            /** @description Can be charged a delivery fee (US-PR-07): Vejning shows the switch for it, and the monthly statement its delivery days. Only has an effect for an invoiced customer. Without it, a new customer cannot and a changed one keeps its own. */
+            deliveryFeeApplies?: boolean;
+            /** @description Gets a monthly statement to invoice from. */
+            invoiced: boolean;
+            /** @example Restaurant A */
+            name: string;
+            /**
+             * @description The tag's colour, which no other active customer may have. Without it, a new customer gets the first free colour and a changed one keeps its own.
+             * @enum {string}
+             */
+            tagColour?: "BLAABAER" | "KOBBER" | "HINDBAER" | "FJORD" | "LYNG" | "MULD" | "HIMMEL" | "SOLSIKKE";
+        };
+        CustomerResponse: {
+            /** @description No longer delivered to. Hidden from choices. */
+            archived: boolean;
+            /** @description Can be charged a delivery fee (US-PR-07). */
+            deliveryFeeApplies: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description Gets a monthly statement to invoice from. */
+            invoiced: boolean;
+            name: string;
+            /**
+             * @description The colour of the customer's tag, unique among active customers.
+             * @enum {string}
+             */
+            tagColour: "BLAABAER" | "KOBBER" | "HINDBAER" | "FJORD" | "LYNG" | "MULD" | "HIMMEL" | "SOLSIKKE";
+        };
+        CustomerTotalsResponse: {
+            /** Format: uuid */
+            customerId: string;
+            /** @description Gets a monthly statement. The farm shop does not. */
+            invoiced: boolean;
+            name: string;
+            totals: components["schemas"]["TotalsResponse"];
+        };
+        DeliveryDayResponse: {
+            /**
+             * @description The amount valid on the day. Missing before the first amount, when the fee cannot be set.
+             * @example 100
+             */
+            amount?: number;
+            /** Format: date */
+            day: string;
+            feeSet: boolean;
+        };
+        DeliveryFeeLineResponse: {
+            /**
+             * @description The amount valid on the day.
+             * @example 100
+             */
+            amount: number;
+            /** Format: date */
+            day: string;
+        };
+        DeliveryFeeRateRequest: {
+            /**
+             * @description Kroner per delivery, 0 or more, at most two decimals.
+             * @example 100
+             */
+            amount: number;
+        };
+        DeliveryFeeRateResponse: {
+            /**
+             * @description Kroner per delivery.
+             * @example 100
+             */
+            amount: number;
+            /**
+             * Format: date
+             * @description The first delivery day the amount is used for.
+             */
+            validFrom: string;
+        };
+        DeliveryFeeResponse: {
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date */
+            deliveredOn: string;
+        };
+        FreeRequest: {
+            /** @description True marks the weighing free, false undoes it. */
+            free: boolean;
+        };
+        HarvestPlanItemResponse: {
+            /**
+             * Format: int32
+             * @description Number of containers. Missing when the item has no quantity.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container of the quantity. Missing when the item has no quantity.
+             */
+            containerId?: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            id: string;
+            /** @description A note to the kitchens. Missing when there is none. */
+            note?: string;
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        HarvestPlanItemsChangedResponse: {
+            /** @description As they are now, in the order they were sent. */
+            changed: components["schemas"]["HarvestPlanItemResponse"][];
+            /** @description Crops that cannot use the container and are as before. */
+            notChangedCropIds: string[];
+        };
+        HarvestPlanResponse: {
+            /** @description The week is over, so the plan is read-only. */
+            closed: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+            items: components["schemas"]["HarvestPlanItemResponse"][];
+        };
+        HarvestPlanSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+        };
+        HarvestPlanWeekResponse: {
+            /** @description The week is over: no plan can be created or changed. */
+            closed: boolean;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+            /** @description The week's plan. Missing when the week has none. */
+            plan?: components["schemas"]["HarvestPlanResponse"];
+            /** @description A new plan for the week would copy the week before. */
+            previousWeekHasPlan: boolean;
+        };
+        HarvestRecordCategoryResponse: {
+            /** @description Sorted by name and variety. */
+            crops: components["schemas"]["HarvestRecordCropResponse"][];
+            name: string;
+            /**
+             * Format: int64
+             * @example 3400
+             */
+            netGrams: number;
+        };
+        HarvestRecordCropResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /** @description Only the days with weighings, in date order. */
+            days: components["schemas"]["HarvestRecordDayResponse"][];
+            name: string;
+            /**
+             * Format: int64
+             * @example 3400
+             */
+            netGrams: number;
+            variety?: string;
+        };
+        HarvestRecordCustomerResponse: {
+            /** Format: uuid */
+            customerId: string;
+            name: string;
+            /**
+             * Format: int64
+             * @example 12400
+             */
+            netGrams: number;
+        };
+        HarvestRecordDayResponse: {
+            /** Format: date */
+            day: string;
+            /**
+             * Format: int64
+             * @example 1250
+             */
+            netGrams: number;
+        };
+        HarvestRecordResponse: {
+            /** @description Net grams per customer in the period, in the overview's order and for the same customers as the overview's totals. */
+            customers: components["schemas"]["HarvestRecordCustomerResponse"][];
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description The day the record was made, in Danish time.
+             */
+            madeOn: string;
+            /**
+             * Format: int64
+             * @description Net grams of all customers in the period.
+             * @example 12400
+             */
+            netGrams: number;
+            /**
+             * @description The farm's organic certification number. Missing until the administrator enters one.
+             * @example 12345
+             */
+            organicCertNumber?: string;
+            organisationName: string;
+            /** @description One section per ISO week and customer with weighings, week by week, and the customers of a week in the overview's order. */
+            sections: components["schemas"]["HarvestRecordSectionResponse"][];
+            /** Format: date */
+            to: string;
+        };
+        HarvestRecordSectionResponse: {
+            /** @description Categories sorted by name, only those weighed. */
+            categories: components["schemas"]["HarvestRecordCategoryResponse"][];
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            /**
+             * Format: date
+             * @description The week's Monday, also when it is before the period.
+             */
+            monday: string;
+            /**
+             * Format: int64
+             * @example 12400
+             */
+            netGrams: number;
+            /**
+             * Format: int32
+             * @example 10
+             */
+            week: number;
+            /**
+             * Format: int32
+             * @example 2030
+             */
+            weekYear: number;
+        };
+        HarvestedRequest: {
+            /** @description True marks the line harvested, false undoes it. */
+            harvested: boolean;
+        };
+        LineWeighingRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers on the scale. Sent together with containerId, or neither.
+             * @example 2
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: int32
+             * @description What the scale shows, containers included.
+             * @example 4750
+             */
+            grossGrams: number;
+            /**
+             * Format: uuid
+             * @description A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.
+             */
+            idempotencyKey: string;
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device, at most 14 days ago. Missing means now, and a time ahead of the server's is read as now.
+             */
+            registeredAt?: string;
+        };
+        LineWeighingResponse: {
+            /** @description WEIGHED when the line is weighed in full. */
+            line: components["schemas"]["ToWeighLineResponse"];
+            weighing: components["schemas"]["WeighingResponse"];
+        };
+        LinkCustomerRequest: {
+            /** Format: uuid */
+            customerId?: string;
+        };
         LoginRequest: {
             email: string;
             password: string;
+        };
+        MissingPriceCropResponse: {
+            /** Format: uuid */
+            cropId: string;
+            weighings: components["schemas"]["MissingPriceWeighingResponse"][];
+        };
+        MissingPriceWeighingResponse: {
+            /** Format: uuid */
+            customerId: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 2350
+             */
+            netGrams: number;
+            /** Format: date */
+            weighedOn: string;
+        };
+        MonthlyStatementResponse: {
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            /** @description The days in the month with at least one weighing for the customer, in date order, each with whether the delivery fee is set. Empty for a customer that cannot be charged a delivery fee. */
+            deliveryDays: components["schemas"]["DeliveryDayResponse"][];
+            /** @description One line per delivery day with the delivery fee set, in date order (US-PR-07). Empty for a customer that cannot be charged a delivery fee. */
+            deliveryFeeLines: components["schemas"]["DeliveryFeeLineResponse"][];
+            /**
+             * Format: date
+             * @description The month's first day.
+             */
+            from: string;
+            /** @description One line per crop and price. Weighings marked free and weighings missing a price are lines of their own. Not sorted by name: the crop's name and category come from the crops. */
+            lines: components["schemas"]["StatementLineResponse"][];
+            /** @example 2026-03 */
+            month: string;
+            /** @description The farm's organic certification number. Missing until the administrator enters one. */
+            organicCertNumber?: string;
+            /** @description The farm's name for the statement's head. */
+            organisationName: string;
+            /**
+             * Format: date
+             * @description The month's last day.
+             */
+            to: string;
+            /** @description The lines, the delivery fee lines and the lines without a weighing added up. */
+            total: components["schemas"]["StatementTotalResponse"];
+            /** @description The lines without a weighing dated in the month, in date order (US-MO-04). */
+            unweighedLines: components["schemas"]["UnweighedStatementLineResponse"][];
+        };
+        NewPeriodPrice: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 100
+             */
+            pricePerKg: number;
+        };
+        NewPricePeriodRequest: {
+            /**
+             * Format: int32
+             * @description ISO 8601 week the period starts in, on its Monday. Week 53 only in years that have it.
+             * @example 30
+             */
+            fromWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week the period starts in.
+             * @example 2026
+             */
+            fromYear: number;
+            /** @description One price per crop, at least one. */
+            prices: components["schemas"]["NewPeriodPrice"][];
+        };
+        OrderCellRequest: {
+            /**
+             * Format: uuid
+             * @description The customer to order for. Missing means the kitchen's own; another is rejected.
+             */
+            customerId?: string;
+            lines: components["schemas"]["OrderLineRequest"][];
+        };
+        OrderCropResponse: {
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: uuid
+             * @description The crop's item on the harvest plan.
+             */
+            itemId: string;
+            /** @description Left to order in the plan's container for both kitchens together. Below zero when more is ordered than planned. Missing when the plan has no quantity. */
+            left?: components["schemas"]["QuantityLeftResponse"];
+            /** @description Both kitchens' lines in the week, in the order they were made. */
+            lines: components["schemas"]["OrderLineResponse"][];
+            /** @description The gardeners' note to the kitchens. Missing when there is none. */
+            note?: string;
+            /** @description New lines can be added and lines changed. Own lines can always be cancelled on an open day. */
+            orderable: boolean;
+            /**
+             * Format: int32
+             * @description The plan's number of containers. Missing when the plan has no quantity for the crop.
+             * @example 8
+             */
+            planContainerCount?: number;
+            /**
+             * Format: uuid
+             * @description The plan's container. Missing when the plan has no quantity for the crop.
+             */
+            planContainerId?: string;
+            /** @description The kitchen's own price per kg on each order day, Monday to Saturday. Prices follow the delivery day. */
+            prices: components["schemas"]["OrderDayPriceResponse"][];
+            /** @enum {string} */
+            status: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        OrderDayPriceResponse: {
+            /**
+             * Format: date
+             * @description The delivery day, Monday to Saturday.
+             */
+            date: string;
+            /**
+             * @description The kitchen's customer's own price, else the price for every customer. Missing when the crop has no price on the day.
+             * @example 38.5
+             */
+            pricePerKg?: number;
+        };
+        OrderDayResponse: {
+            /** Format: date */
+            date: string;
+            /** @description The kitchens can still order, change and cancel for the day. */
+            open: boolean;
+        };
+        OrderLineRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers.
+             * @example 2
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description One of the crop's containers.
+             */
+            containerId: string;
+            /**
+             * Format: uuid
+             * @description The line to change. Missing for a new line.
+             */
+            id?: string;
+            /** @description A note to the gardeners, e.g. about an agreement. Empty or missing for none. */
+            note?: string;
+        };
+        OrderLineResponse: {
+            /**
+             * Format: int32
+             * @example 2
+             */
+            containerCount: number;
+            /** Format: uuid */
+            containerId: string;
+            /**
+             * Format: uuid
+             * @description The kitchen's customer.
+             */
+            customerId: string;
+            /** Format: date */
+            deliveryDate: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Missing when there is none. */
+            note?: string;
+        };
+        OrderWeekResponse: {
+            /** @description The week is over: nothing can be ordered or changed. */
+            closed: boolean;
+            /** @description The plan's crops. Empty when the week has no plan. */
+            crops: components["schemas"]["OrderCropResponse"][];
+            /**
+             * Format: uuid
+             * @description The customer the kitchen orders for.
+             */
+            customerId: string;
+            /** @description Monday to Saturday. */
+            days: components["schemas"]["OrderDayResponse"][];
+            /**
+             * @description The week's weighings for the customer in kr. excluding VAT, so far.
+             * @example 374.6
+             */
+            deliveredSoFar: number;
+            /** @description The week has a harvest plan to order from. */
+            hasPlan: boolean;
+            /**
+             * Format: int32
+             * @description ISO 8601 week.
+             */
+            isoWeek: number;
+            /**
+             * Format: int32
+             * @description ISO 8601 year of the week.
+             */
+            isoYear: number;
+        };
+        OrderedCropsResponse: {
+            cropIds: string[];
+        };
+        OrganicCertNumberRequest: {
+            /** @example DK-ØKO-000 */
+            organicCertNumber?: string;
+        };
+        OrganisationResponse: {
+            /** @example Example Farm */
+            name: string;
+            /**
+             * @description Organic certification number. Missing until the administrator enters one.
+             * @example DK-ØKO-000
+             */
+            organicCertNumber?: string;
+        };
+        OverviewTotalsResponse: {
+            /** @description Invoiced customers first, then the ones that are not invoiced, each in alphabetical order. Active customers are always listed, archived ones only with weighings in the period. */
+            customers: components["schemas"]["CustomerTotalsResponse"][];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description All customers together. */
+            total: components["schemas"]["TotalsResponse"];
+        };
+        PlantFamilyRequest: {
+            name: string;
+        };
+        PlantFamilyResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PriceChangeRequest: {
+            /**
+             * @description Kroner per kg, above 0, at most two decimals.
+             * @example 95.5
+             */
+            pricePerKg: number;
         };
         ProblemDetail: {
             detail?: string;
@@ -194,11 +2187,388 @@ export interface components {
             /** Format: uri */
             type?: string;
         };
+        QuantityLeftResponse: {
+            /**
+             * Format: int64
+             * @description Always above 0. The fraction is reduced.
+             * @example 2
+             */
+            denominator: number;
+            /**
+             * Format: int64
+             * @example 3
+             */
+            numerator: number;
+        };
+        RejectedCrop: {
+            /** Format: uuid */
+            cropId: string;
+            /** @enum {string} */
+            reason: "ON_PLAN" | "ARCHIVED";
+        };
         ResetPasswordRequest: {
             temporaryPassword: string;
         };
+        SeasonRequest: {
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season starts in.
+             * @example 49
+             */
+            fromWeek: number;
+            /** @example Winter */
+            name: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season ends in. Lower than fromWeek when the season spans the year boundary. Week 53 means the last week in a year with 52 weeks.
+             * @example 12
+             */
+            toWeek: number;
+        };
+        SeasonResponse: {
+            /**
+             * Format: date
+             * @description Sunday of the to-week, in the following year if the season spans the new year.
+             */
+            endsOn: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season starts in.
+             */
+            fromWeek: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Ends in the year after the one it starts in. */
+            spansNewYear: boolean;
+            /**
+             * Format: date
+             * @description Monday of the from-week in the year.
+             */
+            startsOn: string;
+            /**
+             * Format: int32
+             * @description ISO 8601 week the season ends in.
+             */
+            toWeek: number;
+            /**
+             * Format: int32
+             * @description Year the season starts in. The dates are for this season.
+             */
+            year: number;
+        };
+        StatementLineResponse: {
+            /**
+             * @description The weighings' amounts in kr., each rounded to øre before they are added up. 0 for weighings marked free or missing a price.
+             * @example 3480
+             */
+            amount: number;
+            /** Format: uuid */
+            cropId: string;
+            /**
+             * Format: int64
+             * @example 29000
+             */
+            netGrams: number;
+            /**
+             * @description The price copied onto the weighings. Missing for weighings marked free or missing a price.
+             * @example 120
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            priceStatus: "PRICED" | "MISSING" | "FREE";
+            /**
+             * Format: int32
+             * @example 4
+             */
+            weighings: number;
+        };
+        StatementTotalResponse: {
+            /**
+             * @description The amounts of the lines, the delivery fee lines and the lines without a weighing added up.
+             * @example 9899.5
+             */
+            amount: number;
+            /**
+             * @description The delivery fee lines' amounts added up.
+             * @example 200
+             */
+            deliveryFeeAmount: number;
+            /**
+             * Format: int32
+             * @description Delivery fee lines.
+             * @example 2
+             */
+            deliveryFees: number;
+            /**
+             * Format: int64
+             * @description Net grams of the weighings missing a price.
+             * @example 3500
+             */
+            missingPriceGrams: number;
+            /**
+             * Format: int32
+             * @description Weighings missing a price.
+             * @example 1
+             */
+            missingPriceWeighings: number;
+            /**
+             * Format: int64
+             * @description Net grams of every line.
+             * @example 89500
+             */
+            netGrams: number;
+            /**
+             * @description The lines without a weighing's amounts added up. Never in netGrams.
+             * @example 600
+             */
+            unweighedAmount: number;
+            /**
+             * Format: int32
+             * @description Lines without a weighing.
+             * @example 1
+             */
+            unweighedLines: number;
+            /**
+             * Format: int32
+             * @example 12
+             */
+            weighings: number;
+        };
+        ToWeighLineResponse: {
+            /** @description Closed by the gardener with less weighed than ordered. */
+            closed: boolean;
+            /**
+             * Format: int32
+             * @description The ordered number.
+             * @example 3
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The ordered container.
+             */
+            containerId: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date */
+            deliveryDate: string;
+            /**
+             * Format: uuid
+             * @description The order line.
+             */
+            id: string;
+            /** @description The kitchen's note. Missing when there is none. */
+            note?: string;
+            /** @enum {string} */
+            state: "NOT_WEIGHED" | "PARTLY_WEIGHED" | "WEIGHED";
+            /** @description How many of the ordered container are weighed, exact. Weighings in other containers are converted where the containers count as each other, the rest count 0. */
+            weighed: components["schemas"]["WeighedCountResponse"];
+            /** @description The weighings made on the line, the oldest first. */
+            weighings: components["schemas"]["WeighingOnLineResponse"][];
+        };
+        TodaysHarvestLineResponse: {
+            /**
+             * Format: int32
+             * @example 2
+             */
+            containerCount: number;
+            /** Format: uuid */
+            containerId: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date */
+            deliveryDate: string;
+            harvested: boolean;
+            /**
+             * Format: date-time
+             * @description When the line was marked harvested. Missing when it is not.
+             */
+            harvestedAt?: string;
+            /**
+             * Format: uuid
+             * @description The order line.
+             */
+            id: string;
+            /** @description The kitchen's note. Missing when there is none. */
+            note?: string;
+            /**
+             * @description The crop's status on the week's harvest plan.
+             * @enum {string}
+             */
+            planStatus: "NEW" | "IN_SEASON" | "LAST_TIME" | "PAUSE" | "FINISHED";
+        };
+        TodaysHarvestResponse: {
+            /** Format: date */
+            day: string;
+            /** @description Every customer's lines, in the order they were entered. */
+            lines: components["schemas"]["TodaysHarvestLineResponse"][];
+            /**
+             * Format: date
+             * @description The first day after this one with order lines. Missing when there is none.
+             */
+            nextDayWithLines?: string;
+        };
+        TotalsResponse: {
+            /**
+             * @description The weighings' amounts in kr., each rounded to øre before they are added up. A weighing missing a price or marked free counts 0 kr.
+             * @example 1480
+             */
+            amount: number;
+            /**
+             * Format: int64
+             * @description Net grams of the weighings missing a price.
+             * @example 1300
+             */
+            missingPriceGrams: number;
+            /**
+             * Format: int32
+             * @description Weighings missing a price.
+             * @example 1
+             */
+            missingPriceWeighings: number;
+            /**
+             * Format: int64
+             * @description Net weight in grams, also of weighings without a price.
+             * @example 12400
+             */
+            netGrams: number;
+            /**
+             * Format: int32
+             * @example 12
+             */
+            weighings: number;
+        };
+        UnweighedLineChangeRequest: {
+            /**
+             * Format: uuid
+             * @description An invoiced customer. A new one must not be archived.
+             */
+            customerId: string;
+            /**
+             * @description 1 to 100 characters.
+             * @example Bucket of flowers
+             */
+            description: string;
+            /**
+             * Format: int32
+             * @description 1 or more.
+             * @example 3
+             */
+            quantity: number;
+            /**
+             * @description Kroner per piece, 0 or more, at most two decimals.
+             * @example 200
+             */
+            unitPrice: number;
+        };
+        UnweighedLineRequest: {
+            /**
+             * Format: uuid
+             * @description An invoiced customer that is not archived.
+             */
+            customerId: string;
+            /**
+             * @description 1 to 100 characters.
+             * @example Bucket of flowers
+             */
+            description: string;
+            /**
+             * Format: uuid
+             * @description A UUID the device makes for the entry and sends again when it saves again. A line already registered with the key is answered with 200 instead of a new one.
+             */
+            idempotencyKey: string;
+            /**
+             * Format: date
+             * @description The day on the device. A gardener without the administrator role uses today or yesterday in Danish time.
+             */
+            lineDate: string;
+            /**
+             * Format: int32
+             * @description 1 or more.
+             * @example 3
+             */
+            quantity: number;
+            /**
+             * @description VEJNING from Vejning, STATEMENT from the monthly statement, which only an administrator uses.
+             * @enum {string}
+             */
+            source: "VEJNING" | "STATEMENT";
+            /**
+             * @description Kroner per piece, 0 or more, at most two decimals.
+             * @example 200
+             */
+            unitPrice: number;
+        };
+        UnweighedLineResponse: {
+            /**
+             * @description The quantity times the price per piece, exact in øre.
+             * @example 600
+             */
+            amount: number;
+            /** Format: uuid */
+            customerId: string;
+            /** @example Bucket of flowers */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The day the line was registered on the device.
+             */
+            lineDate: string;
+            /**
+             * Format: int32
+             * @example 3
+             */
+            quantity: number;
+            /** @enum {string} */
+            source: "VEJNING" | "STATEMENT";
+            /**
+             * @description Kroner per piece.
+             * @example 200
+             */
+            unitPrice: number;
+        };
+        UnweighedStatementLineResponse: {
+            /**
+             * @description The quantity times the price per piece, exact in øre.
+             * @example 600
+             */
+            amount: number;
+            /** Format: date */
+            day: string;
+            /** @example Bucket of flowers */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 3
+             */
+            quantity: number;
+            /**
+             * @description Registered in Vejning or added on the statement.
+             * @enum {string}
+             */
+            source: "VEJNING" | "STATEMENT";
+            /**
+             * @description Kroner per piece.
+             * @example 200
+             */
+            unitPrice: number;
+        };
         UserResponse: {
             active: boolean;
+            /**
+             * Format: uuid
+             * @description The customer a kitchen user orders for. Missing when not linked.
+             */
+            customerId?: string;
             email: string;
             /** Format: uuid */
             id: string;
@@ -206,6 +2576,239 @@ export interface components {
             mustChangePassword: boolean;
             name: string;
             roles: ("GARDENER" | "KITCHEN" | "ADMIN")[];
+        };
+        WeighedCountResponse: {
+            /**
+             * Format: int64
+             * @description Always above 0. The fraction is reduced.
+             * @example 1
+             */
+            denominator: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            numerator: number;
+        };
+        WeighingChangeResponse: {
+            /** @description The values after a registration or an update. Missing for a deletion or a restore. */
+            after?: components["schemas"]["WeighingValuesResponse"];
+            /** Format: date-time */
+            at: string;
+            /** @description The values before an update. Missing for the other kinds. */
+            before?: components["schemas"]["WeighingValuesResponse"];
+            /** @example Test Gardener */
+            byName: string;
+            /** @enum {string} */
+            kind: "REGISTER" | "UPDATE" | "DELETE" | "RESTORE";
+        };
+        WeighingCorrectionRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers on the scale. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: uuid
+             * @description A new crop must not be archived. Cannot change on a weighing made on an order line or imported from the spreadsheet.
+             */
+            cropId: string;
+            /**
+             * Format: uuid
+             * @description A new customer must not be archived. Cannot change on a weighing made on an order line or imported from the spreadsheet.
+             */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description What the scale showed, containers included.
+             * @example 1390
+             */
+            grossGrams: number;
+        };
+        WeighingOnLineResponse: {
+            /**
+             * Format: int32
+             * @description 0 when weighed without a container.
+             * @example 2
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: date-time
+             * @description When the server saved the weighing.
+             */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 2350
+             */
+            netGrams: number;
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device.
+             */
+            registeredAt: string;
+        };
+        WeighingRequest: {
+            /**
+             * Format: int32
+             * @description Number of containers on the scale. Sent together with containerId, or neither.
+             * @example 3
+             */
+            containerCount?: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: uuid
+             * @description A crop that is not archived.
+             */
+            cropId: string;
+            /**
+             * Format: uuid
+             * @description A customer that is not archived.
+             */
+            customerId: string;
+            /**
+             * Format: int32
+             * @description What the scale shows, containers included.
+             * @example 1390
+             */
+            grossGrams: number;
+            /**
+             * Format: uuid
+             * @description A UUID the device makes for the entry and sends again when it saves again. A weighing already registered with the key is answered with 200 instead of a new one.
+             */
+            idempotencyKey: string;
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device, at most 14 days ago. Missing means now, and a time ahead of the server's is read as now.
+             */
+            registeredAt?: string;
+            /**
+             * Format: date
+             * @description The day on the device: the Danish day of registeredAt or the day before. Missing means the day of registeredAt.
+             */
+            weighedOn?: string;
+        };
+        WeighingResponse: {
+            /**
+             * @description Net weight in kg times the price per kg, rounded to øre. 0 when the price is missing or the weighing is free.
+             * @example 38
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @description 0 when weighed without a container.
+             * @example 3
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /**
+             * Format: date-time
+             * @description When the server saved the weighing.
+             */
+            createdAt: string;
+            /** @description True when a correction cannot change the crop or the customer: the weighing was made on an order line or imported from the spreadsheet. */
+            cropAndCustomerFixed: boolean;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @example 1390
+             */
+            grossGrams: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Gross minus tare. What is invoiced.
+             * @example 1000
+             */
+            netGrams: number;
+            /**
+             * @description The price per kg valid on the day when weighed. Missing when the weighing is missing a price.
+             * @example 38
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            priceStatus: "PRICED" | "MISSING" | "FREE";
+            /**
+             * Format: date-time
+             * @description When the weighing was made on the device. Earlier than createdAt when it waited for a connection.
+             */
+            registeredAt: string;
+            /**
+             * Format: int32
+             * @description The tare of one container when weighed. Later changes to the container do not change it.
+             * @example 130
+             */
+            tareGramsEach: number;
+            /** Format: date */
+            weighedOn: string;
+        };
+        WeighingValuesResponse: {
+            /**
+             * @description Net weight in kg times the price per kg.
+             * @example 38
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @example 3
+             */
+            containerCount: number;
+            /**
+             * Format: uuid
+             * @description The container on the scale. Missing when weighed without one.
+             */
+            containerId?: string;
+            /** Format: uuid */
+            cropId: string;
+            /** Format: uuid */
+            customerId: string;
+            /**
+             * Format: int32
+             * @example 1390
+             */
+            grossGrams: number;
+            /**
+             * Format: int32
+             * @example 1000
+             */
+            netGrams: number;
+            /**
+             * @description Missing when the weighing was missing a price or free.
+             * @example 38
+             */
+            pricePerKg?: number;
+            /** @enum {string} */
+            priceStatus: "PRICED" | "MISSING" | "FREE";
+            /**
+             * Format: int32
+             * @example 130
+             */
+            tareGramsEach: number;
         };
     };
     responses: never;
@@ -361,6 +2964,3405 @@ export interface operations {
             };
         };
     };
+    list_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description The name is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A category with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rename_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description The name is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such category in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another category has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the container it counts as counts as another container, counts as itself, or others count as this one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The container it counts as is not in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A container with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the container it counts as counts as another container, counts as itself, or others count as this one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such container, or container it counts as, in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another container has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CropPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPriceResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The crop already has a price that starts the same day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    startPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPricePeriodRequest"];
+            };
+        };
+        responses: {
+            /** @description Created, in the order of the request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPriceResponse"][];
+                };
+            };
+            /** @description A field is missing or invalid, the week does not exist in the year, there are no prices, or a crop is there twice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A crop is not in the organisation. No price is saved. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A crop already has a price that starts the same day. No price is saved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changePrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropPriceResponse"];
+                };
+            };
+            /** @description The price is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_4: {
+        parameters: {
+            query?: {
+                /** @description Also archived crops. Without it, only crops that can be chosen. */
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CropRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or only one expected week is given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The category, plant family or a container is not in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A crop with this name and variety already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CropRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or only one expected week is given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The crop, its category, plant family or a container is not in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another crop has this name and variety. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    archive_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    restore_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listCustomerPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, or a user without a role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPriceResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, a week does not exist in its year, only one of toYear and toWeek is given, or the last week is before the first. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop or customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer already has a price for the crop in the period, or the customer is archived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, or a user without a role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPriceResponse"];
+                };
+            };
+            /** @description The price is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteCustomerPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer price in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: {
+                /** @description Also archived customers. Without it, only customers that can be chosen. */
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            /** @description A field is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A customer with this name already exists, another active customer has the colour, or the organisation already has eight active customers. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            /** @description A field is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another customer has this name, or another active customer has the colour. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The organisation already has eight active customers. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The amounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeeRateResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The first delivery day the amount is used for. */
+                validFrom: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryFeeRateRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeeRateResponse"][];
+                };
+            };
+            /** @description The amount or the date is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another administrator saved an amount from the same date at the same moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    setOn: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The fees set on the day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryFeeResponse"][];
+                };
+            };
+            /** @description The day is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Set. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener on a day other than today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced or cannot be charged a delivery fee, or no amount is valid on the day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener on a day other than today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listHarvestPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanSummaryResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createHarvestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHarvestPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The week already has a plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getHarvestPlanWeek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                isoYear: number;
+                isoWeek: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanWeekResponse"];
+                };
+            };
+            /** @description The week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getHarvestPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    addHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddHarvestPlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the container is not one of the crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The crop is archived or already on the plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    addHarvestPlanItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddHarvestPlanItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Created, in the order they were sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"][];
+                };
+            };
+            /** @description A field is missing or invalid, a crop is sent twice, or a container is not one of its crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Some crops are archived or already on the plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropsNotAddedResponse"];
+                };
+            };
+        };
+    };
+    changeHarvestPlanItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeHarvestPlanItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemsChangedResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, a crop is sent twice, or both or neither of status and quantity are sent. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or crop in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Some crops are no longer on the plan, or the week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropsNotChangedResponse"];
+                };
+            };
+        };
+    };
+    removeHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or item in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The week is closed, or kitchens have ordered the crop. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeHarvestPlanItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeHarvestPlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestPlanItemResponse"];
+                };
+            };
+            /** @description Nothing is sent, a field is invalid, only one of containerCount and containerId is sent, or a newly chosen container is not one of the crop's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan or item in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The week is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listOrderedCrops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderedCropsResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    statement: {
+        parameters: {
+            query: {
+                customerId: string;
+                /** @description The month, e.g. 2026-03. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyStatementResponse"];
+                };
+            };
+            /** @description The customer or the month is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced and has no monthly statement. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    saveOrderCell: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderCellRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. The crop's row with both kitchens' lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCropResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, the container is not one of the crop's, the day is a Sunday or not in the plan's week. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a kitchen, not linked to a customer that is not archived, or the CSRF token is missing. Or the lines are another customer's. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such harvest plan item or order line in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The day is over, or the crop cannot be ordered this week. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getOrderWeek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                isoYear: number;
+                isoWeek: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderWeekResponse"];
+                };
+            };
+            /** @description The week does not exist in the year. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a kitchen, not linked to a customer that is not archived, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    own: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changeOrganicCertNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganicCertNumberRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationResponse"];
+                };
+            };
+            /** @description The number is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    crops: {
+        parameters: {
+            query: {
+                /** @description The first day, e.g. 2026-12-01. */
+                from: string;
+                /** @description The last day, e.g. 2026-12-31. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The totals per crop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropTotalsResponse"];
+                };
+            };
+            /** @description A day is missing or invalid, or the period starts after it ends. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harvestRecord: {
+        parameters: {
+            query: {
+                /** @description The first day, e.g. 2026-01-01. */
+                from: string;
+                /** @description The last day, e.g. 2026-12-31. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harvest record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestRecordResponse"];
+                };
+            };
+            /** @description A day is missing or invalid, or the period starts after it ends. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    totals: {
+        parameters: {
+            query: {
+                /** @description The first day, e.g. 2026-12-01. */
+                from: string;
+                /** @description The last day, e.g. 2026-12-31. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewTotalsResponse"];
+                };
+            };
+            /** @description A day is missing or invalid, or the period starts after it ends. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlantFamilyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlantFamilyResponse"];
+                };
+            };
+            /** @description The name is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A plant family with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlantFamilyRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlantFamilyResponse"];
+                };
+            };
+            /** @description The name is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such plant family in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another plant family has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The year is missing or outside 2000 to 2100. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has no role yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonResponse"];
+                };
+            };
+            /** @description A field is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A season with this name already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    change: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the season starts in, for its dates. A season across the new year belongs to the year it starts in.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonResponse"];
+                };
+            };
+            /** @description A field is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such season in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another season has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such season in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getTodaysHarvest: {
+        parameters: {
+            query: {
+                /** @description The day on the device, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysHarvestResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setClosed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosedRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. The line as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToWeighLineResponse"];
+                };
+            };
+            /** @description The field is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order line in the organisation, or it has been cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The line has no weighings, or it is not for today or yesterday. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    setHarvested: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarvestedRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. The line as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysHarvestLineResponse"];
+                };
+            };
+            /** @description The field is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order line in the organisation, or it has been cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The line is not for today or yesterday, or it has weighings and cannot be marked not harvested. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    weighLine: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
+            path: {
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineWeighingRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered before with the key. The same weighing and the line as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineWeighingResponse"];
+                };
+            };
+            /** @description Registered. The weighing and the line as it is now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineWeighingResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the net weight is not above 0 g. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such order line or container in the organisation, or the line has been cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The line is not harvested, is closed, is weighed in full, or was not for that day or the day before when the weighing was made, or the key belongs to a weighing on another line or without one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The weighing was made more than 14 days ago. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getLinesToWeigh: {
+        parameters: {
+            query: {
+                /** @description The day on the device, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToWeighLineResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linesRegisteredInVejningOn: {
+        parameters: {
+            query: {
+                /** @description The day, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"][];
+                };
+            };
+            /** @description The day is missing or invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    registerLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnweighedLineRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered before with the key. The same line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"];
+                };
+            };
+            /** @description Registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"];
+                };
+            };
+            /** @description A field is missing or invalid: a text of 1 to 100 characters, a quantity of 1 or more and a price per piece of 0 or more are needed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced or is archived. Or the key belongs to a line for another customer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    changeLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnweighedLineChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnweighedLineResponse"];
+                };
+            };
+            /** @description A field is missing or invalid: a text of 1 to 100 characters, a quantity of 1 or more and a price per piece of 0 or more are needed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such line or customer in the organisation, or the line is removed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The customer is not invoiced or is archived. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    removeLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A kitchen, a gardener with a line on a day other than today or yesterday or from the monthly statement, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such line in the organisation, or it is removed. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: never;
@@ -498,7 +6500,65 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description An administrator cannot deactivate themselves. */
+            /** @description An administrator cannot deactivate themselves, and the organisation must keep at least one active administrator with their own password. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    linkToCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such user or customer in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The user does not have the KITCHEN role, or the customer is archived. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -623,7 +6683,521 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description An administrator cannot remove their own admin role. */
+            /** @description An administrator cannot remove their own admin role, and the organisation must keep at least one active administrator with their own password. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    onDay: {
+        parameters: {
+            query: {
+                /** @description The day, e.g. 2026-12-08. */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeighingRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered before with the key. The same weighing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description Registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, the net weight is not above 0 g, or the day is not the day the weighing was made or the day before. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such crop, customer or container in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The crop or the customer is archived, or the key belongs to a weighing on an order line. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The weighing was made more than 14 days ago. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    missingPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crops with weighings missing a price. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingPriceCropResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    correct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeighingCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Corrected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description A field is missing or invalid, or the net weight is not above 0 g. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing, crop, customer or container in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is deleted, a new crop or customer is archived, or the crop or customer of a weighing on an order line or from the spreadsheet would change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteWeighing: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The id of the user who made the registration, when it is sent from the offline queue. Only compared with the logged-in user, never used as an identity. Without it, nothing is compared. */
+                "X-Registered-By"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is already deleted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Another user than the one in X-Registered-By is logged in. Nothing is saved. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setFree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreeRequest"];
+            };
+        };
+        responses: {
+            /** @description Marked, or the mark undone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description The field is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing has a price. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The history, the registration first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingChangeResponse"][];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    restoreWeighing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a gardener or an administrator, a gardener changing a weighing not dated today or yesterday, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is not deleted, or its order line is no longer harvested. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    useValidPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The weighing has the price. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighingResponse"];
+                };
+            };
+            /** @description Not logged in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator, or the CSRF token is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such weighing in the organisation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The weighing is not missing a price, or the crop has no price on its day. */
             409: {
                 headers: {
                     [name: string]: unknown;

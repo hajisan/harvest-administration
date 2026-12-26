@@ -2,6 +2,7 @@ package dk.harvestadmin.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dk.harvestadmin.TestClock;
 import dk.harvestadmin.TestcontainersConfiguration;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,9 +15,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * US-AU-03 AC2 (the user's side): a user with a temporary password must choose a new one before
- * they can continue. Against the running application and a real PostgreSQL database.
+ * they can continue. US-AU-05: a user changes the password they chose themselves. Against the running
+ * application and a real PostgreSQL database.
  */
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import({TestcontainersConfiguration.class, TestUsers.class, TestClock.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PasswordChangeIntegrationTests {
 
@@ -172,6 +174,53 @@ class PasswordChangeIntegrationTests {
         assertThat(gardenerBrowser.put(PASSWORD, changeJson("temporary-pw", "gardeners-own")).statusCode())
                 .isEqualTo(200);
         assertThat(gardenerBrowser.get(ME).body()).contains("\"mustChangePassword\":false");
+    }
+
+    /**
+     * US-AU-05 AC1 and AC2: a user who already chose their own password changes it. A kitchen user,
+     * because they have the fewest rights and may still do this.
+     */
+    @Test
+    void userChangesTheirOwnPasswordAndIsLoggedOutOnOtherDevicesOnly() throws Exception {
+        AppUser kitchen = testUsers.createIn(user.getOrganisationId(), "Kitchen", Role.KITCHEN);
+        BrowserSession phone = new BrowserSession(port);
+        phone.login(kitchen.getEmail(), TestUsers.PASSWORD);
+        BrowserSession tablet = new BrowserSession(port);
+        tablet.login(kitchen.getEmail(), TestUsers.PASSWORD);
+
+        HttpResponse<String> changed = tablet.put(PASSWORD, changeJson(TestUsers.PASSWORD, "my-new-password"));
+
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(phone.get(ME).statusCode()).isEqualTo(401);
+        assertThat(tablet.get(ME).body()).contains("\"roles\":[\"KITCHEN\"]");
+        assertThat(new BrowserSession(port)
+                        .login(kitchen.getEmail(), TestUsers.PASSWORD)
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(new BrowserSession(port)
+                        .login(kitchen.getEmail(), "my-new-password")
+                        .statusCode())
+                .isEqualTo(200);
+    }
+
+    /** US-AU-05 AC3: guesses on a logged-in device block the login page too, and change nothing. */
+    @Test
+    void wrongCurrentPasswordsCountAsFailedLogins() throws Exception {
+        AppUser gardener = testUsers.createIn(user.getOrganisationId(), "Gardener", Role.GARDENER);
+        BrowserSession browser = new BrowserSession(port);
+        browser.login(gardener.getEmail(), TestUsers.PASSWORD);
+
+        for (int i = 0; i < LoginAttemptLimiter.MAX_FAILED_ATTEMPTS; i++) {
+            assertThat(browser.put(PASSWORD, changeJson("wrong-password", "my-new-password"))
+                            .statusCode())
+                    .isEqualTo(422);
+        }
+
+        assertThat(new BrowserSession(port)
+                        .login(gardener.getEmail(), TestUsers.PASSWORD)
+                        .statusCode())
+                .isEqualTo(429);
+        assertThat(browser.get(ME).statusCode()).isEqualTo(200);
     }
 
     private BrowserSession loggedIn(String password) throws Exception {

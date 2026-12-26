@@ -7,3 +7,30 @@ updates:
       interval: weekly
     commit-message:
       prefix: ci
+
+  # Base images of the production images, and the images that run in stage and prod. All are pinned
+  # to digests, and this keeps the digests up to date. A new major version is a decision of its own:
+  # PostgreSQL needs its data moved, and Java and Node follow the versions the project uses.
+  # The development and verification stacks in infra/ are not listed, so they are left alone.
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/web
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: build
+  - package-ecosystem: docker-compose
+    directories:
+      - /infra/deploy
+      - /infra/proxy
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: build

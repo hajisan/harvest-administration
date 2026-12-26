@@ -1,0 +1,28 @@
+# Security updates are installed at 04.00, and the server restarts at 04.30 only if one of them needs
+# it. The backup must be done before 04.00. Docker comes from its own source and is not updated here,
+# because that restarts every container: see "Update Docker" in infra/README.md.
+- name: Turn on automatic security updates
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/apt/apt.conf.d/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [20auto-upgrades, 52harvest]
+
+- name: Create the folder for the time of the updates
+  ansible.builtin.file:
+    path: /etc/systemd/system/apt-daily-upgrade.timer.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the updates at night
+  ansible.builtin.copy:
+    src: apt-daily-upgrade.timer.conf
+    dest: /etc/systemd/system/apt-daily-upgrade.timer.d/harvest.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the update timer
