@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Deploys one version to stage or prod. Started by GitHub Actions over SSH, as root through sudo.
+#
+#   echo "<version> <sha256 of infra/deploy/compose.yml>" | harvest-deploy stage
+#
+# The environment comes from the SSH key and the version from standard input, never from a command
+# the client sends. What this prints ends in a public log on GitHub, so everything from Docker, which
+# can quote .env, goes to a log that only root can read.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+environment="${1:-}"
+[[ "$environment" == stage || "$environment" == prod ]] || { echo "Usage: harvest-deploy stage|prod" >&2; exit 2; }
+
+log="/var/log/harvest/deploy-$environment.log"
+note() { echo "$(date '+%F %T') $*" >>"$log"; }
+say() { echo "$*"; note "$*"; }
+stop() { say "FAILED: $*"; exit 1; }
+
+version='' checksum='' rest=''
+IFS=' ' read -r -t 10 version checksum rest || true
+[[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}-[0-9a-f]{12}$ && "$checksum" =~ ^[0-9a-f]{64}$ && -z "$rest" ]] ||
+  stop "Expected one line with a version, e.g. 1.2.3-0123456789ab, and a checksum. Nothing was changed."
+
+cd "/opt/harvest/$environment"
+# In a folder only root can write to. In /run/lock any user could take the lock and stop every deploy.
+exec 9>.deploy.lock
+flock -n 9 || stop "Another deploy to $environment is running. Nothing was changed."
+
+[[ "$(sha256sum compose.yml | cut -d ' ' -f 1)" == "$checksum" ]] ||
+  stop "compose.yml on the server is not the one in this version. Run Ansible for $environment first. Nothing was changed."
+
+previous="$(sed -n 's/^APP_VERSION=//p' .env)"
+say "Deploying $version to $environment. Version before: ${previous:-none}."
+
+# A value from the shell wins over the one in .env, so this fetches the new version and changes nothing.
+APP_VERSION="$version" docker compose pull --quiet >>"$log" 2>&1 ||
+  stop "The images could not be fetched. Nothing was changed, and ${previous:-no version} still runs."
+
+# A new file that replaces the old one in one step, so .env is never half written.
+new_env="$(mktemp .env.XXXXXX)"
+trap 'rm -f "$new_env"' EXIT
+sed "s/^APP_VERSION=.*/APP_VERSION=$version/" .env >"$new_env"
+grep -qx "APP_VERSION=$version" "$new_env" || stop ".env has no line for APP_VERSION. Run Ansible first. Nothing was changed."
+mv "$new_env" .env
+
+# Flyway migrations run when the API starts, so the API gets time for them.
+if docker compose up -d --wait --wait-timeout 300 >>"$log" 2>&1; then
+  say "Deployed $version to $environment."
+else
+  docker compose ps --all --format '{{.Service}}: {{.State}} {{.Health}}' 2>>"$log" || true
+  stop "$version did not start, and $environment may be down. Version before: ${previous:-none}. On the server, see $log and docker compose logs api."
+fi

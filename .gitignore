@@ -34,3 +34,16 @@ coverage/
 **/data/**/*.csv
 **/data/**/*.json
 import-*.json
+
+# Terraform: the state and the variables of the real server are kept outside the repository.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+
+# Ansible: the inventory of the real server is kept outside the repository.
+.venv/
+.ansible/
+infra/ansible/collections/
+infra/ansible/inventory.yml

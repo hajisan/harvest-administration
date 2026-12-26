@@ -1,0 +1,2 @@
+# Managed by Ansible (infra/ansible). The whole command is compared, so no other argument is allowed.
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/harvest-deploy stage, /usr/local/sbin/harvest-deploy prod

@@ -1,0 +1,25 @@
+# The order matters. SSH is only closed for root and passwords when `ops` is known to work.
+- name: Install packages
+  ansible.builtin.apt:
+    name: [ca-certificates, logrotate, openssl, sudo, ufw, unattended-upgrades]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Use Danish time, so times on the server are the farm's
+  community.general.timezone:
+    name: Europe/Copenhagen
+
+- name: Set up the operator
+  ansible.builtin.import_tasks: ops.yml
+
+- name: Set up the firewall
+  ansible.builtin.import_tasks: firewall.yml
+
+- name: Set up SSH
+  ansible.builtin.import_tasks: ssh.yml
+
+- name: Set up swap
+  ansible.builtin.import_tasks: swap.yml
+
+- name: Set up automatic security updates
+  ansible.builtin.import_tasks: updates.yml

@@ -1,6 +1,6 @@
 # infra
 
-Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Creating the server, pushing the images, deploying and backups come later (#127).
+Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Terraform creates the server and Ansible sets it up. Deploying from GitHub and backups come later (#127).
 
 | File | What |
 | --- | --- |
@@ -12,6 +12,180 @@ Docker Compose files for local development, for browser checks, and for `stage` 
 | `deploy/check.sh` | Runs `stage` and `prod` together on your own machine and checks them. Also runs in CI. |
 | `proxy/compose.yml`, `proxy/Caddyfile` | Caddy in front of both environments: HTTPS and the only open ports. |
 | `proxy/.env.example` | The proxy's variable, the domain. |
+| `terraform/` | The server, its firewall and the operator's SSH key at Hetzner. |
+| `ansible/` | What is on the server: users, SSH, firewall, updates, Docker, the proxy and the environments' files. |
+| `ansible/check.sh` | Runs the playbook twice against a throwaway container and tries what the deploy keys can do. Also runs in CI. |
+
+## Set up the server
+
+You run these steps in your own terminal. The Hetzner token and the private keys stay with you: never put them in the repository, in a chat or in GitHub, except the two deploy keys, which become GitHub secrets.
+
+You need Terraform 1.14 or newer, [uv](https://docs.astral.sh/uv/) and `jq`. Keep the files about the real server in a folder outside the repository:
+
+```sh
+export SERVER_DIR=~/path/outside/the/repository
+mkdir -p "$SERVER_DIR" && chmod 700 "$SERVER_DIR"
+```
+
+### 1. Make the SSH keys
+
+```sh
+ssh-keygen -t ed25519 -C harvest-ops -f ~/.ssh/harvest-ops                    # yours: choose a passphrase
+ssh-keygen -t ed25519 -C harvest-deploy-stage -N '' -f ~/.ssh/harvest-deploy-stage
+ssh-keygen -t ed25519 -C harvest-deploy-prod -N '' -f ~/.ssh/harvest-deploy-prod
+ssh-add ~/.ssh/harvest-ops                                                    # so Ansible can use it
+```
+
+### 2. Create the server
+
+Make an API token with read and write access in the Hetzner project (Security → API tokens), and write the variables of the server:
+
+```sh
+read -rs HCLOUD_TOKEN && export HCLOUD_TOKEN      # paste the token and press Enter, nothing is shown
+cat >"$SERVER_DIR/server.tfvars" <<'VARS'
+server_type         = "cx33"
+location            = "hel1"
+ssh_public_key_file = "~/.ssh/harvest-ops.pub"
+VARS
+cd infra/terraform
+terraform init -backend-config="path=$SERVER_DIR/terraform.tfstate"
+```
+
+**If the key `harvest-ops` is already at Hetzner**, import it first, both when Terraform creates the server and when you import one. A key can only be there once, so `apply` fails without this:
+
+```sh
+hetzner() { curl -sS -H @- "https://api.hetzner.cloud/v1/$1" <<<"Authorization: Bearer $HCLOUD_TOKEN"; }
+hetzner ssh_keys | jq -r '.ssh_keys[] | "\(.id) \(.name)"'
+
+terraform import -var-file="$SERVER_DIR/server.tfvars" hcloud_ssh_key.ops <id of the key>
+```
+
+It must be the same key as the file in `ssh_public_key_file`. If it is another one, `plan` stops and says so. A key that is not at Hetzner is added by Terraform.
+
+**With Terraform:** run `terraform plan -var-file="$SERVER_DIR/server.tfvars"`. It must say `2 to add, 0 to change, 0 to destroy` (the server and the firewall) if you imported the key, and otherwise `3 to add`. Then run `terraform apply -var-file="$SERVER_DIR/server.tfvars"`. For a CPX22 in Helsinki, change `server_type` to `"cpx22"` and nothing else.
+
+**If you create it in the Hetzner console** (e.g. because the type is only in stock for a short time), choose exactly this, and import it afterwards:
+
+| In the console | Choose |
+| --- | --- |
+| Location | Helsinki, Nuremberg or Falkenstein. Write the same in `location`: `hel1`, `nbg1` or `fsn1` |
+| Image | Ubuntu 26.04 |
+| Type | CX33. Write the same in `server_type` |
+| Networking | Public IPv4 and public IPv6, both on. No private network |
+| SSH keys | Select `harvest-ops` and nothing else. If it is not there, add the content of `~/.ssh/harvest-ops.pub` with that name |
+| Volumes, firewalls, placement groups, labels, cloud config | Nothing. Terraform adds the firewall |
+| Backups | On |
+| Name | `harvest` |
+
+The SSH key cannot be added to the server afterwards in the console. Without it Hetzner sends a root password by e-mail: then delete the server and start again.
+
+Import the key as above, if you have not already, and then the server:
+
+```sh
+hetzner servers | jq -r '.servers[]  | "\(.id) \(.name) \(.server_type.name) \(.location.name)"'
+
+terraform import -var-file="$SERVER_DIR/server.tfvars" hcloud_server.server <id of the server>
+terraform plan   -var-file="$SERVER_DIR/server.tfvars"
+```
+
+The plan must say **`1 to add, 1 to change, 0 to destroy`**: the firewall is new, and the server gets the firewall and the protection against deletion. Then run `terraform apply` with the same `-var-file`. A new `plan` says `No changes`.
+
+If the plan wants to destroy or replace anything, or says `Instance cannot be destroyed`, **do not apply it, and do not remove the protection in `main.tf`**. `location` does not match the server. If it wants to change `server_type`, correct the variable, or the server is turned off and rescaled.
+
+An existing server can change type (`server_type`), which turns it off for some minutes. It cannot change location: that takes a new server.
+
+### 3. Check who you are talking to
+
+The server makes its own host key the first time it starts. Compare it once, so nobody can pose as the server later:
+
+1. Open the server in the Hetzner console and start its terminal (`>_`). The fingerprints are printed on the screen the first time it starts, between `BEGIN SSH HOST KEY FINGERPRINTS` and `END`. If they are gone, log in there as described under "If you are locked out", and run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+2. Run `ssh root@<ipv4>`. SSH shows an ED25519 fingerprint and asks. Answer `yes` only if it is the same, and log out again.
+
+Ansible refuses a server whose key is not known.
+
+### 4. Point the domain at it
+
+Create A records for `app.<domain>` and `stage.<domain>` with the IPv4 address, and AAAA records with the IPv6 address (`terraform output`). Wait until `dig +short app.<domain>` shows it. The proxy asks for certificates when it starts, and Let's Encrypt limits how often it may fail.
+
+### 5. Run Ansible
+
+```sh
+cp infra/ansible/inventory.example.yml "$SERVER_DIR/inventory.yml"           # then fill it in
+cd infra/ansible
+uv run ansible-galaxy collection install -r requirements.yml
+uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" -u root site.yml      # only the first time
+uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" site.yml              # from now on, as ops
+```
+
+Keep a terminal open with `ssh root@<ipv4>` during the first run, and close it when `ssh ops@<ipv4>` works in another one. The second run must end with `changed=0`.
+
+After a change in `infra/`, run it again. `--tags stage` updates only the files of `stage`, so a change can be tried there first, then `--tags prod`. `--tags proxy` updates the proxy, which both environments share.
+
+### 6. Check the server
+
+This can only be checked on the real server:
+
+- [ ] `ssh root@<ipv4>` is refused, and `ssh ops@<ipv4> sudo -n whoami` prints `root`.
+- [ ] Hetzner's firewall covers Docker. On the server, run `sudo docker run --rm -p 8099:80 caddy:2-alpine`, which opens a port past ufw. From your own machine, `nc -vz -w 5 <ipv4> 8099` must time out, also with the IPv6 address. Stop the container again.
+- [ ] `swapon --show` lists `/swapfile` with 2G, also after `sudo reboot`.
+- [ ] After the reboot, `sudo docker ps` shows the proxy.
+- [ ] `systemctl list-timers apt-daily-upgrade.timer` shows 04:00.
+- [ ] `https://stage.<domain>` has a valid certificate. It answers 502 until the first deploy.
+- [ ] `sudo stat -c '%a %U %n' /opt/harvest/*/.env` shows `600 root` three times.
+
+## Users on the server
+
+| User | uid | Used by | Can |
+| --- | --- | --- | --- |
+| `ops` | 2000 | You, with your key | Everything, through `sudo` |
+| `deploy` | 2001 | GitHub Actions, with one key per environment | Start one script for its own environment |
+| `root` | 0 | Nobody over SSH | Only in Hetzner's console |
+
+The ids are fixed and are not 1001, which the API and web containers use.
+
+### What the deploy user can do
+
+A deploy key starts `sudo -n /usr/local/sbin/harvest-deploy stage` (or `prod`), whatever the client asks for. The version is read from standard input:
+
+```sh
+echo "<version> <sha256 of infra/deploy/compose.yml>" | ssh -T deploy@<server>
+```
+
+The script checks the format of the version, that `compose.yml` on the server is the one that belongs to it, and that the images can be fetched. Only then does it change `APP_VERSION` and start the containers. If they do not become healthy it fails. Its output is public on GitHub, so Docker's messages go to `/var/log/harvest/deploy-<environment>.log` on the server instead. The logs are rotated every month, or when they reach 1 MB, and the last 12 are kept.
+
+The user gets no shell or terminal, and cannot forward ports or copy files. It is not in the group `docker`, which is the same as being root. It cannot read `.env` or the logs, or change its keys, the script or the rules for `sudo`.
+
+**If a deploy key is stolen**, the thief can start any version of the app that is already in our registry, in that one environment: go back to an old version, or restart it again and again, which logs everyone out. They cannot run anything else, read data or reach the other environment. Make a new key, run Ansible with `--tags deploy`, and replace the secret in GitHub. The old key stops working when Ansible is done.
+
+**If your own key (`harvest-ops`) is stolen**, the thief has the whole server. That is why it has a passphrase.
+
+## Updates
+
+Security updates for Ubuntu are installed at 04.00. The server restarts at 04.30, Danish time, only if one of them needs it. The containers start again by themselves, and everyone has to log in again. A backup must be finished before 04.00.
+
+Docker is not updated by itself, because it restarts every container. Do it when nobody uses the app:
+
+```sh
+uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" site.yml --tags docker -e docker_upgrade=true
+```
+
+## If you are locked out
+
+Ansible opens port 22 before it turns on the firewall, and checks that `ops` can log in and use `sudo` before it closes SSH for root. If the new SSH settings do not work, it removes them again. If you still cannot get in:
+
+1. Open the server in the Hetzner console, and choose Rescue → Reset root password. It shows a new password once.
+2. Start the terminal (`>_`) and log in as `root` with it. This is the server's own screen and not SSH, so neither the firewalls nor the SSH settings stop it. The keyboard layout may be American.
+3. Repair it:
+
+   ```sh
+   ufw allow 22/tcp                               # if the firewall is the problem
+   rm /etc/ssh/sshd_config.d/10-harvest.conf      # if the SSH settings are: root can use its key again
+   sshd -t && systemctl reload ssh
+   ```
+
+4. Run Ansible again, with `-u root` if you removed the settings. Then remove the password: `passwd -l root`.
+
+If the password cannot be reset, use Rescue → Enable rescue & power cycle. It starts a small system from which the server's disk can be mounted and repaired.
 
 ## stage and prod
 
@@ -37,7 +211,7 @@ Docker Compose files for local development, for browser checks, and for `stage` 
 | Web app | 64 MB |
 | Caddy, shared | 128 MB |
 
-Both environments and the proxy can use about 3 GB together, of the server's 4 GB. The one-off commands below start a second API container, which can use up to 1 GB more while it runs, so run one at a time. The limits are based on a measurement on a developer's machine. Measure again with `docker stats` after the first deploy.
+Both environments and the proxy can use about 3 GB together, of the server's 8 GB (CX33) or 4 GB (CPX22). The one-off commands below start a second API container, which can use up to 1 GB more while it runs, so run one at a time. A swap file of 2 GB is there for a short peak. The limits are based on a measurement on a developer's machine. Measure again with `docker stats` after the first deploy.
 
 ### The API must never have an open port
 
@@ -52,21 +226,25 @@ The API trusts the `X-Forwarded-*` headers, which say who called and whether it 
 
 ### Folders on the server
 
+Ansible creates them, and everything in them belongs to root:
+
 ```
 /opt/harvest/proxy/   compose.yml, Caddyfile and .env from infra/proxy
 /opt/harvest/stage/   compose.yml and .env from infra/deploy
 /opt/harvest/prod/    compose.yml and .env from infra/deploy
 ```
 
-Copy each `.env.example` to `.env`, fill it in and make it readable only by the operator (`chmod 600 .env`). The files are never committed.
+Only root can read a `.env` (mode 600), so become root with `sudo -i` before you run the commands below. The files are never committed.
+
+Ansible adds the lines that are missing in the `.env` of `stage` and `prod`, and never changes one that is there. The database password is made on the server the first time and never leaves it. Nobody needs to know it: a new server gets a new one, and a backup made with `pg_dump` does not depend on it.
 
 | Variable | Value |
 | --- | --- |
 | `DOMAIN` (proxy) | The domain without `app.` or `stage.`. Both names must point to the server, or Caddy cannot get certificates. |
 | `ENVIRONMENT` | `stage` or `prod`. Names the project (`harvest-stage`), its network and its address in the proxy. |
-| `APP_VERSION` | The version of both images, e.g. the number of the release. |
+| `APP_VERSION` | The version of both images. Set by the deploy. |
 | `POSTGRES_DB`, `POSTGRES_USER` | Any name in lower case. |
-| `POSTGRES_PASSWORD` | `openssl rand -hex 32`, a new one per environment. PostgreSQL only reads it when the database is created. |
+| `POSTGRES_PASSWORD` | Made on the server by Ansible, one per environment. PostgreSQL only reads it when the database is created, so never change it in the file alone. |
 | `BOOTSTRAP_*` | See "Create the first administrator". |
 
 Compose reads `$` in a value as the start of a variable. Put a value with `$` in single quotes. `SESSION_COOKIE_SECURE` is not set on purpose: the cookies are then only sent over HTTPS.
@@ -170,11 +348,11 @@ The settings file is a JSON file next to the spreadsheet:
 
 Run it like this:
 
-1. Copy the spreadsheet and the settings file to a folder on the server, e.g. `~/import`, readable by the container's user (uid 1001): `chmod 644 ~/import/*`.
+1. Copy the spreadsheet and the settings file to a folder on the server as `ops`, e.g. `/home/ops/import`, readable by the container's user (uid 1001): `chmod 644 /home/ops/import/*`.
 2. In the folder of the environment's Compose project, make a dry run as one of the farm's administrators. The year is the ISO year of week sheets whose name has no year:
 
    ```sh
-   docker compose run --rm --no-deps -v ~/import:/import:ro api \
+   docker compose run --rm --no-deps -v /home/ops/import:/import:ro api \
      --import-spreadsheet=/import/import.json --import-as=admin@example.com --import-year=2026
    ```
 
