@@ -119,11 +119,11 @@ Versions follow [Semantic Versioning](https://semver.org/) and are derived from 
 1. Every merge to `main` updates an open release PR with the next version and the CHANGELOG. Before 1.0.0, `feat` and breaking changes bump the minor version and `fix` bumps the patch version.
 2. The release PR is merged when a version is shown or evaluated, e.g. at a meeting with the garden. Until then it stays open and collects the changes merged to `main`, so it is not merged after each feature PR.
 3. Merging the release PR creates the tag (`vX.Y.Z`), a GitHub release, and updates `CHANGELOG.md`, `version.txt`, `apps/api/pom.xml` and `apps/web/package.json`.
-4. Once `stage` exists (#127), the tagged commit is promoted with a pull request from `main` to `stage`, which deploys it (ADR-0008). `prod` is updated from `stage` the same way.
+4. The tagged commit is promoted with a pull request from `main` to `stage`, which deploys it (ADR-0008). `prod` is updated from `stage` the same way, with the images that were tried in `stage`, and after an approval.
 
-Once `stage` exists (#127), the flow for a release is: merge the release PR → tag → PR `main` → `stage` → deploy.
+The flow for a release is: merge the release PR → tag → PR `main` → `stage` → try it → PR `stage` → `prod` → approve. See "Deploy from GitHub" in [`infra/README.md`](infra/README.md#deploy-from-github), also for going back to an earlier version.
 
-Pull requests are squash-merged, and the commit on `main` gets only the PR title as its message. The PR description is not part of the commit, so the title alone decides the version bump and the CHANGELOG line.
+Pull requests to `main` are squash-merged, and those to `stage` and `prod` get a merge commit. With a squash merge, the commit on `main` gets only the PR title as its message. The PR description is not part of the commit, so the title alone decides the version bump and the CHANGELOG line.
 
 Version 1.0.0 is released at hand-in. Just before, a pull request sets `"release-as": "1.0.0"` for the package `.` in `release-please-config.json`, and the release PR then proposes 1.0.0. After 1.0.0 is released, a new pull request removes the line again, because release-please would otherwise keep proposing 1.0.0.
 

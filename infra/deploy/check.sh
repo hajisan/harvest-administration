@@ -37,8 +37,7 @@ take_down() {
   local status=$?
   if ((status != 0)) && [[ -f "$work/prod.env" ]]; then
     echo "--- Last log lines of the APIs"
-    environment stage logs --tail 30 api || true
-    environment prod logs --tail 30 api || true
+    { environment stage logs --tail 30 api; environment prod logs --tail 30 api; } 2>&1 | without_passwords || true
   fi
   if $keep && ((status == 0)); then
     echo "Still running: https://stage.localhost and https://app.localhost. Passwords and .env files: $work"
@@ -60,6 +59,27 @@ passed() { echo "ok    $1"; }
 failed() {
   echo "FAIL  $1" >&2
   exit 1
+}
+# Docker's messages and the containers' logs can quote a password, so they are only shown through this.
+without_passwords() {
+  local text secret
+  text="$(cat)"
+  while read -r secret; do
+    [[ -z "$secret" ]] || text="${text//"$secret"/<password>}"
+  done < <(
+    sed -n 's/^[A-Z_]*PASSWORD=//p' "$work"/*.env 2>/dev/null
+    for file in "$work"/*.bootstrap "$work"/*.chosen; do [[ ! -f "$file" ]] || { cat "$file"; echo; }; done
+  )
+  printf '%s\n' "$text"
+}
+# docker_step <what> <command>: quiet when it works. Otherwise it shows what Docker said and stops.
+docker_step() {
+  local what="$1" log
+  shift
+  log="$(mktemp "$work/docker.XXXXXX")"
+  "$@" >"$log" 2>&1 && return
+  without_passwords <"$log" >&2
+  failed "$what"
 }
 # expect <what> <expected> <actual>
 expect() { if [[ "$2" == "$3" ]]; then passed "$1"; else failed "$1: expected '$2', got '$3'"; fi; }
@@ -111,8 +131,9 @@ EOF
 }
 
 build() {
-  docker build -q -t "$registry-$1:$APP_VERSION" "$root/apps/$1" >"$work/build-$1.log" 2>&1 ||
-    { cat "$work/build-$1.log" >&2; failed "The $1 image builds"; }
+  # Not -q: it hides what the failing step said.
+  docker build --progress=plain -t "$registry-$1:$APP_VERSION" "$root/apps/$1" >"$work/build-$1.log" 2>&1 ||
+    { tail -n 60 "$work/build-$1.log" >&2; failed "The $1 image builds"; }
   passed "The $1 image builds"
 }
 
@@ -129,11 +150,22 @@ passed "An empty .env is refused"
 
 write_env stage
 write_env prod
-proxy up -d --quiet-pull >/dev/null 2>&1 || failed "The proxy starts (are ports 80 and 443 free?)"
-environment stage up -d --wait --quiet-pull >/dev/null 2>&1 & stage_up=$!
-environment prod up -d --wait --quiet-pull >/dev/null 2>&1 & prod_up=$!
-wait "$stage_up" || failed "stage starts and is healthy"
-wait "$prod_up" || failed "prod starts and is healthy"
+# On its own, so a registry that does not answer is not mistaken for a proxy that does not start.
+fetch() {
+  local attempt
+  for attempt in 1 2 3; do
+    echo "Attempt $attempt"
+    if proxy pull && environment stage pull db; then return; fi
+    sleep 5
+  done
+  return 1
+}
+docker_step "The images of Caddy and PostgreSQL are fetched" fetch
+docker_step "The proxy starts" proxy up -d
+docker_step "stage starts and is healthy" environment stage up -d --wait & stage_up=$!
+docker_step "prod starts and is healthy" environment prod up -d --wait & prod_up=$!
+wait "$stage_up" || exit 1
+wait "$prod_up" || exit 1
 passed "stage and prod start together and are healthy"
 
 for _ in $(seq 30); do
@@ -217,7 +249,7 @@ echo "--- After the first login, and after a restart of the server"
 # As in infra/README.md: empty the password in .env and create the API's container again.
 remove_bootstrap_password() {
   sed -i.bak 's/^BOOTSTRAP_ADMIN_PASSWORD=.*/BOOTSTRAP_ADMIN_PASSWORD=/' "$work/stage.env" && rm "$work/stage.env.bak"
-  environment stage up -d --wait >/dev/null 2>&1
+  docker_step "stage starts without the bootstrap password" environment stage up -d --wait
 }
 # After a reboot Docker starts the containers without Compose's order, so the API may come first.
 api_before_database() {
@@ -234,11 +266,43 @@ api_before_database() {
 remove_bootstrap_password & removal=$!
 api_before_database || failed "prod comes up by itself when the API starts before the database"
 passed "prod comes up by itself when the API starts before the database"
-wait "$removal" || failed "stage starts without the bootstrap password"
+wait "$removal" || exit 1
 expect "The bootstrap password is gone from the container" "BOOTSTRAP_ADMIN_PASSWORD=" \
   "$(docker inspect "$(environment stage ps -q api)" | jq -r '.[0].Config.Env[] | select(startswith("BOOTSTRAP_ADMIN_PASSWORD="))')"
 expect "The bootstrap password no longer works" 401 "$(login stage again stage-admin@example.com "$work/stage.bootstrap")"
 expect "The administrator's own password does" 200 "$(login stage again stage-admin@example.com "$work/stage.chosen")"
 expect "prod kept its data" 200 "$(login prod again prod-admin@example.com "$work/prod.chosen")"
+
+echo "--- Going back to an earlier version"
+# The next version is this one with a migration more. Going back leaves the database as it is.
+mkdir "$work/next"
+echo 'ALTER TABLE customer ADD COLUMN added_later text;' >"$work/next/V9001__added_later.sql"
+chmod 755 "$work/next" && chmod 644 "$work/next/V9001__added_later.sql"
+cat >"$work/next.yml" <<EOF
+services:
+  api:
+    environment:
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,filesystem:/next
+    volumes: ["$work/next:/next:ro"]
+EOF
+in_stage_database() {
+  # shellcheck disable=SC2016 # expanded in the container
+  environment stage exec -T db sh -c 'psql -qtA -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<<"$1"
+}
+docker_step "The next version starts" environment stage -f "$work/next.yml" up -d --wait
+expect "The next version has changed the database" 9001 \
+  "$(in_stage_database "SELECT max(version::int) FROM flyway_schema_history WHERE success")"
+docker_step "The version before starts on the newer database" environment stage up -d --wait
+passed "The version before starts on the newer database"
+expect "and its users can log in" 200 "$(login stage back stage-admin@example.com "$work/stage.chosen")"
+in_stage_database 'ALTER TABLE customer DROP COLUMN delivery_fee_applies' >/dev/null
+environment stage restart api >/dev/null 2>&1
+refused=''
+for _ in $(seq 60); do
+  refused="$(environment stage logs api 2>&1 | grep -o 'missing column \[delivery_fee_applies\]' | head -1)" || true
+  [[ -n "$refused" ]] && break
+  sleep 1
+done
+expect "It does not start when a column it uses is gone" "missing column [delivery_fee_applies]" "$refused"
 
 echo "All checks passed."

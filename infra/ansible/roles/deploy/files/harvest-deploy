@@ -9,13 +9,15 @@
 set -euo pipefail
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# A deploy that has begun is finished, also when the connection to GitHub is lost.
+trap '' HUP PIPE
 
 environment="${1:-}"
 [[ "$environment" == stage || "$environment" == prod ]] || { echo "Usage: harvest-deploy stage|prod" >&2; exit 2; }
 
 log="/var/log/harvest/deploy-$environment.log"
 note() { echo "$(date '+%F %T') $*" >>"$log"; }
-say() { echo "$*"; note "$*"; }
+say() { note "$*"; echo "$*" 2>/dev/null || true; }
 stop() { say "FAILED: $*"; exit 1; }
 
 version='' checksum='' rest=''
@@ -31,24 +33,59 @@ flock -n 9 || stop "Another deploy to $environment is running. Nothing was chang
 [[ "$(sha256sum compose.yml | cut -d ' ' -f 1)" == "$checksum" ]] ||
   stop "compose.yml on the server is not the one in this version. Run Ansible for $environment first. Nothing was changed."
 
-previous="$(sed -n 's/^APP_VERSION=//p' .env)"
-say "Deploying $version to $environment. Version before: ${previous:-none}."
+# The last two versions that became healthy, the newest first. .env can name one that did not.
+working=()
+[[ ! -f .working-versions ]] || mapfile -t working <.working-versions
+go_back=''
+for candidate in "${working[@]}"; do
+  [[ "$candidate" == "$version" ]] || { go_back="$candidate"; break; }
+done
+say "Deploying $version to $environment. Last version that worked: ${working[0]:-none}."
+
+# stage and prod share Docker's images. While one deploys, the other does not clean up.
+exec 8>/opt/harvest/.images.lock
+flock -s 8
 
 # A value from the shell wins over the one in .env, so this fetches the new version and changes nothing.
 APP_VERSION="$version" docker compose pull --quiet >>"$log" 2>&1 ||
-  stop "The images could not be fetched. Nothing was changed, and ${previous:-no version} still runs."
+  stop "The images could not be fetched. Nothing was changed, and what ran before still runs."
 
-# A new file that replaces the old one in one step, so .env is never half written.
-new_env="$(mktemp .env.XXXXXX)"
-trap 'rm -f "$new_env"' EXIT
-sed "s/^APP_VERSION=.*/APP_VERSION=$version/" .env >"$new_env"
-grep -qx "APP_VERSION=$version" "$new_env" || stop ".env has no line for APP_VERSION. Run Ansible first. Nothing was changed."
-mv "$new_env" .env
+# Written to a new file that replaces the old one in one step, so neither is ever half written.
+new_file="$(mktemp .new.XXXXXX)"
+trap 'rm -f "$new_file"' EXIT
+sed "s/^APP_VERSION=.*/APP_VERSION=$version/" .env >"$new_file"
+grep -qx "APP_VERSION=$version" "$new_file" || stop ".env has no line for APP_VERSION. Run Ansible first. Nothing was changed."
+mv "$new_file" .env
 
 # Flyway migrations run when the API starts, so the API gets time for them.
-if docker compose up -d --wait --wait-timeout 300 >>"$log" 2>&1; then
-  say "Deployed $version to $environment."
-else
+if ! docker compose up -d --wait --wait-timeout 300 >>"$log" 2>&1; then
   docker compose ps --all --format '{{.Service}}: {{.State}} {{.Health}}' 2>>"$log" || true
-  stop "$version did not start, and $environment may be down. Version before: ${previous:-none}. On the server, see $log and docker compose logs api."
+  stop "$version did not start, and $environment may be down. Version to go back to: ${go_back:-none}. On the server, see $log and docker compose logs api."
+fi
+
+printf '%s\n' "$version" ${go_back:+"$go_back"} >"$new_file"
+mv "$new_file" .working-versions
+say "Deployed $version to $environment. Version to go back to: ${go_back:-none}."
+
+# Removes the app's images, except what runs in stage and prod and the version before it in each.
+# Docker refuses to remove an image that a container uses.
+remove_old_images() {
+  local keep image
+  keep="$(for folder in /opt/harvest/stage /opt/harvest/prod; do
+    [[ ! -f "$folder/.working-versions" ]] || cat "$folder/.working-versions"
+    [[ ! -f "$folder/.env" ]] || sed -n 's/^APP_VERSION=//p' "$folder/.env"
+  done)" || return 1
+  docker image ls --filter 'reference=ghcr.io/hajisan/harvest-administration-*' --format '{{.Repository}}:{{.Tag}}' |
+    {
+      status=0
+      while read -r image; do
+        grep -qxF -e "${image##*:}" <<<"$keep" || docker image rm "$image" || status=1
+      done
+      exit "$status"
+    }
+}
+if ! flock -n 8; then
+  note "The other environment is deploying, so old images are removed next time."
+elif ! remove_old_images >>"$log" 2>&1; then
+  say "The version runs, but old images could not be removed. On the server, see $log."
 fi

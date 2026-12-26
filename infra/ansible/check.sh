@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Runs the playbook against a throwaway Ubuntu container with systemd and its own Docker, and checks
 # what it promises: a second run changes nothing, nobody is locked out, and the deploy keys can deploy
-# their own environment and nothing else.
+# their own environment and nothing else. Then it takes a version from main to stage and prod and back
+# again with the scripts the deploy workflows use (.github/scripts).
 #
 #   infra/ansible/check.sh          check, and take everything down again
 #   infra/ansible/check.sh --keep   leave the container running afterwards
 #
-# Needs Docker and uv. The images of the app are small stand-ins from a local registry that answers as
+# Needs Docker with buildx, git and uv. The images of the app are small stand-ins from a local registry that answers as
 # ghcr.io: the real ones are checked by infra/deploy/check.sh. Swap, the real firewall and a restart
 # can only be checked on the server.
 set -euo pipefail
@@ -38,6 +39,7 @@ take_down() {
   docker rm -fv "$name" "$name-registry" >/dev/null 2>&1 || true
   docker network rm "$name" >/dev/null 2>&1 || true
   docker image rm "$name" >/dev/null 2>&1 || true
+  [[ -z "${IMAGE_BASE:-}" ]] || docker image ls -q --filter "reference=$IMAGE_BASE-*" | sort -u | xargs docker image rm -f >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap take_down EXIT
@@ -100,6 +102,7 @@ docker run -d --name "$name" --network "$name" --hostname harvest --privileged -
 docker cp -q "$work/ops.pub" "$name:/root/.ssh/authorized_keys"
 on_server chown root:root /root/.ssh/authorized_keys
 ssh_port="$(docker port "$name" 22/tcp | head -1 | sed 's/.*://')"
+echo "Swap of the machine around the container: $(on_server tail -n +2 /proc/swaps | awk '{ print $1, $3 / 1024 " MB" }' | xargs)"
 echo "[127.0.0.1]:$ssh_port $(on_server cat /etc/ssh/ssh_host_ed25519_key.pub)" >"$work/known_hosts"
 
 ssh_options=(-F /dev/null -o "UserKnownHostsFile=$work/known_hosts" -o GlobalKnownHostsFile=/dev/null
@@ -113,6 +116,8 @@ harvest:
       ansible_ssh_private_key_file: $work/ops
       ansible_ssh_common_args: ${ssh_options[*]}
       domain: localhost
+      # The container sees the swap files of the machine around it, and GitHub's can have a /swapfile.
+      server_swap_file: /swapfile-harvest-check
       ops_public_key_file: $work/ops.pub
       deploy_public_key_files: { stage: $work/stage.pub, prod: $work/prod.pub }
 YAML
@@ -225,7 +230,7 @@ contains "A version that does not exist is refused" "$status $output" "could not
 expect "and the old one is kept" "$good" "$(version_of stage)"
 deploy stage "$broken $checksum"
 expect "A version that does not start fails the deploy" 1 "$status"
-contains "and names the version before" "$output" "Version before: $good."
+contains "and names the version to go back to" "$output" "Version to go back to: $good."
 if grep -q secret-in-the-log <<<"$output"; then failed "The API's log is not in the public output"; fi
 passed "The API's log is not in the public output"
 deploy stage "$better $checksum"
@@ -250,6 +255,108 @@ playbook >"$work/second.log" 2>&1 || failed "The playbook runs again"
 contains "The second run changes nothing" "$(grep '^server ' "$work/second.log")" "changed=0 "
 expect "The deployed version is kept" "$better" "$(version_of stage)"
 expect "stage is still running" "healthy" "$(on_server docker inspect harvest-stage-api-1 --format '{{.State.Health.Status}}')"
+
+echo "--- From main to stage and prod, with the scripts of the workflows"
+# A repository with the same branches and stand-ins for the apps.
+code="$work/code"
+mkdir -p "$code/apps/api" "$code/apps/web" "$code/infra/deploy" "$code/.github"
+cp "$here/../deploy/compose.yml" "$code/infra/deploy/"
+cp -R "$here/../../.github/scripts" "$code/.github/"
+registry_port="$(docker port "$name-registry" 80/tcp | head -1 | sed 's/.*://')"
+export IMAGE_BASE="localhost:$registry_port/hajisan/harvest-administration"
+code_git() { GIT_CONFIG_GLOBAL=/dev/null git -C "$code" -c user.name=check -c user.email=check@example.com "$@"; }
+answers='exec caddy respond --listen :8080 ok'
+# release <version> <what the API does>: a new version on main
+release() {
+  code_git switch -q main
+  echo "$1" >"$code/version.txt"
+  for app in api web; do
+    printf 'FROM caddy:2.11.9-alpine\nRUN apk add --no-cache curl\nENV RELEASE=%s\nCMD ["sh", "-c", "%s"]\n' \
+      "$1" "$([[ $app == api ]] && echo "$2" || echo "$answers")" >"$code/apps/$app/Dockerfile"
+  done
+  code_git add . && code_git commit -q -m "release $1"
+}
+# promote <from> <to>: a pull request that is merged with a merge commit
+promote() { code_git switch -q "$2" && code_git merge -q --no-ff -m "$1 to $2" "$1"; }
+# script <name> [arguments]: output in $output, exit code in $status
+script() {
+  local file="$1"
+  shift
+  status=0
+  output="$(cd "$code" && ".github/scripts/$file.sh" "$@" 2>&1)" || status=$?
+}
+server_key="$(cut -d ' ' -f 2-3 "$work/known_hosts")"
+# release_to <environment> <version> [host key]: the workflows' deploy step
+release_to() {
+  DEPLOY_HOST=127.0.0.1 DEPLOY_PORT="$ssh_port" DEPLOY_HOST_KEY="${3:-$server_key}" DEPLOY_SSH_KEY="$(cat "$work/$1")" script deploy "$2"
+}
+# to_stage: everything deploy-stage.yml does after CI. Stops where the workflow stops.
+to_stage() {
+  promote main stage
+  script version && version="$output"
+  script images publish "$version"
+  ((status == 0)) || failed "$version is built and pushed: $output"
+  release_to stage "$version"
+  ((status == 0)) || return 0
+  script images mark "$version"
+}
+images_on_server() { on_server docker image ls --format '{{.Repository}}:{{.Tag}}' | sed -n 's/.*administration-api://p' | sort | xargs; }
+sorted() { printf '%s\n' "$@" | sort | xargs; }
+
+code_git init -q -b main
+code_git commit -q --allow-empty -m "before the first deploy"
+code_git branch stage && code_git branch prod
+
+release 2.1.0 "$answers"
+to_stage && first="$version"
+expect "A version is built, deployed to stage and marked" "0 $first" "$status $(version_of stage)"
+promote stage prod
+script version
+expect "prod gets the same version, though the commit is another" "$first" "$output"
+script images tried "$first" && release_to prod "$first"
+expect "The version that was tried in stage is deployed to prod" "0 $first" "$status $(version_of prod)"
+script images publish "$first"
+contains "It is not built again" "$status $output" "0 api $first is there already"
+
+release 2.2.0 'exit 1'
+to_stage && broken_release="$version"
+expect "A version that does not start fails" "1 $broken_release" "$status $(version_of stage)"
+contains "and the output says what to go back to" "$output" "Version to go back to: $first."
+script images tried "$broken_release"
+expect "It cannot be deployed to prod" "1 ::error::api $broken_release was never deployed to stage without errors." "$status ${output##*$'\n'}"
+script images exists "$first" && release_to stage "$first"
+expect "stage goes back to the version before" "0 $first" "$status $(version_of stage)"
+expect "and it runs" "healthy ghcr.io/hajisan/harvest-administration-api:$first" \
+  "$(on_server docker inspect harvest-stage-api-1 --format '{{.State.Health.Status}} {{.Config.Image}}')"
+
+release 2.3.0 "$answers"
+to_stage && second="$version"
+release_to stage "$second" "$(cut -d ' ' -f 1-2 "$work/prod.pub")"
+contains "A server with another host key is refused" "$status $output" "Host key verification failed"
+release_to prod "$second"
+release 2.4.0 "sleep 8; $answers"
+to_stage && third="$version"
+expect "Old images are removed, but not what stage and prod run and ran before" "$(sorted "$first" "$second" "$third")" "$(images_on_server)"
+release_to prod "$first"
+expect "prod goes back while stage keeps the newest version" "0 $first $third" "$status $(version_of prod) $(version_of stage)"
+
+# The connection is lost while the API starts.
+release_to stage "$first"
+(cd "$code" && exec ssh "${ssh_options[@]}" -i "$work/stage" -p "$ssh_port" -T deploy@127.0.0.1 <<<"$third $checksum") >/dev/null 2>&1 & connection=$!
+for _ in $(seq 40); do [[ "$(version_of stage)" == "$third" ]] && break; sleep 0.25; done
+kill -9 "$connection"
+wait "$connection" 2>/dev/null || true
+for _ in $(seq 30); do
+  last="$(on_server tail -n 1 /var/log/harvest/deploy-stage.log)"
+  [[ "$last" == *"Deployed $third"* ]] && break
+  sleep 1
+done
+contains "A deploy is finished although the connection is lost" "$last" "Deployed $third to stage. Version to go back to: $first."
+
+docker build -q -t "$IMAGE_BASE-web:$third" "$code/apps/api" >/dev/null
+docker push -q "$IMAGE_BASE-web:$third" >/dev/null
+script images tried "$third"
+expect "An image that was replaced after stage is refused" "1 ::error::web $third is not the image that was tried in stage." "$status ${output##*$'\n'}"
 
 echo "--- SSH settings that would lock everyone out"
 for mistake in "s/AllowUsers ops deploy/AllowUsers deploy/" "s/^PermitRootLogin/NoSuchSetting/"; do

@@ -1,6 +1,8 @@
 # infra
 
-Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Terraform creates the server and Ansible sets it up. Deploying from GitHub and backups come later (#127).
+Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Terraform creates the server, Ansible sets it up, and GitHub Actions deploys to it. Backups come later (#127).
+
+**Something is wrong in `prod`?** See [Go back to an earlier version](#go-back-to-an-earlier-version).
 
 | File | What |
 | --- | --- |
@@ -14,7 +16,7 @@ Docker Compose files for local development, for browser checks, and for `stage` 
 | `proxy/.env.example` | The proxy's variable, the domain. |
 | `terraform/` | The server, its firewall and the operator's SSH key at Hetzner. |
 | `ansible/` | What is on the server: users, SSH, firewall, updates, Docker, the proxy and the environments' files. |
-| `ansible/check.sh` | Runs the playbook twice against a throwaway container and tries what the deploy keys can do. Also runs in CI. |
+| `ansible/check.sh` | Runs the playbook twice against a throwaway container, tries what the deploy keys can do, and takes a version to `stage` and `prod` and back with the workflows' own scripts. Also runs in CI. |
 
 ## Set up the server
 
@@ -110,8 +112,8 @@ Create A records for `app.<domain>` and `stage.<domain>` with the IPv4 address, 
 ### 5. Run Ansible
 
 ```sh
-cp infra/ansible/inventory.example.yml "$SERVER_DIR/inventory.yml"           # then fill it in
-cd infra/ansible
+cd ../ansible                                                                # from infra/terraform, where step 2 ended
+cp inventory.example.yml "$SERVER_DIR/inventory.yml"                         # then fill it in
 uv run ansible-galaxy collection install -r requirements.yml
 uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" -u root site.yml      # only the first time
 uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" site.yml              # from now on, as ops
@@ -151,7 +153,7 @@ A deploy key starts `sudo -n /usr/local/sbin/harvest-deploy stage` (or `prod`), 
 echo "<version> <sha256 of infra/deploy/compose.yml>" | ssh -T deploy@<server>
 ```
 
-The script checks the format of the version, that `compose.yml` on the server is the one that belongs to it, and that the images can be fetched. Only then does it change `APP_VERSION` and start the containers. If they do not become healthy it fails. Its output is public on GitHub, so Docker's messages go to `/var/log/harvest/deploy-<environment>.log` on the server instead. The logs are rotated every month, or when they reach 1 MB, and the last 12 are kept.
+The script checks the format of the version, that `compose.yml` on the server is the one that belongs to it, and that the images can be fetched. Only then does it change `APP_VERSION` and start the containers. If they do not become healthy it fails. If they do, it writes the version and the one before it to `.working-versions`, and removes the app's older images. It finishes also if the connection to GitHub is lost. Its output is public on GitHub, so Docker's messages go to `/var/log/harvest/deploy-<environment>.log` on the server instead. The logs are rotated every month, or when they reach 1 MB, and the last 12 are kept.
 
 The user gets no shell or terminal, and cannot forward ports or copy files. It is not in the group `docker`, which is the same as being root. It cannot read `.env` or the logs, or change its keys, the script or the rules for `sudo`.
 
@@ -186,6 +188,138 @@ Ansible opens port 22 before it turns on the firewall, and checks that `ops` can
 4. Run Ansible again, with `-u root` if you removed the settings. Then remove the password: `passwd -l root`.
 
 If the password cannot be reset, use Rescue → Enable rescue & power cycle. It starts a small system from which the server's disk can be mounted and repaired.
+
+## Deploy from GitHub
+
+| Workflow | Starts when | What it does |
+| --- | --- | --- |
+| `Deploy stage` | A pull request is merged to `stage` | Runs all of CI, builds the images and pushes them, deploys, and marks them as tried in stage |
+| `Deploy prod` | A pull request is merged to `prod` | Runs all of CI, finds the images that were tried in stage, waits for your approval, and deploys. It builds nothing |
+| `Go back to a version` | You start it, from the branch `stage` or `prod` | Deploys images that ran there before. `prod` waits for your approval |
+
+If a step fails, the ones after it do not run. Each environment has one run at a time, and a run is never stopped by a new one. Only one can wait: a newer one takes its place.
+
+A version is named after the release and the content, e.g. `0.5.0-0123456789ab`. The second part is git's hash of all the files (the tree). A merge commit from `stage` to `prod` has the same files, so it gets the same name and finds the same images. A name is never overwritten, and `prod` refuses images that are not exactly the ones that were tried.
+
+### Set up GitHub
+
+Once, by hand, in this order. Nothing is deployed before the last pull request in "The first deploy to stage".
+
+1. **Merge commits.** Settings → General → Pull Requests: turn on "Allow merge commits", and keep "Allow squash merging".
+2. **The ruleset `main`** (Settings → Rules → Rulesets). Under "Require a pull request before merging", set the allowed merge methods to **Squash** only.
+3. **The ruleset `stage and prod`:**
+   - Allowed merge methods: **Merge** only. With squash, `prod` and `stage` would lose their common history, and every later pull request would have conflicts.
+   - Turn on "Require status checks to pass", and add `CI result`.
+   - Leave **"Require branches to be up to date before merging" off**. `stage` has merge commits that `main` does not have, so GitHub would otherwise want `stage` merged back into `main` before every promotion.
+   - Tick "Do not require status checks on creation".
+   - Keep "Restrict deletions" on. Merged branches are deleted automatically in this repository, and this is what keeps `stage` when it is merged to `prod`.
+4. **The environments** (Settings → Environments → New environment). They must exist before the first deploy, because GitHub otherwise creates them without any protection.
+
+   | | `stage` | `prod` |
+   | --- | --- | --- |
+   | Required reviewers | Off | On: yourself |
+   | Prevent self-review | - | **Off.** You are the only one here, and could not approve your own deploys |
+   | Allow administrators to bypass configured protection rules | Off | Off |
+   | Deployment branches and tags | Selected branches: `stage` and nothing else | Selected branches: `prod` and nothing else |
+
+5. **The secrets**, as *environment* secrets, never as repository secrets. The same three names in both environments, and only the key is different:
+
+   ```sh
+   server=<ipv4>
+   for environment in stage prod; do
+     gh secret set DEPLOY_SSH_KEY --env "$environment" <~/.ssh/harvest-deploy-"$environment"
+     gh secret set DEPLOY_HOST --env "$environment" --body "$server"
+     ssh-keygen -F "$server" | awk '$2 == "ssh-ed25519" { print $2, $3 }' | gh secret set DEPLOY_HOST_KEY --env "$environment"
+   done
+   ```
+
+   The host key comes from your own `known_hosts`, where you compared it in "Check who you are talking to". Never use `ssh-keyscan`: it accepts any server that answers. A new server has a new key, and deploys are refused until the secret is replaced.
+6. **The branches.** Make both from the tag `v0.4.0`. It is older than the deploy workflows, so nothing starts:
+
+   ```sh
+   git fetch --tags
+   git push origin 'v0.4.0^{commit}:refs/heads/stage' 'v0.4.0^{commit}:refs/heads/prod'
+   ```
+
+   If GitHub refuses because of the ruleset, set `stage and prod` to Disabled, push, and set it to Active again.
+
+7. **The images must be public**, so the server can fetch them without a password. They hold the same as this public repository. GitHub makes them private the first time, so this can only be done after the first build: your profile → Packages → `harvest-administration-api` → Package settings → Change visibility → Public, and the same for `harvest-administration-web`. A public package cannot be made private again.
+
+### Who can start a deploy, and who can read the secrets
+
+- A deploy starts only from a push to `stage` or `prod`, which takes a merged pull request, or when somebody with write access starts "Go back to a version".
+- `DEPLOY_SSH_KEY`, `DEPLOY_HOST` and `DEPLOY_HOST_KEY` can only be read by the job `Deploy`, in a run from the environment's own branch, and in `prod` only after the approval. A pull request runs from another ref, so neither it nor a fork gets them, also if it changes the workflow.
+- Only the jobs that build and mark images can write to the registry. No job can write to the repository.
+- CI has no secrets, also when a deploy runs it.
+
+### From main to prod
+
+1. **Merge the release pull request** from release-please, now and not before. It sets the version and makes the tag, so what you deploy has its own number. Between deploys it stays open and collects changes.
+2. **Has `infra/deploy/compose.yml` changed since the last deploy?** Then the deploy stops and asks for it, and what ran before still runs. In a checkout of `stage`, run Ansible with `--tags stage`, and choose "Re-run failed jobs".
+3. **Open a pull request from `main` to `stage`**, wait for `CI result`, and choose "Create a merge commit". Follow `Deploy stage` under Actions.
+4. **Try it** on `https://stage.<domain>`.
+5. **Open a pull request from `stage` to `prod`** and merge it the same way. If step 2 applied, run Ansible with `--tags prod`.
+6. **Approve it.** `Deploy prod` waits when CI is green: open the run → Review deployments → `prod` → Approve and deploy. Everybody has to log in again, so choose a time when nobody is weighing.
+
+Never merge `stage` or `prod` back into `main`.
+
+**An urgent fix** also goes through `stage`, because `prod` only takes images that were tried there: make `hotfix/<issue>-...` from `prod`, open a pull request to `stage`, try it, and open one from `stage` to `prod`. Then bring the fix to `main` with a pull request of its own. If `stage` has something that is not ready for `prod`, it comes along, so look at the pull request to `prod` before you merge it.
+
+### Go back to an earlier version
+
+> **First stop what is in the way.** If a `Deploy prod` is running or waits for approval, going back waits behind it. Open it under Actions and choose Review deployments → **Reject**, or Cancel workflow if it has not come that far. Do not cancel it while the job `Deploy` runs: that takes at most a few minutes.
+
+1. Find the version. The summary of the last deploy says "Version to go back to". The server keeps it, so it starts quickly.
+2. Actions → "Go back to a version" → Run workflow. Choose the branch `prod` (or `stage`), and write the version.
+3. In `prod`, approve it.
+
+Only the images change. The database and `compose.yml` stay as they are, and nothing that was registered is lost. The branch still has the newer version, so the next merge deploys it again: make sure the error is fixed first.
+
+**When it is not possible.** The database is never rolled back. An older API starts on a newer database if the migrations in between only *added* something: a table, or a column that may be empty or has a default. It does not work if one of them
+
+- removed or renamed a table or column the older version uses, or changed its type. The API then does not start, and the deploy fails.
+- added a required column without a default, or a stricter rule. The API starts, but saving fails.
+- lets the newer version save something the older one does not know, e.g. a new source or status. The API starts, but pages with it fail.
+
+So look at the migrations between the two versions first. Use the part of each version after the dash, after a `git fetch`:
+
+```sh
+git diff <old> <new> -- apps/api/src/main/resources/db/migration
+```
+
+If it is not possible, fix the error in a new version instead.
+
+**If the deploy failed because of a migration**, look at the migrations first there too. The one that failed changed nothing, but Flyway runs them one at a time, so those before it in the same deploy may already be done.
+
+To keep the way open, a release should only add. What is no longer used is removed in a later one.
+
+`infra/deploy/check.sh` tries both: an API on a database with a newer migration, and one where a column it uses is gone.
+
+### The first deploy to stage
+
+Before:
+
+- [ ] "Set up the server" is done, also its list under "Check the server", and Ansible has run from a checkout with the deploy workflows.
+- [ ] Steps 1 to 6 of "Set up GitHub" are done. `gh secret list --env stage` and `--env prod` show the three names each, and `gh secret list` shows none of them.
+- [ ] The four `BOOTSTRAP_*` variables are filled in in `/opt/harvest/stage/.env`: step 1 of "Create the first administrator". The deploy does step 2.
+
+Deploy:
+
+- [ ] Merge the release pull request, and then a pull request from `main` to `stage` with "Create a merge commit".
+- [ ] `Deploy stage` builds the images, and `Deploy` then **fails** with "The images could not be fetched", because they are private. Make both public (step 7), and choose "Re-run failed jobs".
+- [ ] All jobs are green, and the summary of `Deploy` shows the version. The log shows `***` instead of the address and the keys.
+
+Check:
+
+- [ ] `https://stage.<domain>` opens on a phone, and the first administrator can log in and choose a password. Then do steps 4 and 5 of "Create the first administrator".
+- [ ] `sudo cat /opt/harvest/stage/.working-versions` shows the version, and `sudo docker ps` shows `harvest-stage` with three healthy containers and nothing from `harvest-prod`.
+- [ ] The API sees your own IP address: see "The API must never have an open port".
+- [ ] `sudo docker stats --no-stream` shows memory well below the limits.
+- [ ] Under Actions, start "Go back to a version" from `main`: it must fail with "Choose the branch stage or prod".
+- [ ] After the second deploy to `stage`: go back to the first version, and deploy the second again with "Go back to a version".
+- [ ] The first `Deploy prod` stops and waits for you before the job `Deploy` starts.
+
+Old images are removed from the server after each deploy that works, except what `stage` and `prod` run and the version before it in each. Old versions of PostgreSQL and Caddy are not: remove them with `docker image prune -a` only when both environments run what they should, because it also removes the versions to go back to. GitHub keeps every version.
 
 ## stage and prod
 
@@ -233,6 +367,8 @@ Ansible creates them, and everything in them belongs to root:
 /opt/harvest/stage/   compose.yml and .env from infra/deploy
 /opt/harvest/prod/    compose.yml and .env from infra/deploy
 ```
+
+The deploys add `.working-versions` to `stage` and `prod`: the last two versions that worked, the newest first.
 
 Only root can read a `.env` (mode 600), so become root with `sudo -i` before you run the commands below. The files are never committed.
 
