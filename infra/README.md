@@ -51,7 +51,18 @@ cd infra/terraform
 terraform init -backend-config="path=$SERVER_DIR/terraform.tfstate"
 ```
 
-**With Terraform:** `terraform apply -var-file="$SERVER_DIR/server.tfvars"`. For a CPX22 in Helsinki, change `server_type` to `"cpx22"` and nothing else.
+**If the key `harvest-ops` is already at Hetzner**, import it first, both when Terraform creates the server and when you import one. A key can only be there once, so `apply` fails without this:
+
+```sh
+hetzner() { curl -sS -H @- "https://api.hetzner.cloud/v1/$1" <<<"Authorization: Bearer $HCLOUD_TOKEN"; }
+hetzner ssh_keys | jq -r '.ssh_keys[] | "\(.id) \(.name)"'
+
+terraform import -var-file="$SERVER_DIR/server.tfvars" hcloud_ssh_key.ops <id of the key>
+```
+
+It must be the same key as the file in `ssh_public_key_file`. If it is another one, `plan` stops and says so. A key that is not at Hetzner is added by Terraform.
+
+**With Terraform:** run `terraform plan -var-file="$SERVER_DIR/server.tfvars"`. It must say `2 to add, 0 to change, 0 to destroy` (the server and the firewall) if you imported the key, and otherwise `3 to add`. Then run `terraform apply -var-file="$SERVER_DIR/server.tfvars"`. For a CPX22 in Helsinki, change `server_type` to `"cpx22"` and nothing else.
 
 **If you create it in the Hetzner console** (e.g. because the type is only in stock for a short time), choose exactly this, and import it afterwards:
 
@@ -61,26 +72,25 @@ terraform init -backend-config="path=$SERVER_DIR/terraform.tfstate"
 | Image | Ubuntu 26.04 |
 | Type | CX33. Write the same in `server_type` |
 | Networking | Public IPv4 and public IPv6, both on. No private network |
-| SSH keys | Add the content of `~/.ssh/harvest-ops.pub` with the name `harvest-ops`, and select only that |
+| SSH keys | Select `harvest-ops` and nothing else. If it is not there, add the content of `~/.ssh/harvest-ops.pub` with that name |
 | Volumes, firewalls, placement groups, labels, cloud config | Nothing. Terraform adds the firewall |
 | Backups | On |
 | Name | `harvest` |
 
 The SSH key cannot be added to the server afterwards in the console. Without it Hetzner sends a root password by e-mail: then delete the server and start again.
 
-```sh
-hetzner() { curl -sS -H @- "https://api.hetzner.cloud/v1/$1" <<<"Authorization: Bearer $HCLOUD_TOKEN"; }
-hetzner servers  | jq -r '.servers[]  | "\(.id) \(.name) \(.server_type.name) \(.location.name)"'
-hetzner ssh_keys | jq -r '.ssh_keys[] | "\(.id) \(.name)"'
+Import the key as above, if you have not already, and then the server:
 
-terraform import -var-file="$SERVER_DIR/server.tfvars" hcloud_ssh_key.ops <id of the key>
+```sh
+hetzner servers | jq -r '.servers[]  | "\(.id) \(.name) \(.server_type.name) \(.location.name)"'
+
 terraform import -var-file="$SERVER_DIR/server.tfvars" hcloud_server.server <id of the server>
 terraform plan   -var-file="$SERVER_DIR/server.tfvars"
 ```
 
 The plan must say **`1 to add, 1 to change, 0 to destroy`**: the firewall is new, and the server gets the firewall and the protection against deletion. Then run `terraform apply` with the same `-var-file`. A new `plan` says `No changes`.
 
-If the plan wants to destroy or replace anything, or says `Instance cannot be destroyed`, **do not apply it, and do not remove the protection in `main.tf`**. A variable does not match the server: `location` for the server, `ssh_public_key_file` for the key. If it wants to change `server_type`, correct the variable, or the server is turned off and rescaled.
+If the plan wants to destroy or replace anything, or says `Instance cannot be destroyed`, **do not apply it, and do not remove the protection in `main.tf`**. `location` does not match the server. If it wants to change `server_type`, correct the variable, or the server is turned off and rescaled.
 
 An existing server can change type (`server_type`), which turns it off for some minutes. It cannot change location: that takes a new server.
 
