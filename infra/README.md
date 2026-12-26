@@ -123,6 +123,13 @@ Keep a terminal open with `ssh root@<ipv4>` during the first run, and close it w
 
 After a change in `infra/`, run it again. `--tags stage` updates only the files of `stage`, so a change can be tried there first, then `--tags prod`. `--tags proxy` updates the proxy, which both environments share.
 
+The Ansible collections in `requirements.yml` come from GitHub, so nothing depends on Ansible Galaxy being up. **Dependabot does not update them, so do it by hand.** Look at the releases of each repository in the file now and then, and to update one:
+
+1. Find the commit of the release: `git ls-remote --tags https://github.com/ansible-collections/<collection>.git '<version>*'`. Use the line that ends in `^{}` if there is one.
+2. Put it in `version`, and the version number in the comment after it.
+3. Look at `dependencies` in the collection's `galaxy.yml`. Everything there must be in the file too.
+4. Run the `ansible-galaxy` command above and `infra/ansible/check.sh`.
+
 ### 6. Check the server
 
 This can only be checked on the real server:
@@ -354,7 +361,7 @@ The API trusts the `X-Forwarded-*` headers, which say who called and whether it 
 - the API has no `ports` in `deploy/compose.yml`, so only the proxy can reach it. Never add one, not even for a moment to debug. Use `docker compose exec api curl http://localhost:8080/...` on the server instead.
 - the proxy replaces `X-Forwarded-For`, `-Proto` and `-Host`, and removes `X-Forwarded-Port` and `Forwarded`, before a request reaches the API.
 
-`deploy/check.sh` fails if anything but the proxy publishes a port.
+`deploy/check.sh` fails if anything but the proxy publishes a port, or if the proxy's are not 80 and 443 on the server.
 
 **After the first deploy, check on the server that the API sees the client's real IP address.** It could not be checked on a Mac, where Docker shows its own gateway's address instead. If the server does the same, every user looks like one address in the API. Login and the block after wrong passwords do not depend on it, because the block counts per e-mail.
 
@@ -418,7 +425,7 @@ infra/deploy/check.sh          # build, start both environments, check, take eve
 infra/deploy/check.sh --keep   # the same, but leave it running to look at it
 ```
 
-It needs ports 80 and 443, and uses the projects `harvest-verify-stage`, `harvest-verify-prod` and `harvest-verify-proxy` with fictional data, so the development stack is not touched. With `DOMAIN=localhost` Caddy issues the certificates itself, so a browser warns about them. The addresses are https://stage.localhost and https://app.localhost.
+It uses free ports, so 80 and 443 may be taken, and the projects `harvest-verify-stage`, `harvest-verify-prod` and `harvest-verify-proxy` with fictional data, so the development stack is not touched. With `DOMAIN=localhost` Caddy issues the certificates itself, so a browser warns about them. With `--keep` it prints the addresses at the end, e.g. `https://stage.localhost:<port>`.
 
 ## Recover the administrator's password
 

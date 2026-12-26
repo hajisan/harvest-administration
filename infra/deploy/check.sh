@@ -5,8 +5,8 @@
 #   infra/deploy/check.sh          build the images, check, and take everything down again
 #   infra/deploy/check.sh --keep   leave it running afterwards, e.g. to look at it in a browser
 #
-# Needs Docker, curl, jq and openssl, and ports 80 and 443 free. All data is fictional. Passwords are
-# random for each run and are never printed.
+# Needs Docker, curl, jq and openssl. The proxy gets free ports here, so it does not matter what else
+# uses 80 and 443. All data is fictional. Passwords are random for each run and are never printed.
 set -euo pipefail
 umask 077
 
@@ -25,7 +25,15 @@ if [[ -n "$(docker network ls -q --filter 'name=^harvest-(stage|prod)-edge$')" ]
 fi
 
 work="$(mktemp -d)"
-proxy() { DOMAIN=localhost docker compose -p harvest-verify-proxy -f "$root/infra/proxy/compose.yml" "$@"; }
+# Docker chooses the ports. On the server they are 80 and 443, which is checked below.
+cat >"$work/free-ports.yml" <<'EOF'
+services:
+  caddy:
+    ports: !override ["127.0.0.1::80", "127.0.0.1::443"]
+EOF
+proxy() {
+  DOMAIN=localhost docker compose -p harvest-verify-proxy -f "$root/infra/proxy/compose.yml" -f "$work/free-ports.yml" "$@"
+}
 environment() {
   local name="$1"
   shift
@@ -40,7 +48,7 @@ take_down() {
     { environment stage logs --tail 30 api; environment prod logs --tail 30 api; } 2>&1 | without_passwords || true
   fi
   if $keep && ((status == 0)); then
-    echo "Still running: https://stage.localhost and https://app.localhost. Passwords and .env files: $work"
+    echo "Still running: https://stage.localhost:${https##*:} and https://app.localhost:${https##*:}. Passwords and .env files: $work"
     echo "Take it down: docker compose -p <project> down -v, for harvest-verify-stage, -prod and then -proxy"
     return
   fi
@@ -86,11 +94,13 @@ expect() { if [[ "$2" == "$3" ]]; then passed "$1"; else failed "$1: expected '$
 
 host() { if [[ "$1" == prod ]]; then echo app.localhost; else echo stage.localhost; fi; }
 
+# The addresses are the same as on the server, and only the connection goes to the proxy's free ports.
+request() { curl -sS --max-time 20 --connect-to ":80:$http" --connect-to ":443:$https" "$@"; }
 # get <url> [curl options]: headers in $work/headers, body in $work/body, prints the status.
 get() {
   local url="$1"
   shift
-  curl -sS --max-time 20 --cacert "$work/root.crt" -D "$work/headers" -o "$work/body" -w '%{http_code}' "$@" "$url"
+  request --cacert "$work/root.crt" -D "$work/headers" -o "$work/body" -w '%{http_code}' "$@" "$url"
 }
 header() { tr -d '\r' <"$work/headers" | awk -v name="$1" 'tolower($0) ~ "^" tolower(name) ":" { sub(/^[^:]*: */, ""); print }'; }
 
@@ -162,6 +172,8 @@ fetch() {
 }
 docker_step "The images of Caddy and PostgreSQL are fetched" fetch
 docker_step "The proxy starts" proxy up -d
+http="$(proxy port caddy 80)"
+https="$(proxy port caddy 443)"
 docker_step "stage starts and is healthy" environment stage up -d --wait & stage_up=$!
 docker_step "prod starts and is healthy" environment prod up -d --wait & prod_up=$!
 wait "$stage_up" || exit 1
@@ -177,7 +189,10 @@ done
 echo "--- Containers"
 # shellcheck disable=SC2046 # one argument per container
 docker inspect $(containers stage) $(containers prod) $(containers proxy) >"$work/containers.json"
-expect "Only the proxy publishes ports, 80 and 443" "caddy 443/tcp,80/tcp" "$(jq -r '
+expect "On the server the proxy opens 80 and 443" "80:80 443:443" "$(
+  DOMAIN=localhost docker compose -f "$root/infra/proxy/compose.yml" config --format json |
+    jq -r '[.services[].ports[]? | [.host_ip, .published, "\(.target)"] | map(select(.)) | join(":")] | join(" ")')"
+expect "Only the proxy publishes ports" "caddy 443/tcp,80/tcp" "$(jq -r '
   [.[] | {service: .Config.Labels["com.docker.compose.service"], ports: (.HostConfig.PortBindings // {} | keys | sort)}
    | select(.ports != [])] | map("\(.service) \(.ports | join(","))") | join("; ")' "$work/containers.json")"
 expect "The databases are only on their own data network" "harvest-verify-prod_data harvest-verify-stage_data" "$(jq -r '
@@ -198,7 +213,7 @@ passed "stage cannot reach prod"
 
 echo "--- The web app"
 expect "HTTP is redirected to HTTPS" "308 https://app.localhost/" \
-  "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://app.localhost/)"
+  "$(request -o /dev/null -w '%{http_code} %{redirect_url}' http://app.localhost/)"
 for path in / /index.html /sw.js /registerSW.js /manifest.webmanifest /a/page/in/the/app; do
   expect "$path is served and never used without asking" "200 no-cache" "$(get "https://app.localhost$path") $(header Cache-Control)"
 done

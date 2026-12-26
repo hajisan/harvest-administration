@@ -158,6 +158,8 @@ ufw="$(on_server ufw status verbose)"
 contains "ufw is on" "$ufw" "Status: active"
 contains "ufw refuses what is not allowed" "$ufw" "deny (incoming)"
 expect "ufw allows only 22, 80 and 443" "22/tcp 443/tcp 80/tcp" "$(awk '/ALLOW IN/ { print $1 }' <<<"$ufw" | sort -u | xargs)"
+expect "The proxy has opened 80 and 443" "443/tcp -> 0.0.0.0:443 80/tcp -> 0.0.0.0:80" \
+  "$(on_server docker port harvest-proxy-caddy-1 | grep -F 0.0.0.0 | sort | xargs)"
 updates="$(on_server apt-config dump)"
 contains "Security updates are installed automatically" "$updates" 'APT::Periodic::Unattended-Upgrade "1"'
 contains "The server restarts when an update needs it" "$updates" 'Automatic-Reboot "true"'
