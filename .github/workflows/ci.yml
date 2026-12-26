@@ -22,6 +22,7 @@ jobs:
     outputs:
       api: ${{ steps.filter.outputs.api }}
       web: ${{ steps.filter.outputs.web }}
+      images: ${{ steps.filter.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -34,6 +35,11 @@ jobs:
             web:
               - 'apps/web/**'
               - 'apps/api/openapi.json'
+              - '.github/workflows/ci.yml'
+            images:
+              - 'apps/api/**'
+              - 'apps/web/**'
+              - 'infra/**'
               - '.github/workflows/ci.yml'
 
   api:
@@ -98,11 +104,24 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Builds both production images without pushing them, and runs stage and prod with them behind the
+  # proxy. So an update of a base image, PostgreSQL or Caddy is tried before it is merged.
+  images:
+    name: Images (build and check)
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The passwords are random for the run and are never printed.
+      - run: infra/deploy/check.sh
+
   # Single required check for branch protection. Skipped jobs count as passed,
   # failed or cancelled ones do not.
   ci:
     name: CI result
-    needs: [api, web]
+    needs: [api, web, images]
     if: always()
     runs-on: ubuntu-latest
     steps:

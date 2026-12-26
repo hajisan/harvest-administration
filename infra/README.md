@@ -1,12 +1,110 @@
 # infra
 
-Docker Compose files for local development and browser checks. Deployment to `stage` and `prod` (ADR-0008) comes later, and its notes will be added here (#68).
+Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Creating the server, pushing the images, deploying and backups come later (#127).
 
 | File | What |
 | --- | --- |
 | `docker-compose.yml` | Local development stack. See "Run everything locally" in the root `README.md`. |
 | `docker-compose.verify.yml` | Verification stack for browser checks, with fictional data. See the root `README.md`. |
 | `.env.example` | The variables the development stack reads from `infra/.env`, without values. |
+| `deploy/compose.yml` | One environment on the server. `stage` and `prod` run the same file with each their own `.env`. |
+| `deploy/.env.example` | The variables of an environment, without values. |
+| `deploy/check.sh` | Runs `stage` and `prod` together on your own machine and checks them. Also runs in CI. |
+| `proxy/compose.yml`, `proxy/Caddyfile` | Caddy in front of both environments: HTTPS and the only open ports. |
+| `proxy/.env.example` | The proxy's variable, the domain. |
+
+## stage and prod
+
+```
+              ports 80 and 443
+                     |
+                   Caddy                    project harvest-proxy
+        stage.<domain>   app.<domain>
+           /     \          /     \
+         web     api      web     api       projects harvest-stage and harvest-prod
+                  |                |
+                  db               db       no way in or out except through the API
+```
+
+- Each environment is its own Compose project with its own database, volume, networks and passwords. They share nothing but the proxy, and cannot reach each other.
+- On each host the web app is served at `/` and the API at `/api`, so they share the session cookie. Nothing else of the API is public.
+- Every container has a memory limit, starts again by itself after a crash or a reboot, and keeps at most 3 log files of 10 MB.
+
+| Container | Memory limit |
+| --- | --- |
+| API (at most 384 MB of it for the Java heap) | 1 GB |
+| PostgreSQL | 384 MB |
+| Web app | 64 MB |
+| Caddy, shared | 128 MB |
+
+Both environments and the proxy can use about 3 GB together, of the server's 4 GB. The one-off commands below start a second API container, which can use up to 1 GB more while it runs, so run one at a time. The limits are based on a measurement on a developer's machine. Measure again with `docker stats` after the first deploy.
+
+### The API must never have an open port
+
+The API trusts the `X-Forwarded-*` headers, which say who called and whether it was over HTTPS. Anyone who could reach it directly could write anything in them, e.g. another address or host name. It is safe only because:
+
+- the API has no `ports` in `deploy/compose.yml`, so only the proxy can reach it. Never add one, not even for a moment to debug. Use `docker compose exec api curl http://localhost:8080/...` on the server instead.
+- the proxy replaces `X-Forwarded-For`, `-Proto` and `-Host`, and removes `X-Forwarded-Port` and `Forwarded`, before a request reaches the API.
+
+`deploy/check.sh` fails if anything but the proxy publishes a port.
+
+**After the first deploy, check on the server that the API sees the client's real IP address.** It could not be checked on a Mac, where Docker shows its own gateway's address instead. If the server does the same, every user looks like one address in the API. Login and the block after wrong passwords do not depend on it, because the block counts per e-mail.
+
+### Folders on the server
+
+```
+/opt/harvest/proxy/   compose.yml, Caddyfile and .env from infra/proxy
+/opt/harvest/stage/   compose.yml and .env from infra/deploy
+/opt/harvest/prod/    compose.yml and .env from infra/deploy
+```
+
+Copy each `.env.example` to `.env`, fill it in and make it readable only by the operator (`chmod 600 .env`). The files are never committed.
+
+| Variable | Value |
+| --- | --- |
+| `DOMAIN` (proxy) | The domain without `app.` or `stage.`. Both names must point to the server, or Caddy cannot get certificates. |
+| `ENVIRONMENT` | `stage` or `prod`. Names the project (`harvest-stage`), its network and its address in the proxy. |
+| `APP_VERSION` | The version of both images, e.g. the number of the release. |
+| `POSTGRES_DB`, `POSTGRES_USER` | Any name in lower case. |
+| `POSTGRES_PASSWORD` | `openssl rand -hex 32`, a new one per environment. PostgreSQL only reads it when the database is created. |
+| `BOOTSTRAP_*` | See "Create the first administrator". |
+
+Compose reads `$` in a value as the start of a variable. Put a value with `$` in single quotes. `SESSION_COOKIE_SECURE` is not set on purpose: the cookies are then only sent over HTTPS.
+
+### Start
+
+The proxy goes first, because it creates the networks the environments use:
+
+```sh
+cd /opt/harvest/proxy && docker compose up -d
+cd /opt/harvest/stage && docker compose up -d --wait
+cd /opt/harvest/prod && docker compose up -d --wait
+```
+
+After a change to the `Caddyfile`, run `docker compose up -d --force-recreate` in the proxy's folder. Never delete the proxy's volume `caddy-data`: it holds the certificates, and Let's Encrypt limits how often new ones are issued.
+
+### Create the first administrator
+
+Do this once per environment, while its database has no users.
+
+1. Fill in the four `BOOTSTRAP_*` variables in the environment's `.env`. Use the administrator's real e-mail in `prod`, and make the password with `openssl rand -hex 16`.
+2. Run `docker compose up -d --wait`. The API creates the organisation and the administrator, who gets the roles `GARDENER` and `ADMIN`.
+3. The administrator logs in and must choose their own password before they can do anything else. After that the bootstrap password no longer works. Do this right away: until then, anyone who has the bootstrap password can log in.
+4. Remove the password from the server. Empty `BOOTSTRAP_ADMIN_PASSWORD` in `.env`, and run `docker compose up -d --wait` again. The second step matters: the running container keeps the old value until it is created again. It logs everyone out, because the sessions are in the API's memory.
+5. Check that it is gone. This prints `BOOTSTRAP_ADMIN_PASSWORD=` with nothing after it:
+
+   ```sh
+   docker compose exec api env | grep BOOTSTRAP_ADMIN_PASSWORD
+   ```
+
+### Try it on your own machine
+
+```sh
+infra/deploy/check.sh          # build, start both environments, check, take everything down
+infra/deploy/check.sh --keep   # the same, but leave it running to look at it
+```
+
+It needs ports 80 and 443, and uses the projects `harvest-verify-stage`, `harvest-verify-prod` and `harvest-verify-proxy` with fictional data, so the development stack is not touched. With `DOMAIN=localhost` Caddy issues the certificates itself, so a browser warns about them. The addresses are https://stage.localhost and https://app.localhost.
 
 ## Recover the administrator's password
 
