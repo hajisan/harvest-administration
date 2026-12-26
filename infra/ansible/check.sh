@@ -102,6 +102,7 @@ docker run -d --name "$name" --network "$name" --hostname harvest --privileged -
 docker cp -q "$work/ops.pub" "$name:/root/.ssh/authorized_keys"
 on_server chown root:root /root/.ssh/authorized_keys
 ssh_port="$(docker port "$name" 22/tcp | head -1 | sed 's/.*://')"
+echo "Swap of the machine around the container: $(on_server tail -n +2 /proc/swaps | awk '{ print $1, $3 / 1024 " MB" }' | xargs)"
 echo "[127.0.0.1]:$ssh_port $(on_server cat /etc/ssh/ssh_host_ed25519_key.pub)" >"$work/known_hosts"
 
 ssh_options=(-F /dev/null -o "UserKnownHostsFile=$work/known_hosts" -o GlobalKnownHostsFile=/dev/null
@@ -115,6 +116,8 @@ harvest:
       ansible_ssh_private_key_file: $work/ops
       ansible_ssh_common_args: ${ssh_options[*]}
       domain: localhost
+      # The container sees the swap files of the machine around it, and GitHub's can have a /swapfile.
+      server_swap_file: /swapfile-harvest-check
       ops_public_key_file: $work/ops.pub
       deploy_public_key_files: { stage: $work/stage.pub, prod: $work/prod.pub }
 YAML

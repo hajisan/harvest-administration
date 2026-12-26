@@ -131,8 +131,9 @@ EOF
 }
 
 build() {
-  docker build -q -t "$registry-$1:$APP_VERSION" "$root/apps/$1" >"$work/build-$1.log" 2>&1 ||
-    { cat "$work/build-$1.log" >&2; failed "The $1 image builds"; }
+  # Not -q: it hides what the failing step said.
+  docker build --progress=plain -t "$registry-$1:$APP_VERSION" "$root/apps/$1" >"$work/build-$1.log" 2>&1 ||
+    { tail -n 60 "$work/build-$1.log" >&2; failed "The $1 image builds"; }
   passed "The $1 image builds"
 }
 

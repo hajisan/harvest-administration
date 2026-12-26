@@ -32,7 +32,7 @@ publish() {
   # is there, so it stops here instead of overwriting it.
   grep -qiE 'not found|manifest unknown|name unknown|denied|403 forbidden' <<<"$answer" ||
     stop "The registry could not say whether $app $version is there: $answer"
-  docker build -q -t "$image" \
+  docker build --progress=plain -t "$image" \
     --label org.opencontainers.image.source=https://github.com/hajisan/harvest-administration \
     --label "org.opencontainers.image.version=$version" "$(git rev-parse --show-toplevel)/apps/$app"
   docker push -q "$image"
