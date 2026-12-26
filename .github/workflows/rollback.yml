@@ -1,0 +1,70 @@
+name: Go back to a version
+
+# Started by hand, from the branch stage or prod. Deploys images that ran there before and builds
+# nothing. The database is not rolled back: see "Go back to an earlier version" in infra/README.md.
+run-name: Go back to ${{ inputs.version }} in ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: >-
+          Choose the branch stage or prod above. FIRST reject or cancel a "Deploy prod" that is running
+          or waits for approval, or this one waits behind it. The version to go back to, e.g.
+          0.5.0-0123456789ab, is in the summary of the last deploy.
+        required: true
+        type: string
+
+# Each job asks for what it needs.
+permissions: {}
+
+# The same group as the deploys to the environment.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Find the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Only from stage or prod
+        if: github.ref != 'refs/heads/stage' && github.ref != 'refs/heads/prod'
+        run: |
+          echo "::error::Choose the branch stage or prod under 'Use workflow from'."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to the registry
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+        env:
+          TOKEN: ${{ github.token }}
+      - run: .github/scripts/images.sh "$CHECK" "$VERSION"
+        env:
+          CHECK: ${{ github.ref_name == 'prod' && 'tried' || 'exists' }}
+          VERSION: ${{ inputs.version }}
+
+  # The only job that can read the environment's secrets. In prod only after the approval.
+  deploy:
+    name: Deploy
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref_name }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/deploy.sh "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}

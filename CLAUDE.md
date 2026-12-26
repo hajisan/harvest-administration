@@ -128,6 +128,10 @@ docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
 # Verification stack for browser checks (fictional data, runs next to the dev stack)
 docker compose -p harvest-verify -f infra/docker-compose.verify.yml up --build -d   # web :15173, API :18080, db :55432
 docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
+
+# Server and deploy (throwaway containers and fictional data, never the real server)
+infra/deploy/check.sh          # stage and prod behind the proxy with the real images. Needs ports 80 and 443
+infra/ansible/check.sh         # the playbook, the deploy user, and the deploy scripts from main to prod and back
 ```
 
 - Browser checks: always against the verification stack, never the dev stack (it holds my own data and runs on the fixed ports). Start it, wait until `curl http://localhost:18080/actuator/health` answers `UP`, log in as `verify-admin@example.com` / `verify-admin-password`, and take it down with `down -v` afterwards. The bootstrap password is temporary (US-AU-06): the first login after a start lands on `/skift-adgangskode`, where scripts choose `verify-admin-chosen-password` and use it for later logins. Always pass `-p harvest-verify`, so a `COMPOSE_PROJECT_NAME` in `infra/.env` cannot change the project. Never read `infra/.env`. The database is empty on every start (`tmpfs`).
@@ -188,14 +192,14 @@ feature/* ──PR──> main ──promote──> stage ──promote──> p
 ```
 
 - `main`: integration branch. All feature and fix branches start from `main` and are merged back via PR. CI (lint, build, test) must pass before merge.
-- `stage`: test environment. Updated from `main` when a set of changes should be tested together (and possibly shown to the garden).
-- `prod`: what runs in production. Updated only from `stage`.
+- `stage`: test environment. Updated from `main`, with a merge commit, when a set of changes should be tested together (and possibly shown to the garden).
+- `prod`: what runs in production. Updated only from `stage`, with a merge commit. It gets the images that were tried in `stage`, after my approval in GitHub.
 - Never commit directly to `main`, `stage` or `prod`.
-- Urgent production fixes: `hotfix/<issue>-...` from `prod`, merged to `prod` and then back to `main`.
+- Urgent production fixes: `hotfix/<issue>-...` from `prod`, merged to `stage`, then `stage` to `prod`, and then the fix to `main` in a PR of its own. `prod` only takes images that were tried in `stage`.
 - Branch names: `feature/<issue>-short-description`, `fix/<issue>-short-description`.
 - All changes go through pull requests that reference an issue (`Closes #12`).
 - Commit messages follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `feat!:` / `BREAKING CHANGE:`).
-- Automatic semantic versioning (`MAJOR.MINOR.PATCH`) from commit types with release-please: `fix` gives patch, `feat` gives minor, breaking change gives major. release-please keeps a release PR open on `main`. A release marks a version that is shown or evaluated (e.g. at a meeting with the garden). The release PR stays open and collects changes until then. Once stage exists (#127), the flow is: merge the release PR, tag, PR `main` to `stage`, deploy (ADR-0008) (see "Versions and releases" in `README.md`).
+- Automatic semantic versioning (`MAJOR.MINOR.PATCH`) from commit types with release-please: `fix` gives patch, `feat` gives minor, breaking change gives major. release-please keeps a release PR open on `main`. A release marks a version that is shown or evaluated (e.g. at a meeting with the garden). The release PR stays open and collects changes until then. The flow is: merge the release PR, tag, PR `main` to `stage`, deploy, PR `stage` to `prod`, approve (ADR-0008) (see "Versions and releases" in `README.md` and "Deploy from GitHub" in `infra/README.md`).
 
 ## Project management
 

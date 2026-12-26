@@ -4,12 +4,20 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Called by the deploys to stage and prod, which run every job whatever has changed.
+  workflow_call:
+    inputs:
+      everything:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# A new push to a pull request or main stops the run before it. A deploy's run is a group of its own,
+# so nothing stops it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.everything && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        if: ${{ !inputs.everything }}
         with:
           filters: |
             api:
@@ -46,6 +55,7 @@ jobs:
               - '.github/workflows/ci.yml'
             server:
               - 'infra/**'
+              - '.github/scripts/**'
               - '.github/workflows/ci.yml'
             workflows:
               - '.github/workflows/**'
@@ -53,7 +63,7 @@ jobs:
   api:
     name: API (mvn verify)
     needs: changes
-    if: needs.changes.outputs.api == 'true'
+    if: inputs.everything || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -86,7 +96,7 @@ jobs:
   web:
     name: Web (lint, test, build)
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: inputs.everything || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -117,7 +127,7 @@ jobs:
   images:
     name: Images (build and check)
     needs: changes
-    if: needs.changes.outputs.images == 'true'
+    if: inputs.everything || needs.changes.outputs.images == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -129,7 +139,7 @@ jobs:
   server-lint:
     name: Server (Terraform and lint)
     needs: changes
-    if: needs.changes.outputs.server == 'true'
+    if: inputs.everything || needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -148,13 +158,13 @@ jobs:
         working-directory: infra/ansible
       - run: uv run --locked ansible-lint
         working-directory: infra/ansible
-      - run: shellcheck infra/deploy/check.sh infra/ansible/check.sh infra/ansible/roles/*/files/harvest-deploy infra/ansible/roles/*/files/*.sh
+      - run: shellcheck .github/scripts/*.sh infra/deploy/check.sh infra/ansible/check.sh infra/ansible/roles/*/files/harvest-deploy infra/ansible/roles/*/files/*.sh
 
   # Runs the playbook twice against a throwaway container and tries what the deploy keys can do.
   server-check:
     name: Server (Ansible check)
     needs: changes
-    if: needs.changes.outputs.server == 'true'
+    if: inputs.everything || needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -168,7 +178,7 @@ jobs:
   workflows:
     name: Workflows (actionlint)
     needs: changes
-    if: needs.changes.outputs.workflows == 'true'
+    if: inputs.everything || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
