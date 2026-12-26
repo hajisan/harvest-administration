@@ -130,7 +130,7 @@ docker compose -p harvest-verify -f infra/docker-compose.verify.yml up --build -
 docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
 
 # Server and deploy (throwaway containers and fictional data, never the real server)
-infra/deploy/check.sh          # stage and prod behind the proxy with the real images. Needs ports 80 and 443
+infra/deploy/check.sh          # stage and prod behind the proxy with the real images, on free ports
 infra/ansible/check.sh         # the playbook, the deploy user, and the deploy scripts from main to prod and back
 ```
 
