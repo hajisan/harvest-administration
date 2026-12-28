@@ -8,6 +8,7 @@
 #
 # A version is never overwritten: running a deploy again uses the images from the first time. The mark
 # is an extra name for the same image, so `tried` also fails if the version was replaced afterwards.
+# MAVEN_DOWNLOADS=<folder> gives the build Maven and the libraries (infra/README.md). It is not needed.
 # Needs Docker with buildx, logged in to the registry. IMAGE_BASE is only set by infra/ansible/check.sh.
 set -euo pipefail
 
@@ -33,6 +34,7 @@ publish() {
   grep -qiE 'not found|manifest unknown|name unknown|denied|403 forbidden' <<<"$answer" ||
     stop "The registry could not say whether $app $version is there: $answer"
   docker build --progress=plain -t "$image" \
+    ${MAVEN_DOWNLOADS:+--build-context "downloads=$MAVEN_DOWNLOADS"} \
     --label org.opencontainers.image.source=https://github.com/hajisan/harvest-administration \
     --label "org.opencontainers.image.version=$version" "$(git rev-parse --show-toplevel)/apps/$app"
   docker push -q "$image"
