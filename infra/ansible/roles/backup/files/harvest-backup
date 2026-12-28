@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Makes one encrypted backup of stage or prod. Started by a timer every night, and by harvest-deploy
+# before each deploy to prod.
+#
+#   harvest-backup stage|prod nightly|deploy
+#
+# The dump goes from PostgreSQL through the check to age without touching the disk, so nothing
+# unencrypted is left behind, whatever goes wrong. The server only has the public key and cannot open
+# a backup again.
+#
+# Ends with 0 when there is a new backup, 3 when the environment is not deployed yet, and otherwise 1.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+environment="${1:-}" kind="${2:-}"
+[[ "$environment" =~ ^(stage|prod)$ && "$kind" =~ ^(nightly|deploy)$ && $# == 2 ]] ||
+  { echo "Usage: harvest-backup stage|prod nightly|deploy" >&2; exit 2; }
+
+keep_days=14
+key=/etc/harvest/backup-public-key
+folder="/var/backups/harvest/$environment"
+log="/var/log/harvest/backup-$environment.log"
+project="${COMPOSE_PROJECT_NAME:-harvest-$environment}"
+time_format=%Y%m%dT%H%M%SZ
+# The names sort by time. infra/backup/fetch-backups.sh only fetches names like this.
+name_pattern="^$environment-([0-9]{8}T[0-9]{6}Z)-([0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{12}|unknown)-(nightly|deploy)\.dump\.age$"
+
+result=failed partial='' work=''
+
+note() { echo "$(date '+%F %T') $*" >>"$log"; }
+say() { note "$*"; echo "$*" 2>/dev/null || true; }
+stop() { say "FAILED: $*"; exit 1; }
+
+# Tells the operator's Mac how it went. It has no data in it. The line always has the same length and is
+# written over the old one, so it can also be written when the disk is full.
+write_status() {
+  printf '%-32s\n' "$(date -u "+$time_format") $result" 1<>"$folder/status" &&
+    chgrp harvest-backup "$folder/status" && chmod 640 "$folder/status"
+}
+finish() {
+  [[ -z "$partial" ]] || rm -f "${partial:?}"
+  [[ -z "$work" ]] || rm -rf "${work:?}"
+  write_status || note "The status could not be written."
+}
+trap finish EXIT
+
+cd "/opt/harvest/$environment"
+# Held by a deploy from its own backup until the new version runs, so no backup is made halfway through
+# the migrations. harvest-deploy hands its lock over as file 7. Otherwise it is taken here.
+{ : >&7; } 2>/dev/null || exec 7>.backup.lock
+flock -w 600 7 || stop "A deploy or another backup of $environment did not finish in 10 minutes."
+# What a run that was killed left behind. It is encrypted, but not whole.
+rm -f "${folder:?}"/*.partial
+
+database_container() {
+  docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=db --filter health=healthy
+}
+
+volumes="$(docker volume ls -q 2>>"$log")" || stop "Docker does not answer."
+if ! grep -qx "${project}_db-data" <<<"$volumes"; then
+  # A database that was there and is gone is an error, and not an environment that is new.
+  [[ -z "$(find "$folder" -name '*.dump.age' -print -quit)" ]] || stop "$environment has backups, but its database is gone."
+  result=not-deployed
+  say "$environment is not deployed yet, so there is nothing to back up."
+  exit 3
+fi
+[[ -s "$key" ]] || stop "The public key is not in $key. Run Ansible with --tags backup."
+
+# After a restart of the server the database needs a moment.
+for _ in $(seq 30); do
+  database="$(database_container 2>>"$log")" || stop "Docker does not answer."
+  [[ -z "$database" ]] || break
+  sleep 2
+done
+[[ -n "$database" ]] || stop "The database of $environment is not running."
+
+version="$(sed -n 's/^APP_VERSION=//p' .env)"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{12}$ ]] || version=unknown
+new_name() { name="$environment-$(date -u "+$time_format")-$version-$kind.dump.age"; }
+new_name
+# Two in the same second.
+[[ ! -e "$folder/$name" ]] || { sleep 1; new_name; }
+[[ "$name" =~ $name_pattern && ! -e "$folder/$name" ]] || stop "The backup cannot be named $name."
+partial="$folder/$name.partial"
+
+# pg_dump and the check run inside the database's container, so their version is the server's.
+# `pg_restore --list` only reads the start of a dump and accepts one that is cut in half. This reads all.
+work="$(mktemp -d /run/harvest-backup.XXXXXX)"
+mkfifo "$work/check"
+# shellcheck disable=SC2016 # expanded in the container
+timeout 900 docker exec -i "$database" sh -c 'pg_restore -f /dev/null; status=$?; cat >/dev/null; exit $status' \
+  <"$work/check" >/dev/null 2>>"$log" & check=$!
+set +e
+# shellcheck disable=SC2016
+timeout 900 docker exec "$database" sh -c 'exec pg_dump -Fc --lock-wait-timeout=60s -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>>"$log" |
+  tee --output-error=exit "$work/check" 2>>"$log" |
+  age -R "$key" -o "$partial" 2>>"$log"
+steps=("${PIPESTATUS[@]}")
+# Without tee nobody closes the pipe, and the check would wait for the end of it.
+((steps[1] == 0)) || kill "$check" 2>/dev/null
+wait "$check"
+steps+=("$?")
+set -e
+# All four have ended here. Only then can the file get its name.
+[[ "${steps[*]}" == "0 0 0 0" ]] ||
+  stop "The backup of $environment was not made. pg_dump, copy, age and check ended with: ${steps[*]}."
+
+if ! { chgrp harvest-backup "$partial" && chmod 640 "$partial" && sync "$partial"; }; then
+  stop "The backup could not be written to the disk."
+fi
+mv "$partial" "$folder/$name"
+partial=''
+sync "$folder"
+say "Backup of $environment: $name"
+
+# Only after a new backup, so when backups fail nothing is removed. The newest is never removed.
+if [[ "$kind" == nightly ]]; then
+  oldest="$(date -u -d "$keep_days days ago" "+$time_format")"
+  for file in "$folder"/*.dump.age; do
+    [[ "${file##*/}" != "$name" && "${file##*/}" =~ $name_pattern && "${BASH_REMATCH[1]}" < "$oldest" ]] || continue
+    rm "${file:?}" 2>>"$log" || stop "The new backup is fine, but $file is more than $keep_days days old and could not be removed."
+    note "Removed ${file##*/}"
+  done
+fi
+result=ok

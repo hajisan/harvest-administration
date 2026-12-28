@@ -51,6 +51,8 @@ jobs:
               - 'apps/api/**'
               - 'apps/web/**'
               - 'infra/deploy/**'
+              - 'infra/backup/**'
+              - 'infra/ansible/roles/backup/**'
               - 'infra/proxy/**'
               - '.github/workflows/ci.yml'
             server:
@@ -158,9 +160,10 @@ jobs:
         working-directory: infra/ansible
       - run: uv run --locked ansible-lint
         working-directory: infra/ansible
-      - run: shellcheck .github/scripts/*.sh infra/deploy/check.sh infra/ansible/check.sh infra/ansible/roles/*/files/harvest-deploy infra/ansible/roles/*/files/*.sh
+      - run: shellcheck .github/scripts/*.sh infra/deploy/check.sh infra/ansible/check.sh infra/backup/*.sh infra/ansible/roles/deploy/files/harvest-deploy infra/ansible/roles/backup/files/harvest-backup infra/ansible/roles/backup/files/harvest-restore infra/ansible/roles/*/files/*.sh
 
-  # Runs the playbook twice against a throwaway container and tries what the deploy keys can do.
+  # Runs the playbook twice against a throwaway container, tries what the keys can do, and makes, breaks
+  # and restores backups.
   server-check:
     name: Server (Ansible check)
     needs: changes

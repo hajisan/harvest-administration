@@ -50,6 +50,21 @@ flock -s 8
 APP_VERSION="$version" docker compose pull --quiet >>"$log" 2>&1 ||
   stop "The images could not be fetched. Nothing was changed, and what ran before still runs."
 
+# The nightly backup waits from here until the new version runs, and this waits for one that has begun.
+exec 7>.backup.lock
+flock -w 120 7 || stop "A backup of $environment is running. Nothing was changed, and what ran before still runs."
+# The database is never rolled back, so this is the way back if a migration goes wrong. What it says
+# stays in its own log on the server.
+if [[ "$environment" == prod ]]; then
+  backup=0
+  /usr/local/sbin/harvest-backup prod deploy >/dev/null 2>&1 || backup=$?
+  case "$backup" in
+    0) say "Backup of prod: done." ;;
+    3) say "Backup of prod: not needed, there is no database yet." ;;
+    *) stop "The backup of prod failed. Nothing was changed, and what ran before still runs. On the server, see /var/log/harvest/backup-prod.log." ;;
+  esac
+fi
+
 # Written to a new file that replaces the old one in one step, so neither is ever half written.
 new_file="$(mktemp .new.XXXXXX)"
 trap 'rm -f "$new_file"' EXIT

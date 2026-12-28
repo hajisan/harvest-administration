@@ -1,0 +1,11 @@
+# Managed by Ansible (infra/ansible). One per environment, so an error in one does not stop the other.
+[Unit]
+Description=Encrypted backup of %i
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/harvest-backup %i nightly
+# 3: not deployed yet.
+SuccessExitStatus=3
+TimeoutStartSec=45min

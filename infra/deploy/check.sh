@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs stage and prod together behind the proxy on this machine, as on the server, and checks what
-# they promise: HTTPS, login, separation, no open ports, caching, limits and the first administrator.
+# they promise: HTTPS, login, separation, no open ports, caching, limits, the first administrator, and that
+# a backup can be restored in an empty database with another password.
 #
 #   infra/deploy/check.sh          build the images, check, and take everything down again
 #   infra/deploy/check.sh --keep   leave it running afterwards, e.g. to look at it in a browser
@@ -17,6 +18,7 @@ keep=false
 
 export APP_VERSION=check
 registry=ghcr.io/hajisan/harvest-administration
+tools=harvest-verify-tools
 
 # The networks have the same names as on the server. Never run into a real installation.
 if [[ -n "$(docker network ls -q --filter 'name=^harvest-(stage|prod)-edge$')" ]]; then
@@ -47,6 +49,8 @@ take_down() {
     echo "--- Last log lines of the APIs"
     { environment stage logs --tail 30 api; environment prod logs --tail 30 api; } 2>&1 | without_passwords || true
   fi
+  docker rm -fv "$tools" >/dev/null 2>&1 || true
+  docker image rm "$tools" >/dev/null 2>&1 || true
   if $keep && ((status == 0)); then
     echo "Still running: https://stage.localhost:${https##*:} and https://app.localhost:${https##*:}. Passwords and .env files: $work"
     echo "Take it down: docker compose -p <project> down -v, for harvest-verify-stage, -prod and then -proxy"
@@ -319,5 +323,74 @@ for _ in $(seq 60); do
   sleep 1
 done
 expect "It does not start when a column it uses is gone" "missing column [delivery_fee_applies]" "$refused"
+
+echo "--- A backup of prod, restored on a new server"
+# The server's own scripts, in a container with the tools they use. How they fail, and what the users on
+# the server can do, is checked by infra/ansible/check.sh.
+build_tools() {
+  docker build -t "$tools" - <<'DOCKERFILE'
+FROM docker:29-cli
+RUN apk add --no-cache age bash coreutils findutils util-linux \
+    && addgroup -g 2002 harvest-backup && ln -s /usr/local/bin/docker /usr/bin/docker \
+    && mkdir -p /usr/local/sbin /opt/harvest/prod /var/backups/harvest/prod /var/log/harvest /etc/harvest
+DOCKERFILE
+}
+docker_step "The container with the server's tools builds" build_tools
+docker run -d --name "$tools" -v /var/run/docker.sock:/var/run/docker.sock \
+  -e COMPOSE_PROJECT_NAME=harvest-verify-prod --entrypoint sleep "$tools" infinity >/dev/null
+docker cp -q "$root/infra/ansible/roles/backup/files/harvest-backup" "$tools:/usr/local/sbin/"
+docker cp -q "$root/infra/ansible/roles/backup/files/harvest-restore" "$tools:/usr/local/sbin/"
+docker cp -q "$here/compose.yml" "$tools:/opt/harvest/prod/"
+docker cp -q "$work/prod.env" "$tools:/opt/harvest/prod/.env"
+# The private key stays on this side, as on the operator's Mac.
+docker run --rm --entrypoint age-keygen "$tools" -pq=false >"$work/age.key" 2>/dev/null
+sed -n 's/^# public key: //p' "$work/age.key" | docker exec -i "$tools" sh -c 'cat >/etc/harvest/backup-public-key'
+mkdir "$work/bin"
+cat >"$work/bin/age" <<EOF
+#!/bin/sh
+exec docker run --rm -i --network none -v "$work:$work:ro" --entrypoint age "$tools" "\$@"
+EOF
+chmod +x "$work/bin/age"
+
+docker_step "prod is backed up" docker exec "$tools" harvest-backup prod nightly
+backup="$(docker exec "$tools" find /var/backups/harvest/prod -name '*.dump.age')"
+docker cp -q "$tools:$backup" "$work/backup.dump.age"
+expect "It is encrypted" age-encryption.org/v1 "$(head -n 1 "$work/backup.dump.age" | LC_ALL=C tr -d '\000')"
+trial="$(sed -n '/^AGE-SECRET-KEY-/p' "$work/age.key" | PATH="$work/bin:$PATH" "$root/infra/backup/try-backup.sh" "$work/backup.dump.age" 2>&1)" ||
+  failed "The backup can be tried without touching anything: $trial"
+newest_migration="$(find "$root/apps/api/src/main/resources/db/migration" -name 'V*.sql' | sed 's/.*\/V\([0-9]*\)__.*/\1/' | sort -n | tail -1)"
+expect "The backup can be tried without touching anything" "Newest migration: $newest_migration app_user 1 rows" \
+  "$(grep -E '^(Newest|app_user)' <<<"$trial" | xargs)"
+expect "and its container is gone" "" "$(docker ps -aq --filter name=harvest-try-backup)"
+
+# A new server: nothing of the old one but the backup.
+environment prod down -v >/dev/null 2>&1
+rm "$work/prod-admin.jar"
+cat >"$work/prod.env" <<EOF
+ENVIRONMENT=prod
+APP_VERSION=
+POSTGRES_DB=harvest_new
+POSTGRES_USER=harvest_new
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+BOOTSTRAP_ORGANISATION_NAME=
+BOOTSTRAP_ADMIN_NAME=
+BOOTSTRAP_ADMIN_EMAIL=
+BOOTSTRAP_ADMIN_PASSWORD=
+EOF
+docker cp -q "$work/prod.env" "$tools:/opt/harvest/prod/.env"
+open_backup() { "$work/bin/age" -d -i - "$work/backup.dump.age" <"$work/age.key"; }
+restore() { open_backup | docker exec -i "$tools" harvest-restore prod; }
+docker_step "It is restored in an empty database with another name, user and password" restore
+passed "It is restored in an empty database with another name, user and password"
+expect "Only the database runs until the version is deployed" db \
+  "$(environment prod ps --format '{{.Service}}' 2>/dev/null | xargs)"
+docker_step "The API starts on it" environment prod up -d --wait
+expect "The administrator logs in with the password from before" 200 "$(login prod admin prod-admin@example.com "$work/prod.chosen")"
+expect "and is still logged in" 200 "$(get https://app.localhost/api/v1/auth/me -b "$work/prod-admin.jar")"
+docker_step "It is restored again while the API runs" restore
+expect "Then everyone has to log in again" 401 "$(get https://app.localhost/api/v1/auth/me -b "$work/prod-admin.jar")"
+expect "and can" 200 "$(login prod admin prod-admin@example.com "$work/prod.chosen")"
+docker_step "The database from before is deleted" docker exec "$tools" harvest-restore prod delete-old
+expect "The app is not disturbed by it" 200 "$(get https://app.localhost/api/v1/auth/me -b "$work/prod-admin.jar")"
 
 echo "All checks passed."

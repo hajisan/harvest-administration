@@ -17,6 +17,8 @@
         owner: root
         group: root
         mode: "0644"
+        # A file with an error never gets there, so it cannot stop SSH at the next restart either.
+        validate: /usr/sbin/sshd -t -f %s
       register: server_sshd
 
     - name: Check the whole SSH configuration before it is used

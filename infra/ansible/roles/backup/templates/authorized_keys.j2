@@ -1,0 +1,2 @@
+# Managed by Ansible (infra/ansible). What the key can do is in /etc/ssh/sshd_config.d/10-harvest.conf.
+restrict {{ lookup('ansible.builtin.file', backup_ssh_public_key_file | expanduser) }}
