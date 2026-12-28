@@ -15,12 +15,14 @@ import { Stalks } from '../ui/Stalks'
 const failureText: Record<LoginFailure, string> = {
   'wrong-credentials': 'Forkert e-mail eller adgangskode.',
   blocked: 'For mange forsøg. Vent et par minutter, og prøv igen.',
+  refused: 'Du blev ikke logget ind. Det skyldes ikke din adgangskode. Prøv igen.',
   unavailable: 'Der er ingen forbindelse til serveren. Prøv igen.',
 }
 
 const failureIcon: Record<LoginFailure, Glyph> = {
   'wrong-credentials': CircleX,
   blocked: CircleX,
+  refused: CircleX,
   unavailable: WifiOff,
 }
 

@@ -151,6 +151,23 @@ describe('login (US-AU-01)', () => {
       'Der er ingen forbindelse til serveren.',
     )
   })
+
+  it('#183 AC3: a login refused twice says that the password is not the reason', async () => {
+    renderAt(
+      '/login',
+      fakeAuthApi({
+        logIn: vi.fn(async () => ({ ok: false as const, reason: 'refused' as const })),
+      }),
+    )
+
+    await logInWith('test@example.com', 'secret')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'Du blev ikke logget ind. Det skyldes ikke din adgangskode. Prøv igen.',
+    )
+    expect(alert).not.toHaveTextContent('forbindelse')
+  })
 })
 
 describe('pressing Enter submits the login form (#83)', () => {

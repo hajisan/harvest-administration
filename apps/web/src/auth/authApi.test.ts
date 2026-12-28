@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '../api/client'
 import type { paths } from '../api/schema'
 import { createAuthApi } from './authApi'
@@ -114,9 +114,98 @@ describe('authApi', () => {
     expect(await api.currentUser()).toBe('unreachable')
   })
 
+  it('#183 AC1: asks who is logged in past the browser cache, so it never waits for an earlier one', async () => {
+    const { api, fetch } = authApiAnswering(new Response(null, { status: 401 }))
+
+    await api.currentUser()
+
+    expect(fetch.mock.calls[0][0].cache).toBe('no-store')
+  })
+
   it('rejects when the server does not confirm the logout', async () => {
     const { api } = authApiAnswering(new Response(null, { status: 403 }))
 
     await expect(api.logOut()).rejects.toThrow()
+  })
+})
+
+/** Answers one request after the other and notes what was asked and with which CSRF token. */
+function authApiAnsweringInTurn(...answers: (() => Response)[]) {
+  const asked: string[] = []
+  const fetch = async (request: Request) => {
+    const { pathname } = new URL(request.url)
+    const token = request.headers.get('X-XSRF-TOKEN')
+    asked.push(`${request.method} ${pathname}${token ? ` ${token}` : ''}`)
+    const answer = answers[asked.length - 1]
+    if (!answer) throw new Error(`Unexpected request: ${asked.at(-1)}`)
+    return answer()
+  }
+  return { api: createAuthApi(createApiClient<paths>({ fetch })), asked }
+}
+
+const refused = () => new Response(null, { status: 403 })
+const loggedIn = () => Response.json(user)
+const noConnection = () => {
+  throw new TypeError('Failed to fetch')
+}
+const nobodyWithToken = (token: string) => () => {
+  document.cookie = `XSRF-TOKEN=${token}`
+  return new Response(null, { status: 401 })
+}
+
+const LOGIN = 'POST /api/v1/auth/login'
+const ME = 'GET /api/v1/auth/me'
+
+describe('a login that is answered 403 (#183)', () => {
+  afterEach(() => {
+    document.cookie = 'XSRF-TOKEN=; max-age=0'
+  })
+
+  it('AC1, AC2: gets a new CSRF token and logs in with it', async () => {
+    const { api, asked } = authApiAnsweringInTurn(refused, nobodyWithToken('new-token'), loggedIn)
+
+    expect(await api.logIn('test@example.com', 'secret')).toEqual({ ok: true, user })
+    expect(asked).toEqual([LOGIN, ME, `${LOGIN} new-token`])
+  })
+
+  it('AC2, AC3: stops after exactly one more attempt and does not call it no connection', async () => {
+    const { api, asked } = authApiAnsweringInTurn(refused, nobodyWithToken('new-token'), refused)
+
+    expect(await api.logIn('test@example.com', 'secret')).toEqual({ ok: false, reason: 'refused' })
+    expect(asked).toEqual([LOGIN, ME, `${LOGIN} new-token`])
+  })
+
+  it.each([
+    [401, 'wrong-credentials'],
+    [429, 'blocked'],
+    [500, 'unavailable'],
+  ])('AC2: reads %i on the second attempt as on the first: %s', async (status, reason) => {
+    const { api } = authApiAnsweringInTurn(
+      refused,
+      nobodyWithToken('new-token'),
+      () => new Response(null, { status }),
+    )
+
+    expect(await api.logIn('test@example.com', 'secret')).toEqual({ ok: false, reason })
+  })
+
+  it.each([
+    ['before the new token', [refused, noConnection]],
+    ['before the second attempt', [refused, nobodyWithToken('new-token'), noConnection]],
+  ])('AC4: a connection lost %s is no connection, as today', async (_, answers) => {
+    const { api, asked } = authApiAnsweringInTurn(...answers)
+
+    expect(await api.logIn('test@example.com', 'secret')).toEqual({
+      ok: false,
+      reason: 'unavailable',
+    })
+    expect(asked).toHaveLength(answers.length)
+  })
+
+  it.each([401, 429, 500])('AC2: only a 403 is tried again, not %i', async (status) => {
+    const { api, asked } = authApiAnsweringInTurn(() => new Response(null, { status }))
+
+    await api.logIn('test@example.com', 'wrong')
+    expect(asked).toEqual([LOGIN])
   })
 })
