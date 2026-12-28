@@ -46,6 +46,18 @@ jobs:
         run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
         env:
           TOKEN: ${{ github.token }}
+      # Only read here. CI on main saves it (ci.yml).
+      - name: Choose the folder for Maven and the libraries
+        run: |
+          mkdir "$RUNNER_TEMP/maven-downloads"
+          echo "MAVEN_DOWNLOADS=$RUNNER_TEMP/maven-downloads" >>"$GITHUB_ENV"
+      # An older one is used when pom.xml has changed, so only what is new is fetched.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: maven
+        with:
+          path: ${{ env.MAVEN_DOWNLOADS }}
+          key: maven-downloads-${{ hashFiles('apps/api/pom.xml', 'apps/api/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-downloads-
       - run: .github/scripts/images.sh publish "$VERSION"
         env:
           VERSION: ${{ steps.version.outputs.version }}

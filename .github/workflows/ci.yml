@@ -58,6 +58,7 @@ jobs:
             server:
               - 'infra/**'
               - '.github/scripts/**'
+              - 'apps/api/image/**'
               - '.github/workflows/ci.yml'
             workflows:
               - '.github/workflows/**'
@@ -134,8 +135,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Maven Central sometimes refuses a runner, so the images are built from what was fetched before.
+      - name: Choose the folder for Maven and the libraries
+        run: |
+          mkdir "$RUNNER_TEMP/maven-downloads"
+          echo "MAVEN_DOWNLOADS=$RUNNER_TEMP/maven-downloads" >>"$GITHUB_ENV"
+      # An older one is used when pom.xml has changed, so only what is new is fetched.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: maven
+        with:
+          path: ${{ env.MAVEN_DOWNLOADS }}
+          key: maven-downloads-${{ hashFiles('apps/api/pom.xml', 'apps/api/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-downloads-
       # The passwords are random for the run and are never printed.
       - run: infra/deploy/check.sh
+      # Only main saves. Stage and pull requests read it, and what a pull request could save itself is
+      # not visible from main or stage. The build above is reused, so nothing is fetched again.
+      - name: Take Maven and the libraries out of the build
+        if: github.ref == 'refs/heads/main' && steps.maven.outputs.cache-hit != 'true'
+        run: |
+          docker build --target maven-downloads --output "$MAVEN_DOWNLOADS" \
+            --build-context "downloads=$MAVEN_DOWNLOADS" apps/api
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.maven.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.MAVEN_DOWNLOADS }}
+          key: maven-downloads-${{ hashFiles('apps/api/pom.xml', 'apps/api/.mvn/wrapper/maven-wrapper.properties') }}
 
   # Terraform and Ansible, checked without any access to the real server. No job here has a secret.
   server-lint:
@@ -160,7 +185,7 @@ jobs:
         working-directory: infra/ansible
       - run: uv run --locked ansible-lint
         working-directory: infra/ansible
-      - run: shellcheck .github/scripts/*.sh infra/deploy/check.sh infra/ansible/check.sh infra/backup/*.sh infra/ansible/roles/deploy/files/harvest-deploy infra/ansible/roles/backup/files/harvest-backup infra/ansible/roles/backup/files/harvest-restore infra/ansible/roles/*/files/*.sh
+      - run: shellcheck .github/scripts/*.sh apps/api/image/*.sh infra/deploy/check.sh infra/ansible/check.sh infra/backup/*.sh infra/ansible/roles/deploy/files/harvest-deploy infra/ansible/roles/backup/files/harvest-backup infra/ansible/roles/backup/files/harvest-restore infra/ansible/roles/*/files/*.sh
 
   # Runs the playbook twice against a throwaway container, tries what the keys can do, and makes, breaks
   # and restores backups.

@@ -280,6 +280,31 @@ Never merge `stage` or `prod` back into `main`.
 
 **An urgent fix** also goes through `stage`, because `prod` only takes images that were tried there: make `hotfix/<issue>-...` from `prod`, open a pull request to `stage`, try it, and open one from `stage` to `prod`. Then bring the fix to `main` with a pull request of its own. If `stage` has something that is not ready for `prod`, it comes along, so look at the pull request to `prod` before you merge it.
 
+### Maven and the libraries in the build
+
+The API's image needs Maven and its libraries from Maven Central, which sometimes refuses GitHub's machines. So CI keeps what was fetched in GitHub's cache, and the build only asks for what is missing. The checksum of Maven is checked every time, and the image is built offline afterwards, so a missing download stops the build.
+
+- **What is in it:** `maven.zip` and the folder `repository/`, and nothing else. The build stops if the folder has anything else, e.g. a `settings.xml` with passwords.
+- **Who saves it:** only CI on `main`. `Deploy stage` and pull requests only read it. GitHub keeps what a pull request saves apart, so it cannot reach an image for `stage` or `prod`, also if the pull request changes the workflow.
+- **When it is renewed:** when `pom.xml` or `maven-wrapper.properties` changes, which each release does. The one before is the starting point, so only what is new is fetched.
+- **How much it takes:** about 300 MB each, of the 10 GB the repository has. GitHub deletes one that has not been used for 7 days, and the oldest when there is no more room. Then everything is fetched from Maven Central again, as without a cache.
+
+See them, and delete them all, e.g. if something in them is broken. The next change of the API or the images on `main` makes a new one:
+
+```sh
+gh cache list --key maven-downloads-
+gh cache list --key maven-downloads- --json id --jq '.[].id' | xargs -n 1 gh cache delete
+```
+
+**If the build stops with "could not be fetched"**, the status code is right above it. `429` and `403` mean that Maven Central refuses the machine: choose "Re-run failed jobs", which usually gives another one. `000` means that there was no answer at all.
+
+On your own machine nothing is needed. To build without Maven Central there too, fill a folder once and point at it:
+
+```sh
+docker build --target maven-downloads --output ~/.cache/harvest-maven apps/api
+MAVEN_DOWNLOADS=~/.cache/harvest-maven infra/deploy/check.sh
+```
+
 ### Go back to an earlier version
 
 > **First stop what is in the way.** If a `Deploy prod` is running or waits for approval, going back waits behind it. Open it under Actions and choose Review deployments → **Reject**, or Cancel workflow if it has not come that far. Do not cancel it while the job `Deploy` runs: that takes at most a few minutes.

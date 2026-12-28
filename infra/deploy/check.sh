@@ -8,6 +8,7 @@
 #
 # Needs Docker, curl, jq and openssl. The proxy gets free ports here, so it does not matter what else
 # uses 80 and 443. All data is fictional. Passwords are random for each run and are never printed.
+# MAVEN_DOWNLOADS=<folder> gives the build Maven and the libraries (infra/README.md). It is not needed.
 set -euo pipefail
 umask 077
 
@@ -146,9 +147,12 @@ EOF
 
 build() {
   # Not -q: it hides what the failing step said.
-  docker build --progress=plain -t "$registry-$1:$APP_VERSION" "$root/apps/$1" >"$work/build-$1.log" 2>&1 ||
+  docker build --progress=plain -t "$registry-$1:$APP_VERSION" \
+    ${MAVEN_DOWNLOADS:+--build-context "downloads=$MAVEN_DOWNLOADS"} "$root/apps/$1" >"$work/build-$1.log" 2>&1 ||
     { tail -n 60 "$work/build-$1.log" >&2; failed "The $1 image builds"; }
   passed "The $1 image builds"
+  # Where Maven and the libraries came from. BuildKit writes each line as "#<step> <seconds> <text>".
+  sed -nE 's/^#[0-9]+ [0-9.]+ ((Maven|Libraries)[:,] .*)/      \1/p' "$work/build-$1.log"
 }
 
 echo "--- Build and start"
