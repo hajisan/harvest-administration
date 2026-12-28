@@ -1,0 +1,91 @@
+# The nightly backup, and the user the operator's Mac fetches it with. See "Backup" in infra/README.md.
+# The value is not shown, in case it is the private key by mistake. Newer versions of age make another kind
+# of key by default, age1pq1..., which the version in Ubuntu 26.04 cannot use.
+- name: Check that the key is a public one from age
+  ansible.builtin.assert:
+    that: backup_public_key is match('^age1[0-9a-z]{58}$')
+    fail_msg: "backup_public_key in the inventory must be a public key from `age-keygen -pq=false`: age1 and 58 characters. Never put the private key there."
+    quiet: true
+
+- name: Install age, which encrypts the backups
+  ansible.builtin.apt:
+    name: age
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the group harvest-backup
+  ansible.builtin.group:
+    name: harvest-backup
+    gid: "{{ backup_uid }}"
+
+- name: Create the user harvest-backup, without a password, a shell or files of its own
+  ansible.builtin.user:
+    name: harvest-backup
+    uid: "{{ backup_uid }}"
+    group: harvest-backup
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+    password: "*"
+
+# SSH locks the user into the first folder, and refuses if anyone but root can write to it.
+- name: Create the folders of the backups, which only root can write to
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: harvest-backup
+    mode: "0750"
+  loop: [/var/backups/harvest, /var/backups/harvest/stage, /var/backups/harvest/prod]
+
+- name: Create the folder of the public key
+  ansible.builtin.file:
+    path: /etc/harvest
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the public key, which can encrypt and not open
+  ansible.builtin.copy:
+    content: "{{ backup_public_key }}\n"
+    dest: /etc/harvest/backup-public-key
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Allow the key of the operator's Mac
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: /etc/ssh/authorized_keys.d/harvest-backup
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /usr/local/sbin/{{ item }}
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [harvest-backup, harvest-restore]
+
+- name: Install the service and its timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [harvest-backup@.service, harvest-backup@.timer]
+  register: backup_units
+
+- name: Make a backup every night
+  ansible.builtin.systemd_service:
+    name: harvest-backup@{{ item }}.timer
+    # A changed time is only used after a restart of the timer.
+    state: "{{ 'restarted' if backup_units is changed else 'started' }}"
+    enabled: true
+    daemon_reload: "{{ backup_units is changed }}"
+  loop: [stage, prod]

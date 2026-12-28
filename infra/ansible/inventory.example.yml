@@ -11,3 +11,7 @@ harvest:
       deploy_public_key_files:
         stage: ~/.ssh/harvest-deploy-stage.pub
         prod: ~/.ssh/harvest-deploy-prod.pub
+      # The key your Mac fetches the backups with.
+      backup_ssh_public_key_file: ~/.ssh/harvest-backup.pub
+      # The public key from `age-keygen -pq=false`. The private one, AGE-SECRET-KEY-..., is never on a server or here.
+      backup_public_key: age1...

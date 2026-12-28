@@ -1,0 +1,2 @@
+# Fixed, and not 1001: see roles/server/defaults/main.yml. Ubuntu has a user `backup` of its own.
+backup_uid: 2002

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Puts a backup into stage or prod. The operator opens the backup on their own machine and sends it
+# here, so the private key never comes to the server. See "Restore an environment" in infra/README.md.
+#
+#   harvest-restore stage|prod             read a dump from standard input and use it
+#   harvest-restore stage|prod undo        go back to the database from before, or forth again
+#   harvest-restore stage|prod delete-old  delete the database from before
+#
+# The dump is read into a new database next to the one in use. They change places only when all of it is
+# there, so a wrong key or a lost connection changes nothing.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# When the databases have begun to change places it is finished, also when the connection is lost.
+trap '' HUP PIPE
+
+environment="${1:-}" action="${2:-restore}"
+[[ "$environment" =~ ^(stage|prod)$ && "$action" =~ ^(restore|undo|delete-old)$ && $# -le 2 ]] ||
+  { echo "Usage: harvest-restore stage|prod [undo|delete-old]" >&2; exit 2; }
+((EUID == 0)) || { echo "Run it with sudo -n." >&2; exit 2; }
+if [[ "$action" == restore && -t 0 ]]; then
+  echo "Send the opened backup to this command. See \"Restore an environment\" in infra/README.md." >&2
+  exit 2
+fi
+# Nothing but pg_restore may read the dump.
+exec 3<&0 </dev/null
+
+log="/var/log/harvest/restore-$environment.log"
+project="${COMPOSE_PROJECT_NAME:-harvest-$environment}"
+stopped_api='' loading=''
+
+note() { echo "$(date '+%F %T') $*" >>"$log"; }
+say() { note "$*"; echo "$*" 2>/dev/null || true; }
+stop() { say "FAILED: $*"; exit 1; }
+
+container() { # container <service> [docker ps options]
+  local service="$1"
+  shift
+  docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service" "$@"
+}
+sql() { # sql <database> <statements>: more than one are done together or not at all
+  # shellcheck disable=SC2016 # expanded in the container
+  docker exec "$database" sh -c 'exec psql -qtAX -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' sh "$1" "$2" 2>>"$log"
+}
+exists() { [[ "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
+
+start_api() {
+  docker start "$1" >/dev/null 2>>"$log" || return 1
+  for _ in $(seq 150); do
+    [[ -z "$(container api --filter health=healthy)" ]] || return 0
+    sleep 2
+  done
+  return 1
+}
+finish() {
+  [[ -z "$loading" ]] || sql postgres "DROP DATABASE IF EXISTS \"$new\" WITH (FORCE)" || note "$new could not be removed."
+  [[ -z "$stopped_api" ]] || docker start "$stopped_api" >/dev/null 2>>"$log" || note "The API could not be started again."
+}
+trap finish EXIT
+
+cd "/opt/harvest/$environment"
+exec 9>.deploy.lock
+flock -n 9 || stop "A deploy to $environment is running. Nothing was changed."
+exec 7>.backup.lock
+flock -w 120 7 || stop "A backup of $environment is running. Nothing was changed."
+
+if [[ -z "$(container db --filter health=healthy)" ]]; then
+  # A new server has no version yet. Compose wants one, also when only the database is started.
+  version="$(sed -n 's/^APP_VERSION=//p' .env)"
+  APP_VERSION="${version:-none}" docker compose up -d --wait --wait-timeout 120 db >>"$log" 2>&1 ||
+    stop "The database did not start. See $log."
+fi
+database="$(container db)"
+current="$(docker exec "$database" printenv POSTGRES_DB)"
+new="${current}_restoring" old="${current}_before_restore"
+
+# change_places <statements>: with nobody connected. The API logs everyone out when it starts again.
+change_places() {
+  local api
+  api="$(container api --all)"
+  if [[ -n "$api" ]]; then
+    stopped_api="$api"
+    docker stop "$api" >/dev/null 2>>"$log" || stop "The API could not be stopped. Nothing was changed."
+  fi
+  if ! { sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$current', '$old', '$new') AND pid <> pg_backend_pid()" >/dev/null &&
+    sql postgres "$1"; }; then
+    stop "The databases could not change places. Nothing was changed. See $log."
+  fi
+  loading=''
+  [[ -n "$api" ]] || { say "No API is there yet. Deploy the version of the backup now."; return; }
+  stopped_api=''
+  start_api "$api" ||
+    stop "The database is changed, but the API does not start with it. See docker logs, and go back with: harvest-restore $environment undo"
+  say "The API runs. Everyone has to log in again."
+}
+
+case "$action" in
+  delete-old)
+    exists "$old" || stop "There is no database from before."
+    sql postgres "DROP DATABASE \"$old\" WITH (FORCE)" || stop "It could not be deleted. See $log."
+    say "The database of $environment from before is deleted."
+    ;;
+  undo)
+    exists "$old" || stop "There is no database from before."
+    change_places "ALTER DATABASE \"$current\" RENAME TO \"$new\"; ALTER DATABASE \"$old\" RENAME TO \"$current\"; ALTER DATABASE \"$new\" RENAME TO \"$old\";"
+    say "$environment has changed back. Run undo again to change once more, or delete-old to delete the other one."
+    ;;
+  restore)
+    if exists "$old"; then
+      stop "The database from before the last restore is still there. Delete it first: harvest-restore $environment delete-old"
+    fi
+    loading=yes
+    if ! { sql postgres "DROP DATABASE IF EXISTS \"$new\" WITH (FORCE)" && sql postgres "CREATE DATABASE \"$new\" TEMPLATE template0"; }; then
+      stop "A new database could not be made. Nothing was changed. See $log."
+    fi
+    # Without owners and rights, so the user's name and password on this server do not matter.
+    # shellcheck disable=SC2016 # expanded in the container
+    docker exec -i "$database" sh -c 'exec pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U "$POSTGRES_USER" -d "$1"' sh "$new" \
+      <&3 >>"$log" 2>&1 || stop "The backup could not be read to the end. Nothing was changed. See $log."
+    migrations="$(sql "$new" "SELECT count(*) FROM flyway_schema_history WHERE success")" || migrations=0
+    ((migrations > 0)) || stop "It is not a backup of the app. Nothing was changed."
+    tables="$(sql "$current" "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")"
+    change_places "ALTER DATABASE \"$current\" RENAME TO \"$old\"; ALTER DATABASE \"$new\" RENAME TO \"$current\";"
+    if ((tables == 0)); then
+      sql postgres "DROP DATABASE \"$old\"" || stop "The backup is in use, but the empty database could not be removed. See $log."
+      say "The backup is in $environment."
+    else
+      say "The backup is in $environment. The database from before is kept. It holds personal data: delete it when the restore is checked, with harvest-restore $environment delete-old"
+    fi
+    ;;
+esac

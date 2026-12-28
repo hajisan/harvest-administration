@@ -130,8 +130,8 @@ docker compose -p harvest-verify -f infra/docker-compose.verify.yml up --build -
 docker compose -p harvest-verify -f infra/docker-compose.verify.yml down -v
 
 # Server and deploy (throwaway containers and fictional data, never the real server)
-infra/deploy/check.sh          # stage and prod behind the proxy with the real images, on free ports
-infra/ansible/check.sh         # the playbook, the deploy user, and the deploy scripts from main to prod and back
+infra/deploy/check.sh          # stage and prod behind the proxy with the real images, on free ports, and a restored backup
+infra/ansible/check.sh         # the playbook, the deploy and backup users, backup and restore, and the deploy scripts from main to prod and back
 ```
 
 - Browser checks: always against the verification stack, never the dev stack (it holds my own data and runs on the fixed ports). Start it, wait until `curl http://localhost:18080/actuator/health` answers `UP`, log in as `verify-admin@example.com` / `verify-admin-password`, and take it down with `down -v` afterwards. The bootstrap password is temporary (US-AU-06): the first login after a start lands on `/skift-adgangskode`, where scripts choose `verify-admin-chosen-password` and use it for later logins. Always pass `-p harvest-verify`, so a `COMPOSE_PROJECT_NAME` in `infra/.env` cannot change the project. Never read `infra/.env`. The database is empty on every start (`tmpfs`).

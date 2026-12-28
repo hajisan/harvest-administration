@@ -18,3 +18,6 @@
     - role: environment
       environment_name: prod
       tags: [prod]
+    # Also with `deploy`, because a deploy to prod makes a backup first.
+    - role: backup
+      tags: [backup, deploy]

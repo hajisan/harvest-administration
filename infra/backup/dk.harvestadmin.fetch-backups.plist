@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs fetch-backups.sh when you log in, and every hour. After sleep it runs when the Mac wakes.
+     HOME_FOLDER is replaced when it is installed: see infra/README.md. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dk.harvestadmin.fetch-backups</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>HOME_FOLDER/harvest-backup/fetch-backups.sh</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

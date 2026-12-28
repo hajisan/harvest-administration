@@ -1,0 +1,13 @@
+# Managed by Ansible (infra/ansible). The server's time zone is Europe/Copenhagen. Not between 02 and 03,
+# which is skipped or comes twice when the clocks change. Done long before the updates at 04.00.
+[Unit]
+Description=Encrypted backup of %i every night
+
+[Timer]
+OnCalendar=*-*-* 01:30
+AccuracySec=1min
+# If the server was off, it is made when it starts.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

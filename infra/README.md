@@ -1,8 +1,8 @@
 # infra
 
-Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Terraform creates the server, Ansible sets it up, and GitHub Actions deploys to it. Backups come later (#127).
+Docker Compose files for local development, for browser checks, and for `stage` and `prod` on the server (ADR-0008). Terraform creates the server, Ansible sets it up, and GitHub Actions deploys to it. Backups are made every night and before each deploy to `prod`.
 
-**Something is wrong in `prod`?** See [Go back to an earlier version](#go-back-to-an-earlier-version).
+**Something is wrong in `prod`?** See [Go back to an earlier version](#go-back-to-an-earlier-version). **Data is lost or wrong?** See [Restore an environment](#restore-an-environment).
 
 | File | What |
 | --- | --- |
@@ -16,7 +16,9 @@ Docker Compose files for local development, for browser checks, and for `stage` 
 | `proxy/.env.example` | The proxy's variable, the domain. |
 | `terraform/` | The server, its firewall and the operator's SSH key at Hetzner. |
 | `ansible/` | What is on the server: users, SSH, firewall, updates, Docker, the proxy and the environments' files. |
-| `ansible/check.sh` | Runs the playbook twice against a throwaway container, tries what the deploy keys can do, and takes a version to `stage` and `prod` and back with the workflows' own scripts. Also runs in CI. |
+| `ansible/check.sh` | Runs the playbook twice against a throwaway container, tries what the keys can do, makes, breaks, fetches and restores backups, and takes a version to `stage` and `prod` and back with the workflows' own scripts. Also runs in CI. |
+| `backup/fetch-backups.sh`, `backup/*.plist` | Fetches the backups to your Mac every hour, and warns when they are too old. |
+| `backup/try-backup.sh` | Tries on your own machine whether a backup can be restored, without touching anything. |
 
 ## Set up the server
 
@@ -35,8 +37,11 @@ mkdir -p "$SERVER_DIR" && chmod 700 "$SERVER_DIR"
 ssh-keygen -t ed25519 -C harvest-ops -f ~/.ssh/harvest-ops                    # yours: choose a passphrase
 ssh-keygen -t ed25519 -C harvest-deploy-stage -N '' -f ~/.ssh/harvest-deploy-stage
 ssh-keygen -t ed25519 -C harvest-deploy-prod -N '' -f ~/.ssh/harvest-deploy-prod
+ssh-keygen -t ed25519 -C harvest-backup -N '' -f ~/.ssh/harvest-backup         # your Mac fetches backups with it
 ssh-add ~/.ssh/harvest-ops                                                    # so Ansible can use it
 ```
+
+The backups need a key pair of their own, which is not for SSH: see [The key of the backups](#the-key-of-the-backups).
 
 ### 2. Create the server
 
@@ -119,7 +124,9 @@ uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" -u root site.yml      # o
 uv run ansible-playbook -i "$SERVER_DIR/inventory.yml" site.yml              # from now on, as ops
 ```
 
-Keep a terminal open with `ssh root@<ipv4>` during the first run, and close it when `ssh ops@<ipv4>` works in another one. The second run must end with `changed=0`.
+**Keep another terminal open with an SSH connection to the server every time you run Ansible**: `ssh root@<ipv4>` the first time, and `ssh ops@<ipv4>` from then on. An open connection stays open when the SSH settings change, so you can repair them from there. Close it when `ssh ops@<ipv4> sudo -n whoami` prints `root` in a new terminal. The second run must end with `changed=0`.
+
+The SSH settings are checked with `sshd -t` before they are put in place and again before SSH reads them. If `ops` cannot log in with them afterwards, Ansible removes them.
 
 After a change in `infra/`, run it again. `--tags stage` updates only the files of `stage`, so a change can be tried there first, then `--tags prod`. `--tags proxy` updates the proxy, which both environments share.
 
@@ -148,6 +155,7 @@ This can only be checked on the real server:
 | --- | --- | --- | --- |
 | `ops` | 2000 | You, with your key | Everything, through `sudo` |
 | `deploy` | 2001 | GitHub Actions, with one key per environment | Start one script for its own environment |
+| `harvest-backup` | 2002 | Your Mac, with a key of its own | List and fetch the encrypted backups over SFTP. No shell, no `sudo`, and it cannot write, delete or see anything else |
 | `root` | 0 | Nobody over SSH | Only in Hetzner's console |
 
 The ids are fixed and are not 1001, which the API and web containers use.
@@ -160,7 +168,7 @@ A deploy key starts `sudo -n /usr/local/sbin/harvest-deploy stage` (or `prod`), 
 echo "<version> <sha256 of infra/deploy/compose.yml>" | ssh -T deploy@<server>
 ```
 
-The script checks the format of the version, that `compose.yml` on the server is the one that belongs to it, and that the images can be fetched. Only then does it change `APP_VERSION` and start the containers. If they do not become healthy it fails. If they do, it writes the version and the one before it to `.working-versions`, and removes the app's older images. It finishes also if the connection to GitHub is lost. Its output is public on GitHub, so Docker's messages go to `/var/log/harvest/deploy-<environment>.log` on the server instead. The logs are rotated every month, or when they reach 1 MB, and the last 12 are kept.
+The script checks the format of the version, that `compose.yml` on the server is the one that belongs to it, and that the images can be fetched. In `prod` it then makes a backup, and stops if that fails. Only then does it change `APP_VERSION` and start the containers. If they do not become healthy it fails. If they do, it writes the version and the one before it to `.working-versions`, and removes the app's older images. It finishes also if the connection to GitHub is lost. Its output is public on GitHub, so Docker's messages go to `/var/log/harvest/deploy-<environment>.log` on the server instead. The logs are rotated every month, or when they reach 1 MB, and the last 12 are kept.
 
 The user gets no shell or terminal, and cannot forward ports or copy files. It is not in the group `docker`, which is the same as being root. It cannot read `.env` or the logs, or change its keys, the script or the rules for `sudo`.
 
@@ -170,7 +178,7 @@ The user gets no shell or terminal, and cannot forward ports or copy files. It i
 
 ## Updates
 
-Security updates for Ubuntu are installed at 04.00. The server restarts at 04.30, Danish time, only if one of them needs it. The containers start again by themselves, and everyone has to log in again. A backup must be finished before 04.00.
+Security updates for Ubuntu are installed at 04.00. The server restarts at 04.30, Danish time, only if one of them needs it. The containers start again by themselves, and everyone has to log in again. The backups are made at 01.30, so they are done by then.
 
 Docker is not updated by itself, because it restarts every container. Do it when nobody uses the app:
 
@@ -282,7 +290,9 @@ Never merge `stage` or `prod` back into `main`.
 
 Only the images change. The database and `compose.yml` stay as they are, and nothing that was registered is lost. The branch still has the newer version, so the next merge deploys it again: make sure the error is fixed first.
 
-**When it is not possible.** The database is never rolled back. An older API starts on a newer database if the migrations in between only *added* something: a table, or a column that may be empty or has a default. It does not work if one of them
+**If it stops with "The backup of prod failed"**, see [When the backup fails](#when-the-backup-fails). There is no way around it, because the backup is what makes a deploy safe.
+
+**When it is not possible.** The database is never rolled back by a deploy. An older API starts on a newer database if the migrations in between only *added* something: a table, or a column that may be empty or has a default. It does not work if one of them
 
 - removed or renamed a table or column the older version uses, or changed its type. The API then does not start, and the deploy fails.
 - added a required column without a default, or a stricter rule. The API starts, but saving fails.
@@ -294,7 +304,7 @@ So look at the migrations between the two versions first. Use the part of each v
 git diff <old> <new> -- apps/api/src/main/resources/db/migration
 ```
 
-If it is not possible, fix the error in a new version instead.
+If it is not possible, fix the error in a new version instead. If the data itself is damaged, the backup from right before the deploy has `-deploy` in its name: see [Restore an environment](#restore-an-environment).
 
 **If the deploy failed because of a migration**, look at the migrations first there too. The one that failed changed nothing, but Flyway runs them one at a time, so those before it in the same deploy may already be done.
 
@@ -327,6 +337,180 @@ Check:
 - [ ] The first `Deploy prod` stops and waits for you before the job `Deploy` starts.
 
 Old images are removed from the server after each deploy that works, except what `stage` and `prod` run and the version before it in each. Old versions of PostgreSQL and Caddy are not: remove them with `docker image prune -a` only when both environments run what they should, because it also removes the versions to go back to. GitHub keeps every version.
+
+## Backup
+
+```
+server                                        your Mac                      SSD
+pg_dump -> check -> age -> encrypted file --> fetched every hour, kept --> copied by you,
+every night at 01.30, and before each         for 30 days                  kept for 90 days
+deploy to prod, kept for 14 days
+```
+
+- **What:** the whole database of `stage` and of `prod`, each in its own file. Not `.env`: it has nothing that cannot be made again.
+- **Encrypted on the server**, with a public key. Nothing unencrypted is written to the disk, and the server cannot open its own backups.
+- **Checked before it counts:** the whole dump is read once more. Until everything has succeeded, the file ends in `.partial`.
+- **Named** after the environment, the time in UTC, the version of the app and why it was made: `prod-20270103T003000Z-0.5.0-0123456789ab-nightly.dump.age`. `unknown` instead of a version means that none was in `.env`.
+- **Old ones are removed** only after a new one has succeeded, and never the newest. Those from before a deploy count like the others.
+- An environment that is not deployed is skipped. If it has backups but no database, that is an error.
+- **Hetzner's own backup** of the whole server is an extra. It is not encrypted with your key, and disappears with the Hetzner account.
+
+The backups hold names and e-mail addresses. That is why they are removed again everywhere, also on the Mac and the SSD.
+
+### Who can open a backup
+
+Only somebody with the private key. It is in your password manager, and never on the server, in GitHub, in this repository or in a chat. A stolen Mac, SSD or SSH key gives files that cannot be opened. But root on the server and Hetzner can read the database itself: the encryption protects the copies, not the server.
+
+**If the private key is lost, no backup made with it can ever be opened.** Keep a second copy on paper in a safe place. If it happens anyway, make a new key right away, so tonight's backup can be used.
+
+**If the private key is stolen**, make a new key too, and delete the backups made with the old one when there are new ones you have tried.
+
+### The key of the backups
+
+On your Mac:
+
+1. `brew install age`
+2. `age-keygen -pq=false`. The option matters: without it the key is of a newer kind, `age1pq1...`, which the server's version of age cannot use. It prints a public key, `age1...`, and a private one, `AGE-SECRET-KEY-...`, and saves nothing.
+3. Put **the private key in your password manager** and clear the terminal, also its history on the screen (Cmd+K).
+4. Put **the public key** in `backup_public_key` in `$SERVER_DIR/inventory.yml`, and the path of the SSH key's `.pub` file in `backup_ssh_public_key_file`.
+5. Run Ansible: the whole playbook the first time, because the SSH settings change too, and `--tags backup` when only the key does.
+
+After a change of key, keep the old private key until the last backup made with it is gone: 90 days, with the SSD.
+
+### Fetch the backups to your Mac
+
+The files are in `~/harvest-backup`, and the script too. It must not be on the Desktop or in Documents, where macOS does not let a background job in. That is also why the script is copied out of the repository: copy it again when it has changed.
+
+Run this from the root of the repository, with the server's address in the first line:
+
+```sh
+server=<ipv4>
+mkdir -p ~/harvest-backup && chmod 700 ~/harvest-backup
+cp infra/backup/fetch-backups.sh ~/harvest-backup/
+echo "$server" >~/harvest-backup/server
+ssh-keygen -F "$server" | awk '$2 == "ssh-ed25519" { print "harvest", $2, $3 }' >~/harvest-backup/known_hosts
+cat ~/harvest-backup/known_hosts                 # must be one line that starts with "harvest ssh-ed25519"
+tmutil addexclusion ~/harvest-backup             # or Time Machine keeps the files for longer than 30 days
+```
+
+The host key comes from your own `known_hosts`, where you compared it in "Check who you are talking to". The script refuses a server with another key and never learns a new one. A new server therefore means making this file again.
+
+Then try the notification, and fetch once by hand:
+
+```sh
+~/harvest-backup/fetch-backups.sh --test-notification
+~/harvest-backup/fetch-backups.sh; tail ~/harvest-backup/fetch.log
+```
+
+And start it by itself, now, at every login and every hour:
+
+```sh
+sed "s|HOME_FOLDER|$HOME|" infra/backup/dk.harvestadmin.fetch-backups.plist >~/Library/LaunchAgents/dk.harvestadmin.fetch-backups.plist
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dk.harvestadmin.fetch-backups.plist
+```
+
+To stop it: `launchctl bootout "gui/$(id -u)/dk.harvestadmin.fetch-backups"`.
+
+It shows a notification, at most once a day for the same problem, when
+
+- the newest backup of an environment is more than 2 days old, whatever the reason. A Mac that is offline for an hour says nothing.
+- the last backup failed on the server. The server writes how it went in a small file, `status`, without any data.
+- there is no backup of an environment that is deployed.
+
+### Copy them to the SSD
+
+Once a month, with the SSD connected:
+
+```sh
+ssd=/Volumes/<name>/harvest-backup
+mkdir -p "$ssd" && cp -pRn ~/harvest-backup/stage ~/harvest-backup/prod "$ssd"/
+find "$ssd" -name '*.dump.age' -mtime +90 -print             # look at the list
+find "$ssd" -name '*.dump.age' -mtime +90 -delete            # and then remove them
+```
+
+Then try the newest one from `prod`, as below. Copy before you delete, so the SSD is never empty.
+
+### Try a backup without touching anything
+
+Do this when the backup is new, once a month, and always before you restore. Docker must run on your Mac.
+
+```sh
+infra/backup/try-backup.sh ~/harvest-backup/prod/<file>
+```
+
+Paste the private key when it asks. It is not shown and not saved. The script restores the backup in a throwaway PostgreSQL without a network and with its data in memory, shows the newest migration and the number of rows in the most important tables, and removes it all again. Compare the numbers with what you expect: a backup of an empty database is also a backup that can be restored.
+
+### Restore an environment
+
+> **What was registered after the backup disappears from the app.** Look at the time in the name of the file, which is in UTC. A weighing that is still waiting on a phone without a connection is sent afterwards. A user who was deleted after the backup is there again: delete them once more. Passwords are the ones from the time of the backup. Everyone has to log in again.
+
+1. **Choose a file and try it**, as above.
+2. **Choose the version.** The app's version is in the name of the file. That one fits, and so does a newer one, which runs the migrations that are missing when it starts. An older one may not start. If the running version is older than the backup's, or it is the running version that damaged the data, first use "Go back to a version" or deploy a new one.
+3. **Open the backup on your Mac and send it straight in.** The private key and the opened data are never written to a disk, and the key never leaves your Mac:
+
+   ```sh
+   read -rs private_key        # paste the key and press Enter, nothing is shown
+   printf '%s\n' "$private_key" | age -d -i - ~/harvest-backup/prod/<file> | ssh -T ops@<ipv4> sudo -n harvest-restore prod
+   unset private_key
+   ```
+
+   The backup is read into a new database next to the one in use. If the key is wrong or the connection is lost, nothing is changed. When all of it is there, the API stops, the databases change places, and the API starts again. The app is away for as long as after a deploy.
+4. **Check it** in the app: log in, and look at the latest weighings.
+5. **If it was the wrong backup**, change back: `ssh ops@<ipv4> sudo -n harvest-restore prod undo`. What was registered in the meantime is in the other database. Running it again changes back once more.
+6. **Delete the database from before.** It is kept on the server as `<name>_before_restore`, holds personal data, and is not in the backups. Delete it when step 4 is done and nobody misses anything from it, and **at the latest after 14 days**, like the backups:
+
+   ```sh
+   ssh ops@<ipv4> sudo -n harvest-restore prod delete-old
+   ```
+
+   This cannot be undone. The next restore refuses to start while it is there, so it cannot be overwritten by mistake.
+
+If the data was damaged some time ago, everything registered since then is lost too. Try the newest backup from before the error first, and consider correcting the data in the app instead.
+
+### Build a new server from a backup
+
+You need the private key, the newest backup from your Mac or SSD, and the folder `$SERVER_DIR`. Nothing from the old server: Ansible makes new passwords for the databases, and the backup does not depend on them.
+
+1. Follow [Set up the server](#set-up-the-server) from "2. Create the server" to "6. Check the server". `terraform plan` must not destroy anything. The keys can be the same. The new server has a new address and a new host key.
+2. Restore `prod` before anything is deployed: [Restore an environment](#restore-an-environment), step 1 and 3. It starts the database alone, and ends with "No API is there yet". Do not fill in `BOOTSTRAP_*`: the users come from the backup.
+3. In GitHub, replace the secrets `DEPLOY_HOST` and `DEPLOY_HOST_KEY` in both environments: step 5 of "Set up GitHub".
+4. Actions → "Go back to a version", from the branch `prod`, with the version in the name of the backup. If the server says that `compose.yml` is not the one in this version, run Ansible for `prod` from a checkout of the branch `prod` first.
+5. Log in and check the data. Do the same with `stage`, or start it again without data.
+6. Make `~/harvest-backup/server` and `known_hosts` again, and make a backup by hand: `ssh ops@<ipv4> sudo systemctl start harvest-backup@prod`.
+
+### When the backup fails
+
+The Mac shows a notification, or a deploy to `prod` stops. On the server:
+
+```sh
+sudo tail /var/log/harvest/backup-prod.log       # what went wrong
+df -h /                                          # is the disk full?
+sudo docker ps --filter name=harvest-prod-db     # does the database run?
+sudo systemctl start harvest-backup@prod         # try again. No output means that it worked
+systemctl list-timers 'harvest-backup@*'         # when the next one is
+```
+
+- **The disk is full:** find what uses it with `sudo du -xh / | sort -h | tail -20`. Never delete the newest backups.
+- **The database is not running:** `sudo sh -c 'cd /opt/harvest/prod && docker compose up -d --wait db'`.
+- **"has backups, but its database is gone":** the volume is deleted. Restore it. If the environment was removed on purpose, move its files out of `/var/backups/harvest/<environment>` when you no longer need them.
+- **The public key is missing:** run Ansible with `--tags backup`.
+
+If a backup or a deploy is already running, the other one waits for it: a deploy up to 2 minutes, the nightly backup up to 10.
+
+### Check the backup
+
+This can only be checked on the real server and on your Mac:
+
+- [ ] `ssh ops@<ipv4> systemctl list-timers "'harvest-backup@*'"` shows 01:30 for both.
+- [ ] `ssh ops@<ipv4> sudo systemctl start harvest-backup@stage harvest-backup@prod` prints nothing, and the same with an environment that is not deployed yet.
+- [ ] `ssh -i ~/.ssh/harvest-backup -o IdentitiesOnly=yes harvest-backup@<ipv4>` gives no shell.
+- [ ] The notification from `--test-notification` is seen. If not, allow it: open Script Editor, run `display notification "x"`, and turn on notifications for it in System Settings → Notifications. Without this step the warnings are never seen.
+- [ ] `launchctl kickstart -k "gui/$(id -u)/dk.harvestadmin.fetch-backups"`, and `~/harvest-backup/fetch.log` shows no errors.
+- [ ] After a night, and after the Mac has slept: there is a file from 01.30 (00:30 in UTC in winter) in `~/harvest-backup`.
+- [ ] `try-backup.sh` opens a real backup with the key **copied from the password manager**, and the numbers are right.
+- [ ] A backup is restored in `stage` with "Restore an environment", and you can log in afterwards.
+- [ ] At the first deploy to `prod` after it is deployed once, the log on GitHub says `Backup of prod: done.` and nothing more about it.
+- [ ] The files are on the SSD, and one of them can be opened from there.
 
 ## stage and prod
 
@@ -373,13 +557,15 @@ Ansible creates them, and everything in them belongs to root:
 /opt/harvest/proxy/   compose.yml, Caddyfile and .env from infra/proxy
 /opt/harvest/stage/   compose.yml and .env from infra/deploy
 /opt/harvest/prod/    compose.yml and .env from infra/deploy
+/var/backups/harvest/ the encrypted backups, in stage/ and prod/. The user harvest-backup can read them
+/etc/harvest/         the public key of the backups
 ```
 
 The deploys add `.working-versions` to `stage` and `prod`: the last two versions that worked, the newest first.
 
 Only root can read a `.env` (mode 600), so become root with `sudo -i` before you run the commands below. The files are never committed.
 
-Ansible adds the lines that are missing in the `.env` of `stage` and `prod`, and never changes one that is there. The database password is made on the server the first time and never leaves it. Nobody needs to know it: a new server gets a new one, and a backup made with `pg_dump` does not depend on it.
+Ansible adds the lines that are missing in the `.env` of `stage` and `prod`, and never changes one that is there. The database password is made on the server the first time and never leaves it. Nobody needs to know it: a new server gets a new one, and a backup does not depend on it.
 
 | Variable | Value |
 | --- | --- |
